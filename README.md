@@ -220,6 +220,11 @@ Inicia solo una instancia de Beat para evitar duplicar tareas programadas. El ar
 
 ### Pedidos AnyMarket
 
+Los documentos recibidos por tablas tienen una vista independiente en
+**Pedidos y atenciones** (`/documentos-inet/`), con filtros, detalle y envío
+individual confirmado a I-NET. Requiere permisos propios de `pedidos_inet`;
+ver [contrato y operación de la cola](modulo/pedidos_inet/README.md#vista-web-de-pedidos-y-atenciones).
+
 #### Creación manual en I-NET (pruebas)
 
 #### Maestro de documentos I-NET

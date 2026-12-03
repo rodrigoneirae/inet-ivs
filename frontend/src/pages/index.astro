@@ -1,6 +1,9 @@
 ---
 import '../styles/main.css';
 import Modal from '../components/Modal.astro';
+import DocumentosInet from '../components/DocumentosInet.astro';
+import ConfiguracionCanales from '../components/ConfiguracionCanales.astro';
+import ConfiguracionCanalesDetalle from '../components/ConfiguracionCanalesDetalle.astro';
 
 const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 ---
@@ -161,6 +164,10 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
               <span class="nav-label">Stock Informat</span>
             </button>
+            <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" hidden>
+              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+              <span class="nav-label">Pedidos y atenciones</span>
+            </a>
             <a id="nav-inventarios" class="nav-link" href="/inventarios/" hidden>
               <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
               <span class="nav-label">Inventarios</span>
@@ -209,6 +216,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               <div id="configuracion-inicio">
                 <p class="text-sm text-ink-muted">Ajustes de integraciones y administración de la plataforma.</p>
                 <div class="mt-6 grid max-w-4xl gap-3 sm:grid-cols-2">
+                  <ConfiguracionCanales />
                   <article id="config-informat" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Integración</p>
                     <div class="mt-2 flex items-center justify-between gap-3">
@@ -231,6 +239,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   </article>
                 </div>
               </div>
+              <ConfiguracionCanalesDetalle />
               <section id="configuracion-informat-detalle" class="card max-w-2xl p-5" hidden>
                 <button id="config-informat-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
                 <h2 class="mt-5 text-xl font-semibold text-ink">Informat</h2>
@@ -441,6 +450,8 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               </div>
             </section>
 
+            <DocumentosInet />
+
             <section id="orders" class="w-full px-4 py-6 md:px-8 md:py-10" hidden>
               <div class="flex flex-wrap items-end justify-between gap-4">
                 <div>
@@ -503,6 +514,9 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
     </div>
 
     <Modal id="inet-modal" title="Resultado I-NET" description="Detalle del envío del pedido a I-NET." />
+    <Modal id="documentos-modal" title="Documento I-NET" description="Detalle del documento recibido por tablas." size="wide" />
+    <Modal id="documentos-json-modal" title="Mensajes del envío" description="JSON guardado, sin tokens ni credenciales." size="wide" />
+    <Modal id="documentos-confirm-modal" title="Confirmar operación" description="Verifica el documento antes de enviarlo a I-NET." />
     <noscript>Esta interfaz requiere JavaScript para iniciar sesión y consultar pedidos.</noscript>
     <script src="/static/vendor/litepicker/litepicker.js" is:inline defer></script>
     <script src="../scripts/app.js"></script>

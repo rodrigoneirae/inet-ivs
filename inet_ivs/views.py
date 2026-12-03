@@ -26,6 +26,14 @@ def pedidos(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@permission_required(('pedidos_inet.view_encpedidoapi', 'pedidos_inet.view_detpedidoapi'), raise_exception=True)
+@require_safe
+@never_cache
+def documentos_inet(request: HttpRequest) -> HttpResponse:
+    return inicio(request)
+
+
+@login_required
 @permission_required('informat.consultar_stock', raise_exception=True)
 @require_safe
 @never_cache
@@ -58,6 +66,7 @@ def configurar_usuarios(request: HttpRequest) -> HttpResponse:
 @require_safe
 @never_cache
 def configuracion(request: HttpRequest) -> HttpResponse:
-    if not (request.user.is_superuser or request.user.has_perm('informat.administrar_token')):
+    if not (request.user.is_superuser or request.user.has_perm('informat.administrar_token')
+            or request.user.has_perm('anymarket.administrar_canales_inet')):
         raise PermissionDenied
     return inicio(request)

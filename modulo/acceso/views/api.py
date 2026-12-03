@@ -19,6 +19,10 @@ PREFIJO_GRUPO_PERFIL = 'Perfil: '
 PERMISOS_PERFIL = (
     ('anymarket.view_pedido', 'Consultar pedidos'),
     ('anymarket.change_pedido', 'Ejecutar acciones de pedidos y sincronización'),
+    ('anymarket.administrar_canales_inet', 'Configurar listas de precios y formas de pago por canal'),
+    ('pedidos_inet.view_encpedidoapi', 'Consultar documentos por tablas I-NET'),
+    ('pedidos_inet.view_detpedidoapi', 'Consultar detalle de documentos por tablas I-NET'),
+    ('pedidos_inet.change_encpedidoapi', 'Enviar documentos por tablas a I-NET'),
     ('informat.consultar_stock', 'Consultar stock'),
     ('informat.consultar_productos_inet', 'Consultar productos I-NET'),
     ('informat.consultar_bodegas_inet', 'Consultar bodegas I-NET'),
@@ -98,7 +102,11 @@ def _permisos_sesion(user: object) -> dict[str, bool]:
         'puede_ver_catalogo_web': user.has_perm('catalogo.ver_catalogo'),
         'puede_descargar_catalogo': user.has_perm('catalogo.ver_catalogo') and user.has_perm('catalogo.descargar_catalogo'),
         'puede_administrar_token': user.has_perm('informat.administrar_token'),
+        'puede_configurar_canales_inet': user.has_perm('anymarket.administrar_canales_inet'),
         'puede_ver_pedidos': user.has_perm('anymarket.view_pedido'),
+        'puede_ver_documentos_inet': user.has_perms((
+            'pedidos_inet.view_encpedidoapi', 'pedidos_inet.view_detpedidoapi',
+        )),
         'puede_sincronizar': user.has_perm('anymarket.change_pedido'),
         'puede_configurar_usuarios': user.is_superuser,
         'puede_supervisar_inventario': user.has_perm('inventario.supervisar_inventario'),

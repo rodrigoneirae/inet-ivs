@@ -18,6 +18,7 @@ from .auditoria_inet import cifrar_mensaje
 from ..models import IntentoInet, Pedido
 from .reglas_documento import buscar_regla
 from .tipo_documento import tipo_documento_solicitado
+from .configuracion_canales import resolver_parametros_canal
 
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     """Prepara un documento comercial bruto pendiente con su recaudación."""
@@ -26,14 +27,15 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     if not tipo:
         raise ImportePedidoError('No se puede determinar si la venta requiere boleta o factura.')
     canal = datos.get('marketPlace')
+    parametros = resolver_parametros_canal(canal)
     regla = buscar_regla(tipo, canal if isinstance(canal, str) else '')
     if regla is None:
         raise ImportePedidoError('No hay una regla activa de documento para el tipo y canal de la venta.')
     importes = calcular_importes(datos)
+    forma_pago = parametros.forma_pago
     try:
         equipo = int(settings.INET_RECAUDACION_EQUIPO)
         cajero = int(settings.INET_RECAUDACION_CAJERO)
-        forma_pago = int(settings.INET_RECAUDACION_FORMA_PAGO)
     except (TypeError, ValueError) as exc:
         raise ImportePedidoError('La configuración de recaudación debe contener códigos numéricos.') from exc
     if not (0 <= equipo <= 99999 and 0 <= cajero <= 999999999999 and 0 <= forma_pago <= 9999):
@@ -93,7 +95,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
                         'Equipo': equipo,
                         'BodegaSalida': settings.INET_PEDIDO_BODEGA, 'Vendedor': settings.INET_PEDIDO_VENDEDOR,
                         'VendedorSec': 0, 'Sucursal': int(settings.INET_PEDIDO_SUCURSAL),
-                        'ListaPrecio': int(settings.INET_PEDIDO_LISTA), 'ListaPrecioMoneda': 1},
+                        'ListaPrecio': parametros.lista_precio, 'ListaPrecioMoneda': 1},
     }, 'Detalle': {'LineasDetalle': lineas}, 'Totales': {'ConceptosTotales': conceptos},
         'Recaudacion': {
             'Encabezado': {'RECajero': cajero, 'RECajeroSecuencia': 0,
@@ -106,6 +108,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
 
 
 def preparar_documento(pedido: Pedido) -> dict[str, Any]:
+    parametros = resolver_parametros_canal(pedido.datos.get('marketPlace'))
     importes = calcular_importes(pedido.datos)
     fecha = timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
     lineas = []
@@ -135,7 +138,7 @@ def preparar_documento(pedido: Pedido) -> dict[str, Any]:
                         'CondicionVenta': settings.INET_PEDIDO_CONDICION, 'Equipo': 1,
                         'BodegaSalida': settings.INET_PEDIDO_BODEGA, 'Vendedor': settings.INET_PEDIDO_VENDEDOR,
                         'VendedorSec': 0, 'Sucursal': int(settings.INET_PEDIDO_SUCURSAL),
-                        'ListaPrecio': int(settings.INET_PEDIDO_LISTA), 'ListaPrecioMoneda': 1,
+                        'ListaPrecio': parametros.lista_precio, 'ListaPrecioMoneda': 1,
                         'FechaAtencion': fecha},
         'Pedido': {'PedidoClasificacion': 1, 'PedidoSector': 0, 'PedidoReservaProducto': 0,
                    'PedidoTipoCalculoTC': 1},

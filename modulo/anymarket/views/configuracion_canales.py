@@ -1,0 +1,73 @@
+import logging
+from uuid import UUID
+
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.http import HttpRequest, JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+
+from ..forms.configuracion_canales import ConfiguracionCanalInetForm
+from ..models import ConfiguracionCanalInet, Pedido
+from ..services.configuracion_canales import parametros_generales
+from ..services.importes_inet import ImportePedidoError
+
+logger = logging.getLogger(__name__)
+
+
+def _autorizar(request: HttpRequest) -> JsonResponse | None:
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
+    if not request.user.has_perm('anymarket.administrar_canales_inet'):
+        return JsonResponse({'error': 'No tienes permiso para configurar canales I-NET.'}, status=403)
+    return None
+
+
+@require_http_methods(['GET', 'POST'])
+@never_cache
+def configuraciones(request: HttpRequest) -> JsonResponse:
+    if (error := _autorizar(request)) is not None:
+        return error
+    if request.method == 'POST':
+        return _guardar(request)
+    pagina = Paginator(ConfiguracionCanalInet.objects.all(), 50).get_page(request.GET.get('pagina'))
+    try:
+        generales = parametros_generales()
+    except ImportePedidoError:
+        return JsonResponse({'error': 'La configuración comercial general es inválida.'}, status=503)
+    canales = list(Pedido.objects.exclude(datos__marketPlace__isnull=True)
+                   .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])
+    return JsonResponse({
+        'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
+                        'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                        'activa': config.activa} for config in pagina],
+        'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
+        'total': pagina.paginator.count,
+        'canales': [canal for canal in canales if isinstance(canal, str) and canal.strip()],
+        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago},
+    })
+
+
+@require_POST
+@never_cache
+def actualizar(request: HttpRequest, uuid_configuracion: UUID) -> JsonResponse:
+    if (error := _autorizar(request)) is not None:
+        return error
+    config = ConfiguracionCanalInet.objects.filter(uuid=uuid_configuracion).first()
+    if config is None:
+        return JsonResponse({'error': 'Configuración no encontrada.'}, status=404)
+    return _guardar(request, config)
+
+
+def _guardar(request: HttpRequest, config: ConfiguracionCanalInet | None = None) -> JsonResponse:
+    formulario = ConfiguracionCanalInetForm(request.POST, instance=config)
+    if not formulario.is_valid():
+        return JsonResponse({'error': 'Revisa los datos de la configuración.', 'errores': formulario.errors}, status=400)
+    try:
+        with transaction.atomic():
+            guardada = formulario.save()
+    except IntegrityError:
+        return JsonResponse({'error': 'Ya existe una configuración para ese canal.'}, status=409)
+    logger.info('Configuración de canal I-NET guardada: %s.', guardada.uuid)
+    return JsonResponse({'mensaje': 'Configuración guardada. Se aplicará en los próximos envíos.',
+                         'uuid': str(guardada.uuid)}, status=200 if config is not None else 201)

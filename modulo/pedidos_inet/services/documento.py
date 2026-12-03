@@ -118,7 +118,7 @@ def preparar_documento(pedido: EncPedidoApi, detalles: list[DetPedidoApi]) -> di
         '''),
     }
     lineas: list[dict[str, Any]] = []
-    for linea in detalles:
+    for numero, linea in enumerate(sorted(detalles, key=lambda item: item.nro_linea), 1):
         datos = _seccion(linea, '''
             NroLinea:nro_linea ProductoVentas:producto_ventas ProductoCliente:producto_cliente Cantidad:cantidad
             PrecioLista:precio_lista PrecioBruto:precio_bruto PrecioNeto:precio_neto Iva:iva
@@ -131,6 +131,9 @@ def preparar_documento(pedido: EncPedidoApi, detalles: list[DetPedidoApi]) -> di
             ImpDos_Codigo:imp_dos_codigo ImpDos_Monto:imp_dos_monto ImpDos_Porc:imp_dos_porc
             FechaEntrega:fecha_entrega TotalLinea:total_linea
         ''')
+        # El WS exige posiciones consecutivas; no modificar los números del
+        # productor en la BD, que se conservan para trazabilidad.
+        datos['NroLinea'] = numero
         datos['Item_extension'] = []
         lineas.append(datos)
     codigos = [100, 110, 120, 130, 140, 160, 170, 200]

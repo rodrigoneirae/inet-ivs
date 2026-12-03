@@ -1,8 +1,11 @@
 from django.urls import path
 
 from ..views import api
+from ..views import configuracion_canales
 
 urlpatterns = [
+    path('configuracion/canales-inet/', configuracion_canales.configuraciones),
+    path('configuracion/canales-inet/<uuid:uuid_configuracion>/', configuracion_canales.actualizar),
     path('pedidos/', api.pedidos),
     path('pedidos/exportar/', api.exportar),
     path('pedidos/sincronizar/', api.sincronizar),

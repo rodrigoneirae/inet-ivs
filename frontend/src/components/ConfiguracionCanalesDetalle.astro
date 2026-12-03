@@ -1,0 +1,44 @@
+<section id="configuracion-canales-detalle" class="space-y-5" hidden>
+  <div>
+    <button id="config-canales-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
+    <h2 class="mt-5 text-xl font-semibold text-ink">Canales AnyMarket → I-NET</h2>
+    <p class="mt-1 text-sm text-ink-muted">Cada canal puede usar una lista de precios y una forma de pago distintas. No modifica documentos ni mensajes de intentos anteriores.</p>
+    <p id="canales-generales" class="mt-3 rounded-xl border border-line bg-surface-muted p-4 text-sm text-ink" role="status" aria-live="polite"></p>
+  </div>
+  <form id="canales-editor" class="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="sm:col-span-2 lg:col-span-3">
+      <h3 id="canales-editor-titulo" class="card-title">Agregar configuración</h3>
+      <p class="mt-1 text-xs text-ink-muted">Usa códigos vigentes de I-NET. Guardar no comprueba su vigencia ni envía documentos.</p>
+    </div>
+    <div>
+      <label class="field-label" for="canales-canal">Código original del canal</label>
+      <input id="canales-canal" name="canal" list="canales-opciones" class="field" maxlength="100" placeholder="Ej.: shopify" required />
+      <datalist id="canales-opciones"></datalist>
+    </div>
+    <div>
+      <label class="field-label" for="canales-lista">Lista de precios</label>
+      <input id="canales-lista" name="lista_precio" class="field" type="number" min="1" max="9999" step="1" value="1" required />
+    </div>
+    <div>
+      <label class="field-label" for="canales-pago">Forma de pago (RDCodigo)</label>
+      <input id="canales-pago" name="forma_pago" class="field" type="number" min="0" max="9999" step="1" required />
+    </div>
+    <label class="flex items-start gap-2 text-sm text-ink sm:col-span-2 lg:col-span-3">
+      <input id="canales-activa" name="activa" type="checkbox" class="mt-1" checked />
+      <span>Usar esta configuración. Si está desactivada, se usan los valores generales.</span>
+    </label>
+    <div class="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+      <button id="canales-guardar" class="btn btn-primary" type="submit">Guardar configuración</button>
+      <button id="canales-cancelar" class="btn btn-secondary" type="button" hidden>Cancelar edición</button>
+    </div>
+  </form>
+  <div class="card min-w-0 p-5">
+    <h3 class="card-title">Configuraciones guardadas</h3>
+    <div id="canales-tabla" class="mt-4" aria-label="Configuración comercial por canal"></div>
+    <nav class="mt-4 flex flex-wrap items-center gap-3" aria-label="Paginación de canales">
+      <button id="canales-anterior" class="btn btn-secondary btn-sm" type="button">Anterior</button>
+      <span id="canales-paginacion" class="text-sm text-ink-muted" role="status" aria-live="polite"></span>
+      <button id="canales-siguiente" class="btn btn-secondary btn-sm" type="button">Siguiente</button>
+    </nav>
+  </div>
+</section>

@@ -12,6 +12,10 @@ class ConfigurarPerfilesTests(TestCase):
         self.assertEqual(permisos, {
             ('anymarket', 'view_pedido'),
             ('anymarket', 'change_pedido'),
+            ('anymarket', 'administrar_canales_inet'),
+            ('pedidos_inet', 'view_encpedidoapi'),
+            ('pedidos_inet', 'view_detpedidoapi'),
+            ('pedidos_inet', 'change_encpedidoapi'),
             ('informat', 'consultar_stock'),
             ('informat', 'consultar_productos_inet'),
             ('informat', 'administrar_token'),
@@ -28,4 +32,4 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
         call_command('configurar_perfiles')
 
-        self.assertEqual(grupo.permissions.count(), 7)
+        self.assertEqual(grupo.permissions.count(), 11)

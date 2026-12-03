@@ -94,9 +94,17 @@ test('el historial muestra intentos en el modal sin interpretar el contenido com
 });
 
 async function run(context) {
+  const canales = (await readFile(new URL('../src/scripts/configuracion-canales.js', import.meta.url), 'utf8'))
+    .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
+    .replace('export function crearConfiguracionCanales', 'function crearConfiguracionCanales');
+  const documentos = (await readFile(new URL('../src/scripts/documentos-inet.js', import.meta.url), 'utf8'))
+    .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
+    .replace('export function crearPanelDocumentos', 'function crearPanelDocumentos');
   const script = (await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8'))
-    .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '');
-  vm.runInNewContext(script, context);
+    .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
+    .replace("import { crearPanelDocumentos } from './documentos-inet.js';", '')
+    .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '');
+  vm.runInNewContext(`${canales}\n${documentos}\n${script}`, context);
   await new Promise(resolve => setImmediate(resolve));
 }
 

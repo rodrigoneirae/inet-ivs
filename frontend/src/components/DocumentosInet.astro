@@ -1,0 +1,64 @@
+<section id="documentos-inet" class="w-full px-4 py-6 md:px-8 md:py-10" hidden>
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">Integración por tablas</p>
+      <h2 class="mt-1 text-2xl font-bold tracking-tight text-ink">Pedidos y atenciones I-NET</h2>
+      <p class="mt-1 max-w-2xl text-sm text-ink-muted">Revisa los documentos recibidos, consulta sus líneas y envía uno a la vez a I-NET.</p>
+    </div>
+    <span id="documentos-cola" class="chip chip-neutral" role="status">Consultando cola…</span>
+  </div>
+
+  <form id="documentos-filtros" class="card mt-6 grid items-end gap-4 p-4 md:grid-cols-2 md:p-5 xl:grid-cols-4">
+    <div class="md:col-span-2">
+      <label class="field-label" for="documentos-busqueda">Buscar</label>
+      <input id="documentos-busqueda" name="busqueda" maxlength="100" class="field" placeholder="Referencia, orden de compra, cliente o número I-NET" />
+    </div>
+    <div>
+      <label class="field-label" for="documentos-tipo">Operación</label>
+      <select id="documentos-tipo" name="origen" class="field">
+        <option value="">Pedidos y atenciones</option><option value="2">Pedidos</option><option value="0">Atenciones</option>
+      </select>
+    </div>
+    <div>
+      <label class="field-label" for="documentos-codigo">Tipo de documento</label>
+      <input id="documentos-codigo" name="documento" type="number" min="1" max="999" class="field" placeholder="Todos · ej. 771" />
+    </div>
+    <div>
+      <label class="field-label" for="documentos-estado">Estado de envío</label>
+      <select id="documentos-estado" name="estado" class="field">
+        <option value="">Todos</option><option value="R">Retenido</option><option value="P">Pendiente</option>
+        <option value="PR">Procesando</option><option value="E">Enviado</option><option value="ER">Error</option>
+        <option value="RV">Requiere revisión</option><option value="RS">Retenido stock</option>
+      </select>
+    </div>
+    <div class="md:col-span-2">
+      <div id="documentos-rango-wrapper" hidden>
+        <label class="field-label" for="documentos-rango">Fecha de atención</label>
+        <div class="flex gap-2">
+          <input id="documentos-rango" class="field min-w-0" readonly placeholder="Seleccionar período" aria-label="Seleccionar rango de fechas de atención" />
+          <button id="documentos-limpiar-rango" type="button" class="btn btn-secondary">Limpiar</button>
+        </div>
+      </div>
+      <div id="documentos-fechas" class="grid grid-cols-2 gap-2">
+        <div><label class="field-label" for="documentos-desde">Desde</label><input id="documentos-desde" name="desde" type="date" class="field" /></div>
+        <div><label class="field-label" for="documentos-hasta">Hasta</label><input id="documentos-hasta" name="hasta" type="date" class="field" /></div>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Consultar / actualizar</button>
+  </form>
+
+  <div class="card mt-6 overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+      <div><h3 class="card-title">Documentos recibidos</h3><p class="card-subtitle">La operación proviene de cada registro, no de su número de atención interno.</p></div>
+      <span id="documentos-paginacion" class="chip chip-neutral" role="status">Sin consultar</span>
+    </div>
+    <div id="documentos-tabla" class="p-3" aria-label="Pedidos y atenciones recibidos por tablas" aria-busy="false"></div>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-4">
+      <p class="max-w-xl text-xs text-ink-subtle">20 documentos por página. Un resultado incierto debe conciliarse en I-NET antes de otro envío.</p>
+      <div class="flex gap-2">
+        <button id="documentos-anterior" class="btn btn-secondary btn-sm" type="button" disabled>Anterior</button>
+        <button id="documentos-siguiente" class="btn btn-secondary btn-sm" type="button" disabled>Siguiente</button>
+      </div>
+    </div>
+  </div>
+</section>

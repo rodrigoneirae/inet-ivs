@@ -1,4 +1,6 @@
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
+import { crearPanelDocumentos } from './documentos-inet.js';
+import { crearConfiguracionCanales } from './configuracion-canales.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -180,7 +182,7 @@ function initials(name) {
 }
 
 function setCurrentNav(current) {
-  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion']) {
+  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet']) {
     const element = $(selector);
     if (!element) continue;
     if (selector === current) element.setAttribute('aria-current', 'page');
@@ -190,6 +192,7 @@ function setCurrentNav(current) {
 
 function displaySession(data) {
   csrf = data.csrf;
+  $('#documentos-inet').hidden = true;
   puedeCrearInet = Boolean(data.puede_sincronizar);
   puedeDescargarCatalogo = Boolean(data.puede_ver_catalogo_web && data.puede_descargar_catalogo);
   $('#login-screen').hidden = Boolean(data.usuario);
@@ -200,13 +203,15 @@ function displaySession(data) {
     if (avatar) avatar.textContent = initials(data.usuario);
   $('#greeting').textContent = `Hola, ${data.usuario}`;
     $('#nav-orders').hidden = !data.puede_ver_pedidos;
+    $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-stock').hidden = !data.puede_ver_stock;
     $('#nav-inventarios').hidden = !data.puede_supervisar_inventario;
     $('#nav-catalogo').hidden = !data.puede_ver_catalogo_web;
-    const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token);
+    const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token || data.puede_configurar_canales_inet);
     $('#nav-configuracion').hidden = !puedeConfigurar;
     $('#config-informat').hidden = !data.puede_administrar_token;
     $('#config-acceso').hidden = !data.puede_configurar_usuarios;
+    $('#config-canales-inet').hidden = !data.puede_configurar_canales_inet;
     const hero = $('#hero-orders');
     if (hero) hero.hidden = !data.puede_ver_pedidos;
     $('#sync').hidden = !data.puede_sincronizar;
@@ -251,6 +256,12 @@ function displaySession(data) {
       $('#catalogo').hidden = !data.puede_ver_catalogo;
       $('#token-informat').hidden = !data.puede_administrar_token;
       if (data.puede_ver_catalogo) loadCatalogo(1);
+    } else if (rutaActual === '/documentos-inet/' && data.puede_ver_documentos_inet) {
+      $('#home').hidden = true;
+      $('#documentos-inet').hidden = false;
+      $('#page-title').textContent = 'Pedidos y atenciones I-NET';
+      setCurrentNav('#nav-documentos-inet');
+      documentosPanel.abrir();
     } else if (rutaActual === '/pedidos/' && data.puede_ver_pedidos) {
       $('#home').hidden = true;
       $('#orders').hidden = false;
@@ -1356,4 +1367,6 @@ if (window.Litepicker) {
     input.addEventListener('change', () => loadOrders());
   }
 }
+const documentosPanel = crearPanelDocumentos({ request, post, toast, openModal });
+crearConfiguracionCanales({ request, post, toast });
 request('/api/v1/sesion/').then(response => response.json()).then(displaySession).catch(error => toast(error.message, 'error'));
