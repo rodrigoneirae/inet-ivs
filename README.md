@@ -129,7 +129,7 @@ Inicia Django, PostgreSQL, IVS SAT y Redis. La API utiliza Redis para limitar in
 
 La sección `/stock/` permite consultar el stock por código de producto y bodega opcional. Se requiere asignar al usuario o grupo el permiso **Puede consultar el stock de Informat** después de ejecutar las migraciones. Una bodega vacía consulta todas según el manual.
 
-Configura en el entorno `URLTOKEN`, `EMPRUT`, `CONID`, `APLID` y `WSPRODUCTOSVENTAS` con la URL SSI y los valores cifrados entregados por Informat. Configura `URL_WSPRODUCTOSVENTAS` con la URL completa de productos; si se omite, se deriva de `URL_WSCOMERCIAL` sustituyendo el último componente. Opcionalmente, `INFORMAT_TOKEN_PRODUCTOS` permite usar un token SSI ya obtenido en lugar de solicitar uno en cada consulta. En producción ambas URL utilizadas deben ser HTTPS. En desarrollo se admiten las URL HTTP de la instalación local. No incluyas credenciales en el repositorio.
+Configura en el entorno `URLTOKEN`, `EMPRUT`, `CONID`, `APLID` y `WSPRODUCTOSVENTAS` con la URL SSI y los valores cifrados entregados por Informat. Configura `URL_WSPRODUCTOSVENTAS` con la URL completa de productos; si se omite, se deriva de `URL_WSCOMERCIAL` sustituyendo el último componente. Opcionalmente, `INFORMAT_TOKEN_PRODUCTOS` permite usar un token SSI ya obtenido en lugar de solicitar uno en cada consulta. En producción ambas URL utilizadas deben ser HTTPS, salvo la excepción documentada en «Informat sin HTTPS». En desarrollo se admiten las URL HTTP de la instalación local. No incluyas credenciales en el repositorio.
 
 El token automático se cifra con una clave derivada de `DJANGO_SECRET_KEY` y se guarda en Redis compartido durante `INFORMAT_TOKEN_TTL` segundos (por defecto 86400; entre 60 y 86400). Redis debe estar protegido y disponible para todos los procesos; cambiar `DJANGO_SECRET_KEY` invalida el token cifrado existente, que debe eliminarse o actualizarse manualmente. La vigencia de 24 horas es una estimación que debe confirmarse con Informat. Si el servicio devuelve el error documentado 413 de token no autorizado, se renueva y reintenta una vez; los demás errores no provocan renovación. Un token aún almacenado permite seguir consultando productos cuando SSI no responde.
 
@@ -304,6 +304,42 @@ La base se conserva en el volumen local del proyecto Compose. La base SQLite loc
 5. En la terminal del contenedor `web`, ejecuta `python manage.py sincronizar_usuarios_ivs` para realizar la importación inicial.
 
 Las migraciones y la recopilación de estáticos se ejecutan al iniciar `web`. Conserva el volumen y las credenciales de PostgreSQL entre despliegues; cambiar las variables de inicialización no cambia la contraseña de una base ya creada. El contenedor confía en las cabeceras del proxy: no publiques su puerto directamente en producción, y usa un proxy confiable que las sobrescriba.
+
+### Proxy HTTPS interno de Informat (opcional)
+
+Usa las URLs HTTPS de Informat directamente si están disponibles. Para un servicio HTTP legado, el perfil `informat-proxy` añade un Nginx **sin puerto publicado** al mismo Compose. No le asignes un dominio público en Dockploy. Usa HTTP entre el proxy e Informat solo por una red privada controlada o un túnel cifrado: **no** reenvíes credenciales SSI por HTTP a través de Internet. Si SSI está fuera de la red privada, pide su URL HTTPS a Informat.
+
+En el host Docker, prepara `fullchain.pem` y `privkey.pem` en `INFORMAT_PROXY_TLS_DIR` (ruta absoluta, solo accesible por administradores). El certificado debe cubrir `INFORMAT_PROXY_HOST`, un nombre DNS válido de tu dominio, y Django debe confiar en su CA. Si es una CA privada, instala su certificado público en el almacén de confianza de las imágenes `web` y `worker` antes de desplegar; no desactives la verificación TLS. El alias de Compose resuelve ese nombre dentro del proyecto.
+
+Ejemplo de variables para activar el perfil y usar el proxy para ambos servicios:
+
+```dotenv
+COMPOSE_PROFILES=informat-proxy
+INFORMAT_PROXY_HOST=informat-interno.ejemplo.cl
+INFORMAT_PROXY_TLS_DIR=/etc/inet-ivs/informat-tls
+INFORMAT_PROXY_SSI_ORIGIN=https://ssi.ejemplo.cl/ruta-de-autenticacion
+INFORMAT_PROXY_PRODUCTOS_ORIGIN=http://192.168.0.10/ruta-real/wsproductosventas
+URLTOKEN=https://informat-interno.ejemplo.cl/ssi
+URL_WSPRODUCTOSVENTAS=https://informat-interno.ejemplo.cl/productos
+DJANGO_DEBUG=False
+PEDIDOS_INET_ENABLED=false
+```
+
+Sustituye los orígenes de ejemplo por los endpoints exactos, sin credenciales en las URLs. Si usas SSI HTTPS directamente, conserva esa URL en `URLTOKEN` y no necesitas configurar `INFORMAT_PROXY_SSI_ORIGIN`. Activa el perfil en el entorno con el que Dockploy ejecuta Compose (o usa `docker compose --profile informat-proxy` al desplegar el mismo proyecto). El proxy no expone la API comercial ni habilita envíos. Tras redesplegar, prueba un solo SKU en Stock Informat antes de ejecutar `python /app/manage.py cargar_atributos_catalogo --pausa 1 --limite 100`. No es necesario reconstruir el catálogo.
+
+### Informat sin HTTPS (excepción explícita)
+
+Si Informat solo publica HTTP y no puedes terminar TLS delante de él, activa la excepción con `INFORMAT_PERMITIR_HTTP=true` y lista en `INFORMAT_HTTP_HOSTS_PERMITIDOS` los hosts o IPs autorizados, separados por comas (con o sin puerto). Aplica a `URLTOKEN`, `URL_WSPRODUCTOSVENTAS` y `URL_WSCOMERCIAL`; el resto de las validaciones de URL se mantiene (sin credenciales incrustadas ni fragmentos).
+
+```dotenv
+INFORMAT_PERMITIR_HTTP=true
+INFORMAT_HTTP_HOSTS_PERMITIDOS=192.168.0.10
+URLTOKEN=http://192.168.0.10/ruta-real/Pssi_ApiGetToken
+URL_WSPRODUCTOSVENTAS=http://192.168.0.10/ruta-real/wsproductosventas
+DJANGO_DEBUG=False
+```
+
+Esta excepción es un riesgo asumido: los valores cifrados de SSI y el token viajan en claro, y quien intercepte el tramo puede usarlos. Úsala solo si el recorrido entre el contenedor y Informat es una red privada o un túnel cifrado; nunca por Internet. `manage.py check` emite `informat.W001` mientras esté activa y `informat.W002` si la lista de hosts está vacía. La excepción queda registrada una vez por proceso en los logs. Preferir siempre HTTPS directo o el proxy interno; si Informat publica HTTPS más adelante, desactiva la bandera.
 
 ## WebSockets y archivos
 

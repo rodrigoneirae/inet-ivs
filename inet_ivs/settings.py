@@ -153,6 +153,15 @@ except ValueError as exc:
     raise ImproperlyConfigured('INFORMAT_TIMEOUT debe ser un entero entre 1 y 120 segundos.') from exc
 if not 1 <= INFORMAT_TIMEOUT <= 120:
     raise ImproperlyConfigured('INFORMAT_TIMEOUT debe ser un entero entre 1 y 120 segundos.')
+# Excepción explícita a la regla de HTTPS: algunas instalaciones de Informat solo publican HTTP.
+# Requiere la bandera y un host autorizado. Las credenciales de SSI y el token viajan sin cifrar,
+# así que el tramo debe ser una red privada o un túnel cifrado.
+INFORMAT_PERMITIR_HTTP = os.environ.get('INFORMAT_PERMITIR_HTTP', 'false').lower() == 'true'
+INFORMAT_HTTP_HOSTS_PERMITIDOS = frozenset(
+    host.strip().lower()
+    for host in os.environ.get('INFORMAT_HTTP_HOSTS_PERMITIDOS', '').split(',')
+    if host.strip()
+)
 URLTOKEN = os.environ.get('URLTOKEN', '')
 EMPRUT = os.environ.get('EMPRUT', '')
 CONID = os.environ.get('CONID', '')

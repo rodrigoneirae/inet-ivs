@@ -1,0 +1,26 @@
+server {
+    listen 443 ssl;
+    ssl_certificate /etc/nginx/informat-tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/informat-tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log off;
+    client_max_body_size 64k;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 15s;
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+    location = /ssi {
+        limit_except POST { deny all; }
+        proxy_pass ${INFORMAT_PROXY_SSI_ORIGIN};
+    }
+
+    location = /productos {
+        limit_except POST { deny all; }
+        proxy_pass ${INFORMAT_PROXY_PRODUCTOS_ORIGIN};
+    }
+
+    location / { return 404; }
+}

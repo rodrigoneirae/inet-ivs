@@ -31,7 +31,8 @@ class FakeRedis:
 @override_settings(URLTOKEN='https://ssi.example/token', EMPRUT='empresa', CONID='conexion',
                    APLID='aplicacion', WSPRODUCTOSVENTAS='funcion',
                    URL_WSCOMERCIAL='https://inet.example/rest/wscomercial',
-                   URL_WSPRODUCTOSVENTAS='', INFORMAT_TOKEN_PRODUCTOS='')
+                   URL_WSPRODUCTOSVENTAS='', INFORMAT_TOKEN_PRODUCTOS='',
+                   INFORMAT_PERMITIR_HTTP=False, INFORMAT_HTTP_HOSTS_PERMITIDOS=frozenset())
 class ConsultaStockTests(SimpleTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -108,8 +109,35 @@ class ConsultaStockTests(SimpleTestCase):
 
     @override_settings(DEBUG=False)
     def test_produccion_rechaza_http(self) -> None:
-        with self.assertRaises(ServicioInformatError):
+        with self.assertRaisesMessage(ServicioInformatError, 'requiere HTTPS'):
             _post_json('http://inet.example/rest/wsproductosventas', {})
+
+    @override_settings(DEBUG=False, INFORMAT_PERMITIR_HTTP=True,
+                       INFORMAT_HTTP_HOSTS_PERMITIDOS=frozenset({'192.168.0.10', 'informat.lan:8080'}))
+    @patch('modulo.informat.services.stock.build_opener')
+    def test_produccion_permite_http_con_bandera_y_host_autorizado(self, opener: Mock) -> None:
+        opener.return_value.open.return_value.__enter__.return_value.read.return_value = (
+            b'{"RespuestaProceso": {"Tipo": 0}}')
+        for url in ('http://192.168.0.10/rest/wsproductosventas', 'http://informat.lan:8080/rest/wsproductosventas'):
+            with self.subTest(url=url):
+                self.assertEqual(_post_json(url, {})['RespuestaProceso']['Tipo'], 0)
+
+    @override_settings(DEBUG=False, INFORMAT_PERMITIR_HTTP=True,
+                       INFORMAT_HTTP_HOSTS_PERMITIDOS=frozenset({'192.168.0.10'}))
+    def test_produccion_rechaza_http_de_host_no_autorizado(self) -> None:
+        for url in ('http://otro.example/rest/wsproductosventas', 'http://192.168.0.11/rest/wsproductosventas'):
+            with self.subTest(url=url):
+                with self.assertRaisesMessage(ServicioInformatError, 'no está autorizado'):
+                    _post_json(url, {})
+
+    @override_settings(DEBUG=False, INFORMAT_PERMITIR_HTTP=True,
+                       INFORMAT_HTTP_HOSTS_PERMITIDOS=frozenset({'192.168.0.10'}))
+    def test_url_invalida_se_rechaza_con_la_excepcion(self) -> None:
+        for url in ('http://usuario:clave@192.168.0.10/rest', 'http://192.168.0.10/rest#fragmento',
+                    'ftp://192.168.0.10/rest', 'http:///rest'):
+            with self.subTest(url=url):
+                with self.assertRaisesMessage(ServicioInformatError, 'no es válida'):
+                    _post_json(url, {})
 
     @override_settings(INFORMAT_TIMEOUT=30)
     @patch('modulo.informat.services.stock.build_opener')

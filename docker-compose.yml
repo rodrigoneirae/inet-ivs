@@ -50,6 +50,8 @@ services:
       INVENTARIO_APP_TOKEN: ${INVENTARIO_APP_TOKEN:-}
       INFORMAT_TOKEN_TTL: ${INFORMAT_TOKEN_TTL:-86400}
       INFORMAT_TIMEOUT: ${INFORMAT_TIMEOUT:-15}
+      INFORMAT_PERMITIR_HTTP: ${INFORMAT_PERMITIR_HTTP:-false}
+      INFORMAT_HTTP_HOSTS_PERMITIDOS: ${INFORMAT_HTTP_HOSTS_PERMITIDOS:-}
       URLTOKEN: ${URLTOKEN:-}
       EMPRUT: ${EMPRUT:-}
       CONID: ${CONID:-}
@@ -109,6 +111,27 @@ services:
     volumes:
       - celery_beat_data:/var/lib/celery
     command: celery -A inet_ivs beat --loglevel=info --schedule=/var/lib/celery/celerybeat-schedule
+
+  informat-proxy:
+    image: nginx:1.28-alpine
+    profiles: [informat-proxy]
+    restart: unless-stopped
+    environment:
+      NGINX_ENVSUBST_FILTER: '^INFORMAT_PROXY_'
+      INFORMAT_PROXY_SSI_ORIGIN: ${INFORMAT_PROXY_SSI_ORIGIN:-http://127.0.0.1:9/}
+      INFORMAT_PROXY_PRODUCTOS_ORIGIN: ${INFORMAT_PROXY_PRODUCTOS_ORIGIN:-http://127.0.0.1:9/}
+    volumes:
+      - ./infra/informat/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - type: bind
+        source: ${INFORMAT_PROXY_TLS_DIR:-/etc/inet-ivs/informat-tls}
+        target: /etc/nginx/informat-tls
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      default:
+        aliases:
+          - ${INFORMAT_PROXY_HOST:-informat-proxy.internal}
 
   db:
     image: postgres:17-alpine

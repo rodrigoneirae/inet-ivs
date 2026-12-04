@@ -1,7 +1,7 @@
 import json
 import logging
 from urllib.error import URLError
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import SplitResult, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.conf import settings
@@ -25,12 +25,41 @@ class SinRedireccion(HTTPRedirectHandler):
         return None
 
 
-def _post_json(url: str, datos: dict) -> dict:
-    partes = urlsplit(url)
+_avisado_http: bool = False
+
+
+def _avisar_http() -> None:
+    """Registra una sola vez por proceso que se consulta Informat sin cifrar."""
+    global _avisado_http
+    if _avisado_http:
+        return
+    _avisado_http = True
+    logger.warning('Informat se consulta por HTTP sin cifrar; usa una red privada o un túnel.')
+
+
+def _validar_url(url: str) -> None:
+    """Rechaza URLs inválidas y HTTP fuera de desarrollo.
+
+    Excepción explícita: Informat puede no publicar HTTPS. En producción solo se
+    acepta HTTP con `INFORMAT_PERMITIR_HTTP` y un host en
+    `INFORMAT_HTTP_HOSTS_PERMITIDOS`; el resto de las reglas se mantiene.
+    """
+    partes: SplitResult = urlsplit(url)
     if (partes.scheme not in ('http', 'https') or not partes.hostname
-            or partes.username or partes.password or partes.fragment
-            or (not settings.DEBUG and partes.scheme != 'https')):
+            or partes.username or partes.password or partes.fragment):
         raise ServicioInformatError('La URL del servicio Informat no es válida.')
+    if partes.scheme == 'https' or settings.DEBUG:
+        return
+    if not settings.INFORMAT_PERMITIR_HTTP:
+        raise ServicioInformatError('El servicio Informat requiere HTTPS en producción.')
+    permitidos = settings.INFORMAT_HTTP_HOSTS_PERMITIDOS
+    if partes.hostname not in permitidos and partes.netloc.lower() not in permitidos:
+        raise ServicioInformatError('El host HTTP de Informat no está autorizado.')
+    _avisar_http()
+
+
+def _post_json(url: str, datos: dict) -> dict:
+    _validar_url(url)
     solicitud = Request(url, json.dumps(datos).encode('utf-8'),
                         {'Content-Type': 'application/json', 'Accept': 'application/json'}, method='POST')
     try:
