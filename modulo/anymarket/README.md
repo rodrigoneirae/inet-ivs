@@ -136,6 +136,12 @@ creados ni solicitudes históricas.
 
 ## Despliegue y permisos
 
+- La emisión automática usa `ANYMARKET_AUTO_DOCUMENTOS_ENABLED` (predeterminado
+  `false`) y `ANYMARKET_AUTO_DOCUMENTOS_DESDE` con fecha ISO 8601 y zona horaria;
+  requiere `ANYMARKET_ENABLED=true`. Aplicar la migración `0012` antes de
+  activarla. No toma pedidos ya guardados ni creados antes de la fecha indicada.
+  Una vez enviado un pedido, nunca se reintenta automáticamente, incluso ante
+  un rechazo o una interrupción; revisar en I-NET antes de reintentar manualmente.
 - Ejecutar `python manage.py migrate anymarket` (migración aditiva
   `0007_configuracioncanalinet`: nueva tabla; no modifica pedidos existentes).
 - El permiso específico es `anymarket.administrar_canales_inet`. No se concede por

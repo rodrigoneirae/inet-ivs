@@ -253,6 +253,22 @@ La integración usa consultas paginadas y no marca el feed como leído. La prime
 
 Con `ANYMARKET_ENABLED=true`, Beat también programa una reconciliación diaria a las 03:00 en `DJANGO_TIME_ZONE` (UTC por defecto), que vuelve a consultar actualizaciones de los últimos 7 días y actualiza los pedidos ya importados. Los pedidos no importados solo se incorporan si están actualmente en `PAID_WAITING_SHIP`. Si la reconciliación coincide con otro proceso, Celery la reintenta; supervisa los fallos y los límites de la API. La pantalla muestra la última ejecución correcta y el último error de ambos procesos. Una demora de indexación o interrupción superior a siete días requiere una recuperación adicional. Mantén una sola cuenta y ambiente por base de datos: cambiar token o ambiente requiere una estrategia de migración de datos y punto de control.
 
+La sincronización **no crea documentos en I-NET**. Para emitir automáticamente
+boletas y facturas de pedidos nuevos, tras desplegar y migrar configura
+`ANYMARKET_AUTO_DOCUMENTOS_ENABLED=true` y
+`ANYMARKET_AUTO_DOCUMENTOS_DESDE=<fecha ISO 8601 con zona horaria>` (por ejemplo
+`2026-12-14T20:00:00-03:00`), además de `ANYMARKET_ENABLED=true`. Define la fecha
+del momento de activación, no una fecha histórica: se usa la creación original
+del pedido en AnyMarket, no la hora de importación. Reinicia `web`, `beat` y
+`worker` para que compartan la configuración. Por defecto está desactivada;
+la migración `anymarket.0012` marca todos los pedidos existentes como no
+elegibles. Solo se emiten automáticamente pedidos pagados pendientes de despacho,
+no fulfillment, con tipo boleta/factura inequívoco, importados por primera vez
+con la bandera activa y sin intentos anteriores. Los rechazos, errores y
+resultados inciertos **no se reintentan automáticamente**: requieren revisión
+manual. La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
+la configuración comercial y el acceso a I-NET antes de activarla.
+
 El listado está disponible en `/pedidos/` para usuarios con el permiso `anymarket.view_pedido`, que un administrador puede asignar directamente o mediante un grupo en Django Admin. El acceso se deniega por defecto. Astro usa Tabulator para la tabla y requiere JavaScript; las rutas antiguas `/login/` y `/anymarket/pedidos/` redirigen a las nuevas rutas. Las rutas antiguas de exportación y sincronización se conservan, además de las rutas de la API.
 
 La columna Status corresponde al estado del marketplace. La exportación Excel incluye todos los pedidos que coinciden con los filtros, con un máximo de 50 000 por descarga; para instalar la dependencia de exportación, actualiza el entorno con `pip install -r requirements.txt` y reconstruye la imagen si usas Docker.

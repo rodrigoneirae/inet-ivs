@@ -1,5 +1,6 @@
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 from celery.schedules import crontab
@@ -185,6 +186,19 @@ ANYMARKET_ENVIRONMENT = os.environ.get('ANYMARKET_ENVIRONMENT', 'production')
 ANYMARKET_PLATFORM = os.environ.get('ANYMARKET_PLATFORM', 'INET')
 ANYMARKET_ENABLED = os.environ.get('ANYMARKET_ENABLED', 'false').lower() == 'true'
 ANYMARKET_TIME_ZONE = os.environ.get('ANYMARKET_TIME_ZONE', 'America/Santiago')
+ANYMARKET_AUTO_DOCUMENTOS_ENABLED = os.environ.get('ANYMARKET_AUTO_DOCUMENTOS_ENABLED', 'false').lower() == 'true'
+ANYMARKET_AUTO_DOCUMENTOS_DESDE = None
+if ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
+    if not ANYMARKET_ENABLED:
+        raise ImproperlyConfigured('La emisión automática requiere ANYMARKET_ENABLED=true.')
+    try:
+        ANYMARKET_AUTO_DOCUMENTOS_DESDE = datetime.fromisoformat(
+            os.environ['ANYMARKET_AUTO_DOCUMENTOS_DESDE']
+        )
+    except (KeyError, ValueError) as exc:
+        raise ImproperlyConfigured('Configura ANYMARKET_AUTO_DOCUMENTOS_DESDE en formato ISO 8601.') from exc
+    if ANYMARKET_AUTO_DOCUMENTOS_DESDE.utcoffset() is None:
+        raise ImproperlyConfigured('ANYMARKET_AUTO_DOCUMENTOS_DESDE debe incluir zona horaria.')
 if ANYMARKET_ENABLED:
     CELERY_BEAT_SCHEDULE['sincronizar-pedidos-anymarket'] = {
         'task': 'modulo.anymarket.tasks.sincronizar_pedidos',
@@ -194,6 +208,11 @@ if ANYMARKET_ENABLED:
         'task': 'modulo.anymarket.tasks.reconciliar_pedidos',
         'schedule': crontab(hour=3, minute=0),
     }
+    if ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
+        CELERY_BEAT_SCHEDULE['crear-documentos-anymarket'] = {
+            'task': 'modulo.anymarket.tasks.crear_documentos_pendientes',
+            'schedule': 60.0,
+        }
 
 
 # Database

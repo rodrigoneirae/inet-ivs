@@ -1,0 +1,130 @@
+from datetime import datetime, timezone
+from threading import Event, Thread
+from unittest.mock import patch
+
+from django.db import close_old_connections
+from django.test import TestCase, TransactionTestCase, override_settings
+
+from modulo.informat.services.comercial import ResultadoComercial
+
+from ..models import IntentoInet, Pedido, ReglaDocumentoInet
+from ..services.emision_automatica import crear_documentos_nuevos
+from ..services.sincronizacion_pedidos import guardar_pedido
+
+INICIO = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+
+
+def datos_pedido(identificador: int, *, fecha: str = '2026-12-14T13:00:00Z',
+                 tipo: str = 'factura') -> dict:
+    return {
+        'id': identificador, 'status': 'PAID_WAITING_SHIP', 'createdAt': fecha,
+        'marketPlace': 'PRUEBA', 'marketPlaceNumber': str(identificador),
+        'metadata': {'invoiceRequired': tipo, 'buyerDNI': '76.123.456-7',
+                     'razon': 'Empresa de prueba', 'giro': 'Comercio'},
+        'billingAddress': {'address': 'Calle ficticia', 'neighborhood': 'Comuna', 'city': 'Ciudad'},
+        'items': [{'sku': {'partnerId': 'SKU-PRUEBA'}, 'amount': 1, 'total': 1190}],
+        'freight': 0, 'total': 1190,
+    }
+
+
+@override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True,
+                   ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
+class EmisionAutomaticaTests(TestCase):
+    def setUp(self) -> None:
+        ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
+        ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+
+    def test_solo_nuevos_pagados_con_documento_claro_son_elegibles(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(2, fecha='2026-12-14T11:59:59Z'), inicio_sync)
+        guardar_pedido(datos_pedido(3, tipo='boleta'), inicio_sync)
+        ambiguo = datos_pedido(4)
+        ambiguo['metadata']['invoiceRequired'] = 'desconocido'
+        guardar_pedido(ambiguo, inicio_sync)
+        fulfillment = datos_pedido(5)
+        fulfillment['fulfillment'] = True
+        guardar_pedido(fulfillment, inicio_sync)
+        self.assertEqual(set(Pedido.objects.filter(auto_inet_elegible=True)
+                             .values_list('anymarket_id', flat=True)), {1, 3})
+        cambiado = datos_pedido(1)
+        cambiado['status'] = 'CANCELED'
+        guardar_pedido(cambiado, inicio_sync)
+        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        self.assertEqual(Pedido.objects.get(anymarket_id=1).estado, 'CANCELED')
+
+    def test_no_marca_registros_existentes_al_habilitar(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        with override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=False):
+            guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+
+    def test_emite_factura_y_boleta_una_sola_vez_sin_reintentos_automaticos(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(2, tipo='boleta'), inicio_sync)
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento'), patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='13'),
+        ) as enviar:
+            self.assertEqual(crear_documentos_nuevos(), 2)
+            self.assertEqual(crear_documentos_nuevos(), 0)
+        self.assertEqual(enviar.call_count, 2)
+        self.assertEqual(set(Pedido.objects.values_list('inet_estado', flat=True)), {'creado'})
+        self.assertFalse(Pedido.objects.filter(auto_inet_elegible=True).exists())
+        self.assertTrue(all(p.intentos_inet.count() == 1 for p in Pedido.objects.all()))
+
+    def test_errores_e_intentos_previos_no_se_reenvian(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(2), inicio_sync)
+        previo = Pedido.objects.get(anymarket_id=2)
+        IntentoInet.objects.create(pedido=previo, resultado='error', detalle='Revisión manual')
+        with patch('modulo.anymarket.services.inet.crear_documento',
+                   return_value=ResultadoComercial('error', 'Rechazado')) as enviar:
+            self.assertEqual(crear_documentos_nuevos(), 1)
+            self.assertEqual(crear_documentos_nuevos(), 0)
+        self.assertEqual(enviar.call_count, 1)
+        self.assertEqual(Pedido.objects.get(anymarket_id=1).inet_estado, 'error')
+        self.assertEqual(previo.intentos_inet.count(), 1)
+
+    def test_bandera_desactivada_no_emite_aunque_existan_elegibles(self) -> None:
+        guardar_pedido(datos_pedido(1), datetime(2026, 10, 27, tzinfo=timezone.utc))
+        with override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=False), patch(
+            'modulo.anymarket.services.emision_automatica.crear_pedido',
+        ) as emitir:
+            self.assertEqual(crear_documentos_nuevos(), 0)
+            emitir.assert_not_called()
+
+
+@override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True,
+                   ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
+class ReservaAutomaticaTests(TransactionTestCase):
+    def test_dos_ejecuciones_no_reservan_el_mismo_pedido(self) -> None:
+        guardar_pedido(datos_pedido(1), datetime(2026, 10, 27, tzinfo=timezone.utc))
+        reservado, continuar = Event(), Event()
+        resultados: list[int] = []
+
+        def envio(_uuid: object, *, venta: bool) -> None:
+            reservado.set()
+            continuar.wait(timeout=5)
+
+        def ejecutar() -> None:
+            try:
+                resultados.append(crear_documentos_nuevos())
+            finally:
+                close_old_connections()
+
+        with patch('modulo.anymarket.services.emision_automatica.crear_pedido', side_effect=envio) as enviar:
+            hilo = Thread(target=ejecutar)
+            hilo.start()
+            try:
+                self.assertTrue(reservado.wait(timeout=5))
+                self.assertEqual(crear_documentos_nuevos(), 0)
+            finally:
+                continuar.set()
+                hilo.join(timeout=5)
+        self.assertEqual(resultados, [1])
+        enviar.assert_called_once()
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)

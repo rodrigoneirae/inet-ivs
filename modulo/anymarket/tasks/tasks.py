@@ -2,6 +2,7 @@ from celery import shared_task
 from django.db import DatabaseError
 
 from modulo.anymarket.services import AnyMarketError, reconciliar, sincronizar
+from modulo.anymarket.services.emision_automatica import crear_documentos_nuevos
 
 
 @shared_task(name='modulo.anymarket.tasks.sincronizar_pedidos',
@@ -16,3 +17,9 @@ def sincronizar_pedidos() -> None:
              retry_backoff=True, retry_kwargs={'max_retries': 3})
 def reconciliar_pedidos() -> None:
     reconciliar()
+
+
+@shared_task(name='modulo.anymarket.tasks.crear_documentos_pendientes',
+             ignore_result=True, soft_time_limit=210, time_limit=240)
+def crear_documentos_pendientes() -> int:
+    return crear_documentos_nuevos()
