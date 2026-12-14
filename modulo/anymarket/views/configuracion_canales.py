@@ -2,10 +2,12 @@ import logging
 from uuid import UUID
 
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+
+from modulo.informat.services.catalogos_comerciales import consultar_catalogos_comerciales
 
 from ..forms.configuracion_canales import ConfiguracionCanalInetForm
 from ..models import ConfiguracionCanalInet, Pedido
@@ -35,16 +37,35 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
         generales = parametros_generales()
     except ImportePedidoError:
         return JsonResponse({'error': 'La configuración comercial general es inválida.'}, status=503)
+    aviso_catalogos = ''
+    try:
+        catalogos = consultar_catalogos_comerciales()
+    except DatabaseError:
+        logger.warning('No se pudieron consultar los maestros comerciales de I-NET.')
+        catalogos = {'listas_precio': [], 'formas_pago': [], 'vendedores': [],
+                     'documentos_boleta': [], 'documentos_factura': [], 'bodegas': []}
+        aviso_catalogos = 'No se pudieron cargar los maestros comerciales de I-NET. Vuelve a abrir esta sección para reintentar.'
     canales = list(Pedido.objects.exclude(datos__marketPlace__isnull=True)
                    .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])
     return JsonResponse({
         'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
-                        'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                         'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                         'vendedor': config.vendedor,
+                         'documento_boleta': config.documento_boleta,
+                          'documento_factura': config.documento_factura,
+                          'producto_despacho': config.producto_despacho,
+                          'modo_cliente': config.modo_cliente,
+                         'bodega': config.bodega, 'sucursal': config.sucursal,
                         'activa': config.activa} for config in pagina],
         'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
         'total': pagina.paginator.count,
         'canales': [canal for canal in canales if isinstance(canal, str) and canal.strip()],
-        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago},
+        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
+                      'vendedor': generales.vendedor, 'bodega': generales.bodega,
+                       'sucursal': generales.sucursal,
+                       'producto_despacho': generales.producto_despacho},
+        **catalogos,
+        'aviso_catalogos': aviso_catalogos,
     })
 
 
@@ -62,7 +83,8 @@ def actualizar(request: HttpRequest, uuid_configuracion: UUID) -> JsonResponse:
 def _guardar(request: HttpRequest, config: ConfiguracionCanalInet | None = None) -> JsonResponse:
     formulario = ConfiguracionCanalInetForm(request.POST, instance=config)
     if not formulario.is_valid():
-        return JsonResponse({'error': 'Revisa los datos de la configuración.', 'errores': formulario.errors}, status=400)
+        mensaje = ' '.join(formulario.errors.get('bodega', [])) or 'Revisa los datos de la configuración.'
+        return JsonResponse({'error': mensaje, 'errores': formulario.errors}, status=400)
     try:
         with transaction.atomic():
             guardada = formulario.save()

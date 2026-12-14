@@ -16,6 +16,7 @@ let order = 'fecha';
 let direction = 'desc';
 let canal = '';
 let estado = '';
+let documentoSolicitado = '';
 let table;
 let applied = new URLSearchParams();
 let ordersRequest = 0;
@@ -285,6 +286,7 @@ function params() {
   const result = new URLSearchParams(new FormData(form));
   result.set('canal', canal);
   result.set('estado', estado);
+  result.set('documento_solicitado', documentoSolicitado);
   result.set('orden', order);
   result.set('direccion', direction);
   return result;
@@ -300,6 +302,25 @@ function filterHeader(field, values, selected) {
     select.value = selected;
     select.addEventListener('change', () => {
       if (field === 'canal') canal = select.value; else estado = select.value;
+      loadOrders();
+    });
+    ['click', 'keydown', 'pointerdown'].forEach(type => select.addEventListener(type, event => event.stopPropagation()));
+    return select;
+  };
+}
+
+function filtroDocumentoSolicitado() {
+  return () => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Filtrar por documento solicitado');
+    for (const [valor, etiqueta] of [
+      ['', 'Todos'], ['factura', 'Factura'], ['boleta', 'Boleta'], ['por_confirmar', 'Por confirmar'],
+    ]) {
+      select.add(new Option(etiqueta, valor));
+    }
+    select.value = documentoSolicitado;
+    select.addEventListener('change', () => {
+      documentoSolicitado = select.value;
       loadOrders();
     });
     ['click', 'keydown', 'pointerdown'].forEach(type => select.addEventListener(type, event => event.stopPropagation()));
@@ -341,7 +362,7 @@ function renderTable(data) {
         const row = cell.getRow().getData();
         const span = document.createElement('span');
         const documento = row.inet_estado === 'creado'
-          ? `Tipo: ${row.inet_tipo_documento || 'No disponible'} · N.º: ${row.inet_numero}` : '';
+          ? `Tipo: ${row.inet_tipo_documento || 'No disponible'} · N.º doc./atención: ${row.inet_numero}` : '';
         span.textContent = [row.fulfillment, documento].filter(Boolean).join(' · ');
         return span;
       } } : {}),
@@ -350,6 +371,7 @@ function renderTable(data) {
     })), {
       title: 'Documento solicitado', field: 'documento_solicitado', minWidth: 155,
       headerSort: false, headerClick: () => {},
+      headerFilter: filtroDocumentoSolicitado(), headerFilterFunc: () => true,
     }, {
       title: 'I-NET', field: 'inet_estado', minWidth: 190, headerSort: false,
       formatter: cell => {

@@ -13,9 +13,20 @@ from ..services.configuracion_canales import resolver_parametros_canal
 from ..services.inet import crear_pedido, preparar_documento, preparar_venta
 
 
-@override_settings(INET_PEDIDO_LISTA='1', INET_RECAUDACION_FORMA_PAGO='0')
+@override_settings(INET_PEDIDO_LISTA='1', INET_RECAUDACION_FORMA_PAGO='0', INET_PEDIDO_VENDEDOR='12345678',
+                   INET_PEDIDO_BODEGA='10', INET_PEDIDO_SUCURSAL='1')
 class ConfiguracionCanalesTests(TestCase):
     def setUp(self) -> None:
+        catalogos = patch(
+            'modulo.anymarket.views.configuracion_canales.consultar_catalogos_comerciales',
+            return_value={'listas_precio': [{'codigo': 1, 'nombre': 'General'}],
+                          'formas_pago': [{'codigo': 0, 'nombre': 'Efectivo'}],
+                          'vendedores': [{'codigo': 12345678, 'nombre': 'Vendedor prueba'}],
+                          'documentos_boleta': [{'codigo': 720, 'nombre': 'Boleta'}],
+                          'documentos_factura': [{'codigo': 775, 'nombre': 'Factura'}]},
+        )
+        self.catalogos = catalogos.start()
+        self.addCleanup(catalogos.stop)
         self.url = '/api/v1/configuracion/canales-inet/'
         self.usuario = get_user_model().objects.create_user(username='configurador-ficticio')
         self.permiso = Permission.objects.get(content_type__app_label='anymarket', codename='administrar_canales_inet')
@@ -34,7 +45,10 @@ class ConfiguracionCanalesTests(TestCase):
         self.assertFalse(config.activa)
         listado = self.client.get(self.url)
         self.assertIn('no-store', listado['Cache-Control'])
-        self.assertEqual(listado.json()['generales'], {'lista_precio': 1, 'forma_pago': 0})
+        self.assertEqual(listado.json()['generales'], {
+            'lista_precio': 1, 'forma_pago': 0, 'vendedor': 12345678, 'bodega': 10, 'sucursal': 1,
+            'producto_despacho': '8030001',
+        })
         self.assertEqual(listado.json()['resultados'][0]['uuid'], uuid)
         self.assertNotIn('id', listado.json()['resultados'][0])
         self.assertEqual(self.client.post(f'{self.url}1/', self.datos).status_code, 404)
@@ -57,6 +71,31 @@ class ConfiguracionCanalesTests(TestCase):
         csrf.force_login(self.usuario)
         self.assertEqual(csrf.post(self.url, self.datos).status_code, 403)
 
+    def test_incluye_maestros_comerciales(self) -> None:
+        datos = self.client.get(self.url).json()
+        self.assertEqual(datos['listas_precio'], [{'codigo': 1, 'nombre': 'General'}])
+        self.assertEqual(datos['formas_pago'], [{'codigo': 0, 'nombre': 'Efectivo'}])
+        self.assertEqual(datos['vendedores'], [{'codigo': 12345678, 'nombre': 'Vendedor prueba'}])
+        self.assertEqual(datos['documentos_boleta'][0]['codigo'], 720)
+        self.assertEqual(datos['documentos_factura'][0]['codigo'], 775)
+        self.assertEqual(datos['aviso_catalogos'], '')
+
+    def test_fallo_erp_conserva_configuraciones_y_no_filtra_error(self) -> None:
+        from django.db import DatabaseError
+
+        self.catalogos.side_effect = DatabaseError('detalle privado')
+        respuesta = self.client.get(self.url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['listas_precio'], [])
+        self.assertTrue(respuesta.json()['aviso_catalogos'])
+        self.assertNotContains(respuesta, 'detalle privado')
+
+    def test_sin_permiso_no_consulta_maestros(self) -> None:
+        self.usuario.user_permissions.clear()
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.catalogos.assert_not_called()
+
     def test_no_admite_duplicados_incluso_con_mayusculas_y_espacios(self) -> None:
         self.client.post(self.url, self.datos)
         self.assertEqual(self.client.post(self.url, {**self.datos, 'canal': 'shopify'}).status_code, 400)
@@ -67,13 +106,106 @@ class ConfiguracionCanalesTests(TestCase):
     def test_valida_codigos_y_canal_en_servidor(self) -> None:
         for campos in ({'lista_precio': '0'}, {'lista_precio': '10000'}, {'lista_precio': '1.5'},
                        {'forma_pago': '-1'}, {'forma_pago': '10000'}, {'forma_pago': 'abc'},
-                       {'canal': ' '}, {'canal': 'x' * 101}):
+                       {'canal': ' '}, {'canal': 'x' * 101}, {'vendedor': '-1'},
+                       {'vendedor': '1000000000000'}, {'vendedor': '1.5'}, {'vendedor': 'abc'},
+                       {'documento_boleta': '0'}, {'documento_factura': '1000'},
+                       {'documento_boleta': 'abc'}, {'documento_factura': '1.5'},
+                        {'bodega': '0'}, {'bodega': '100000'}, {'bodega': 'abc'},
+                        {'modo_cliente': 'invalido'}, {'producto_despacho': 'x' * 31},
+                        {'producto_despacho': 'codigo no valido'}):
             with self.subTest(campos=campos):
                 self.assertEqual(self.client.post(self.url, {**self.datos, **campos}).status_code, 400)
         self.assertEqual(ConfiguracionCanalInet.objects.count(), 0)
 
+    def test_guarda_y_limpia_vendedor_opcional(self) -> None:
+        respuesta = self.client.post(self.url, {**self.datos, 'vendedor': '87654321'})
+        self.assertEqual(respuesta.status_code, 201)
+        uuid = respuesta.json()['uuid']
+        self.assertEqual(self.client.get(self.url).json()['resultados'][0]['vendedor'], 87654321)
+        self.assertEqual(resolver_parametros_canal('shopify').vendedor, 87654321)
+        self.assertEqual(self.client.post(f'{self.url}{uuid}/', {**self.datos, 'vendedor': ''}).status_code, 200)
+        self.assertIsNone(ConfiguracionCanalInet.objects.get(uuid=uuid).vendedor)
+        self.assertEqual(resolver_parametros_canal('shopify').vendedor, 12345678)
+
+    def test_guarda_y_limpia_documentos_opcionales(self) -> None:
+        respuesta = self.client.post(self.url, {
+            **self.datos, 'documento_boleta': '720', 'documento_factura': '775',
+        })
+        self.assertEqual(respuesta.status_code, 201)
+        uuid = respuesta.json()['uuid']
+        fila = self.client.get(self.url).json()['resultados'][0]
+        self.assertEqual((fila['documento_boleta'], fila['documento_factura']), (720, 775))
+        self.assertEqual(self.client.post(f'{self.url}{uuid}/', {
+            **self.datos, 'documento_boleta': '', 'documento_factura': '',
+        }).status_code, 200)
+        config = ConfiguracionCanalInet.objects.get(uuid=uuid)
+        self.assertIsNone(config.documento_boleta)
+        self.assertIsNone(config.documento_factura)
+
+    def test_configura_despacho_y_modo_cliente_por_canal(self) -> None:
+        respuesta = self.client.post(self.url, {
+            **self.datos, 'producto_despacho': 'COD-ENVIO', 'modo_cliente': 'api',
+        })
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(self.client.get(self.url).json()['resultados'][0]['modo_cliente'], 'api')
+        parametros = resolver_parametros_canal('shopify')
+        self.assertEqual((parametros.producto_despacho, parametros.modo_cliente), ('COD-ENVIO', 'api'))
+        self.assertEqual(self.client.post(f"{self.url}{respuesta.json()['uuid']}/", {
+            **self.datos, 'producto_despacho': '', 'modo_cliente': 'generico',
+        }).status_code, 200)
+        parametros = resolver_parametros_canal('shopify')
+        self.assertEqual((parametros.producto_despacho, parametros.modo_cliente), ('8030001', 'generico'))
+
+    def test_bodega_deriva_sucursal_en_servidor_y_se_puede_limpiar(self) -> None:
+        with patch('modulo.anymarket.forms.configuracion_canales.sucursal_para_bodega', return_value=2) as consulta:
+            respuesta = self.client.post(self.url, {**self.datos, 'bodega': '5', 'sucursal': '99'})
+        self.assertEqual(respuesta.status_code, 201)
+        consulta.assert_called_once_with(5, 1)
+        fila = self.client.get(self.url).json()['resultados'][0]
+        self.assertEqual((fila['bodega'], fila['sucursal']), (5, 2))
+        parametros = resolver_parametros_canal('shopify')
+        self.assertEqual((parametros.bodega, parametros.sucursal), (5, 2))
+        self.assertEqual(self.client.post(f"{self.url}{fila['uuid']}/", {
+            **self.datos, 'bodega': '',
+        }).status_code, 200)
+        config = ConfiguracionCanalInet.objects.get(uuid=fila['uuid'])
+        self.assertIsNone(config.bodega)
+        self.assertIsNone(config.sucursal)
+        parametros = resolver_parametros_canal('shopify')
+        self.assertEqual((parametros.bodega, parametros.sucursal), (10, 1))
+
+    def test_bodega_incompatible_o_erp_caido_no_guarda(self) -> None:
+        from django.db import DatabaseError
+
+        for error in (ValueError('Lista de otra sucursal.'), DatabaseError('detalle privado')):
+            with self.subTest(error=type(error).__name__), patch(
+                'modulo.anymarket.forms.configuracion_canales.sucursal_para_bodega', side_effect=error,
+            ):
+                respuesta = self.client.post(self.url, {**self.datos, 'bodega': '5'})
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn('bodega', respuesta.json()['errores'])
+                self.assertNotEqual(respuesta.json()['error'], 'Revisa los datos de la configuración.')
+                self.assertNotContains(respuesta, 'detalle privado', status_code=400)
+        self.assertEqual(ConfiguracionCanalInet.objects.count(), 0)
+
+    def test_vendedor_general_canal_inactivo_y_aislamiento(self) -> None:
+        ConfiguracionCanalInet.objects.create(canal='shopify', lista_precio=1, forma_pago=0,
+                                             vendedor=87654321, activa=False)
+        self.assertEqual(resolver_parametros_canal('shopify').vendedor, 12345678)
+        self.assertEqual(resolver_parametros_canal('otro').vendedor, 12345678)
+        with self.settings(INET_PEDIDO_VENDEDOR='invalido'):
+            from ..services.importes_inet import ImportePedidoError
+
+            with self.assertRaises(ImportePedidoError):
+                resolver_parametros_canal('otro')
+
     def test_restricciones_de_codigos_en_base_de_datos(self) -> None:
-        for datos in ({'lista_precio': 0, 'forma_pago': 0}, {'lista_precio': 1, 'forma_pago': 10000}):
+        for datos in ({'lista_precio': 0, 'forma_pago': 0}, {'lista_precio': 1, 'forma_pago': 10000},
+                      {'lista_precio': 1, 'forma_pago': 0, 'vendedor': 1000000000000},
+                      {'lista_precio': 1, 'forma_pago': 0, 'documento_boleta': 0},
+                      {'lista_precio': 1, 'forma_pago': 0, 'documento_factura': 1000},
+                      {'lista_precio': 1, 'forma_pago': 0, 'bodega': 5},
+                      {'lista_precio': 1, 'forma_pago': 0, 'sucursal': 2}):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 ConfiguracionCanalInet.objects.create(canal='prueba', **datos)
 
@@ -100,19 +232,23 @@ class ConfiguracionCanalesTests(TestCase):
 
 
 @override_settings(INET_PEDIDO_LISTA='1', INET_RECAUDACION_FORMA_PAGO='0',
-                   INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0')
+                   INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0', INET_PEDIDO_VENDEDOR='12345678')
 class EnviosPorCanalTests(TestCase):
     def setUp(self) -> None:
         self.config = ConfiguracionCanalInet.objects.create(canal='shopify', lista_precio=60, forma_pago=7)
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=758, descripcion='Prueba')
         self.pedido = Pedido.objects.create(anymarket_id=12, creado_en=timezone.now(), estado='PAID_WAITING_SHIP', datos={
-            'marketPlace': 'SHOPIFY', 'metadata': {'invoiceRequired': 'boleta'},
+            'marketPlace': 'SHOPIFY', 'marketPlaceNumber': '12', 'metadata': {'invoiceRequired': 'boleta'},
             'items': [{'sku': {'partnerId': 'SKU-FICTICIO'}, 'amount': 1, 'total': 1190}],
             'freight': 0, 'total': 1190,
         })
 
     def test_usa_lista_y_forma_de_pago_del_canal_sin_cambiar_importes(self) -> None:
+        self.config.vendedor = 87654321
+        self.config.save(update_fields=['vendedor'])
         documento = preparar_venta(self.pedido)
+        self.assertEqual(documento['Encabezado']['Facturacion']['Vendedor'], 87654321)
+        self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Facturacion']['Vendedor'], 87654321)
         self.assertEqual(documento['Encabezado']['Facturacion']['ListaPrecio'], 60)
         self.assertEqual(documento['Recaudacion']['Detalle'][0]['RDCodigo'], 7)
         self.assertEqual(documento['Detalle']['LineasDetalle'][0]['TotalLinea'], 1190)
@@ -121,6 +257,117 @@ class EnviosPorCanalTests(TestCase):
         generales = preparar_venta(self.pedido)
         self.assertEqual(generales['Encabezado']['Facturacion']['ListaPrecio'], 1)
         self.assertEqual(generales['Recaudacion']['Detalle'][0]['RDCodigo'], 0)
+        self.assertEqual(generales['Encabezado']['Facturacion']['Vendedor'], 12345678)
+
+    def test_bodega_y_sucursal_en_pedidos_y_ventas(self) -> None:
+        self.config.bodega, self.config.sucursal = 5, 2
+        self.config.save(update_fields=['bodega', 'sucursal'])
+        for preparar in (preparar_documento, preparar_venta):
+            with self.subTest(preparar=preparar.__name__):
+                facturacion = preparar(self.pedido)['Encabezado']['Facturacion']
+                self.assertEqual((facturacion['BodegaSalida'], facturacion['Sucursal']), (5, 2))
+
+    def test_despacho_y_cliente_aislados_por_canal_en_pedido_y_venta(self) -> None:
+        self.pedido.datos.update({
+            'freight': 119, 'total': 1309,
+            'buyer': {'document': '12.345.678-5', 'name': 'Comprador prueba'},
+            'billingAddress': {'address': 'Calle prueba', 'neighborhood': 'Comuna',
+                               'city': 'Ciudad'},
+            'metadata': {'invoiceRequired': 'boleta', 'giro': 'Comercio'},
+        })
+        self.config.producto_despacho = 'ENVIO-1'
+        self.config.modo_cliente = 'api'
+        self.config.save(update_fields=['producto_despacho', 'modo_cliente'])
+        for preparar in (preparar_documento, preparar_venta):
+            with self.subTest(preparar=preparar.__name__):
+                documento = preparar(self.pedido)
+                self.assertEqual(documento['Detalle']['LineasDetalle'][-1]['ProductoVentas'], 'ENVIO-1')
+                self.assertEqual(documento['Encabezado']['Cliente']['ClienteCodigo'], '12345678')
+                if preparar == preparar_venta:
+                    self.assertEqual(documento['Recaudacion']['Encabezado']['REClienteCodigo'], '12345678')
+        self.config.modo_cliente = 'generico'
+        self.config.save(update_fields=['modo_cliente'])
+        self.assertEqual(preparar_venta(self.pedido)['Encabezado']['Cliente']['ClienteCodigo'], '66666666')
+        self.pedido.datos['metadata']['invoiceRequired'] = 'factura'
+        self.config.documento_factura = 775
+        self.config.save(update_fields=['documento_factura'])
+        factura = preparar_venta(self.pedido)
+        self.assertEqual(factura['Encabezado']['Cliente']['ClienteCodigo'], '12345678')
+        self.assertEqual(factura['Recaudacion']['Encabezado']['REClienteCodigo'], '12345678')
+        self.pedido.datos['metadata']['invoiceRequired'] = 'boleta'
+        self.pedido.datos['marketPlace'] = 'otro'
+        self.assertEqual(preparar_venta(self.pedido)['Detalle']['LineasDetalle'][-1]['ProductoVentas'], '8030001')
+
+    def test_api_no_exige_maestro_previo_pero_si_datos_completos(self) -> None:
+        self.config.modo_cliente = 'api'
+        self.config.save(update_fields=['modo_cliente'])
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento') as verificar, patch(
+            'modulo.anymarket.services.inet.crear_documento',
+        ) as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        verificar.assert_not_called()
+        enviar.assert_not_called()
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'error')
+        self.pedido.datos.update({
+            'buyer': {'document': '12.345.678-5', 'name': 'Comprador ficticio'},
+            'billingAddress': {'address': 'Calle ficticia', 'neighborhood': 'Prueba', 'city': 'Prueba'},
+            'metadata': {'invoiceRequired': 'boleta', 'giro': 'Comercio'},
+        })
+        self.pedido.save(update_fields=['datos'])
+        from modulo.informat.services.comercial import ResultadoComercial
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento') as verificar, patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='123'),
+        ) as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        verificar.assert_not_called()
+        self.assertEqual(enviar.call_args.args[0]['Encabezado']['Cliente']['ClienteCodigo'], '12345678')
+
+    def test_factura_siempre_envia_comprador_independiente_del_modo(self) -> None:
+        from modulo.informat.services.comercial import ResultadoComercial
+
+        self.config.documento_factura = 775
+        self.pedido.datos.update({
+            'metadata': {'invoiceRequired': 'factura', 'buyerDNI': '12.345.678-5',
+                         'razon': 'Empresa ficticia', 'giro': 'Comercio'},
+            'billingAddress': {'address': 'Calle ficticia', 'neighborhood': 'Comuna', 'city': 'Ciudad'},
+        })
+        for modo in ('actual', 'generico', 'api'):
+            with self.subTest(modo=modo):
+                self.config.modo_cliente = modo
+                self.config.save(update_fields=['documento_factura', 'modo_cliente'])
+                self.pedido.inet_estado = 'pendiente'
+                self.pedido.save(update_fields=['inet_estado', 'datos'])
+                with patch('modulo.anymarket.services.inet.validar_cliente_documento') as verificar, patch(
+                    'modulo.anymarket.services.inet.crear_documento',
+                    return_value=ResultadoComercial('creado', numero='123'),
+                ) as enviar:
+                    crear_pedido(self.pedido.uuid, venta=True)
+                verificar.assert_not_called()
+                cliente = enviar.call_args.args[0]['Encabezado']['Cliente']
+                self.assertEqual(cliente['ClienteCodigo'], '12345678')
+                self.assertEqual(cliente['ClienteNombre'], 'Empresa ficticia')
+
+    def test_documentos_del_canal_tienen_prioridad_y_vacios_conservan_reglas(self) -> None:
+        self.config.documento_boleta = 720
+        self.config.documento_factura = 775
+        self.config.save(update_fields=['documento_boleta', 'documento_factura'])
+        self.assertEqual(preparar_venta(self.pedido)['Encabezado']['Facturacion']['DocumentoaGenerar'], 720)
+        self.pedido.datos.update({
+            'metadata': {'invoiceRequired': 'factura', 'buyerDNI': '12345678-5',
+                         'razon': 'Cliente ficticio', 'giro': 'Prueba'},
+            'billingAddress': {'address': 'Dirección ficticia', 'neighborhood': 'Prueba', 'city': 'Prueba'},
+        })
+        self.assertEqual(preparar_venta(self.pedido)['Encabezado']['Facturacion']['DocumentoaGenerar'], 775)
+        self.pedido.datos['metadata'] = {'invoiceRequired': 'boleta'}
+        self.config.documento_boleta = None
+        self.config.save(update_fields=['documento_boleta'])
+        self.assertEqual(preparar_venta(self.pedido)['Encabezado']['Facturacion']['DocumentoaGenerar'], 758)
+        self.config.activa = False
+        self.config.save(update_fields=['activa'])
+        self.assertIsNone(resolver_parametros_canal('shopify').documento_factura)
+        self.assertIsNone(resolver_parametros_canal('otro').documento_factura)
 
     def test_cambiar_configuracion_no_reescribe_solicitud_guardada(self) -> None:
         with patch('modulo.anymarket.services.inet.validar_cliente_documento'), patch(
@@ -130,11 +377,12 @@ class EnviosPorCanalTests(TestCase):
             crear_pedido(self.pedido.uuid, venta=True)
         intento = self.pedido.intentos_inet.get()
         original = intento.solicitud_cifrada
-        self.config.lista_precio, self.config.forma_pago = 80, 8
-        self.config.save(update_fields=['lista_precio', 'forma_pago'])
+        self.config.lista_precio, self.config.forma_pago, self.config.vendedor = 80, 8, 87654321
+        self.config.save(update_fields=['lista_precio', 'forma_pago', 'vendedor'])
         intento.refresh_from_db()
         self.assertEqual(intento.solicitud_cifrada, original)
         documento = descifrar_mensaje(original)['DocumentoComercial']
         self.assertEqual(documento['Encabezado']['Facturacion']['ListaPrecio'], 60)
         self.assertEqual(documento['Recaudacion']['Detalle'][0]['RDCodigo'], 7)
+        self.assertEqual(documento['Encabezado']['Facturacion']['Vendedor'], 12345678)
         self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDCodigo'], 8)

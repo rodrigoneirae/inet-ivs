@@ -25,7 +25,13 @@ async function iniciar(opciones = {}) {
   };
   const fila = { uuid: '11111111-1111-4111-8111-111111111111', canal: '<script>canal</script>',
     lista_precio: 1, forma_pago: 7, activa: true };
-  const datos = { generales: { lista_precio: 1, forma_pago: 0 }, resultados: [fila],
+  const datos = { generales: { lista_precio: 1, forma_pago: 0, vendedor: 12345678, bodega: 10, sucursal: 1 }, resultados: [fila],
+    listas_precio: [{ codigo: 1, nombre: 'General' }, { codigo: 60, nombre: '<b>Web</b>' }],
+    formas_pago: [{ codigo: 0, nombre: 'Efectivo' }, { codigo: 7, nombre: 'Transferencia' }],
+    vendedores: [{ codigo: 87654321, nombre: 'Vendedor prueba' }],
+    documentos_boleta: [{ codigo: 720, nombre: 'Boleta tienda' }],
+    documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
+    bodegas: [{ codigo: 5, nombre: 'Tienda Huechuraba', sucursal: 2 }],
     canales: ['SHOPIFY'], pagina: 1, paginas: 2, total: 51 };
   const contexto = {
     document: { getElementById: el, createElement: nodo },
@@ -96,6 +102,16 @@ test('crear configuración y cancelar edición usan formulario y endpoint de col
   assert.equal(app.el('canales-cancelar').hidden, true);
 });
 
+test('envía despacho y modalidad de cliente elegidos por canal', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-producto-despacho').value = '8030001';
+  app.el('canales-modo-cliente').value = 'api';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.equal(app.envios[0].datos.producto_despacho, '8030001');
+  assert.equal(app.envios[0].datos.modo_cliente, 'api');
+});
+
 test('doble guardado no duplica operaciones y fallo conserva formulario con toast', async () => {
   let rechazar;
   const app = await iniciar({ post: () => new Promise((_r, reject) => { rechazar = reject; }) });
@@ -118,4 +134,77 @@ test('error de consulta usa toast y volver devuelve foco a administrar', async (
   app.el('config-canales-volver').listeners.click();
   assert.equal(app.el('configuracion-canales-detalle').hidden, true);
   assert.equal(app.el('config-canales-abrir').focused, true);
+});
+
+test('selectores muestran código y nombre literal y permiten elegir ambos maestros', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  assert.equal(app.el('canales-lista').children[1].textContent, '60 · <b>Web</b>');
+  assert.equal(app.el('canales-pago').children[0].textContent, '0 · Efectivo');
+  assert.equal(app.el('canales-vendedor').value, '');
+  assert.match(app.el('canales-vendedor').children[0].textContent, /Usar vendedor general \(12345678\)/);
+  assert.equal(app.el('canales-vendedor').children[1].textContent, '87654321 · Vendedor prueba');
+  assert.equal(app.el('canales-documento-boleta').children[1].textContent, '720 · Boleta tienda');
+  assert.equal(app.el('canales-documento-factura').children[1].textContent, '775 · Factura ecommerce');
+  app.el('canales-canal').value = 'shopify';
+  app.el('canales-lista').value = '60';
+  app.el('canales-pago').value = '7';
+  app.el('canales-vendedor').value = '87654321';
+  app.el('canales-documento-boleta').value = '720';
+  app.el('canales-documento-factura').value = '775';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.equal(app.envios[0].datos.lista_precio, '60');
+  assert.equal(app.envios[0].datos.forma_pago, '7');
+  assert.equal(app.envios[0].datos.vendedor, '87654321');
+  assert.equal(app.envios[0].datos.documento_boleta, '720');
+  assert.equal(app.envios[0].datos.documento_factura, '775');
+});
+
+test('edición conserva vendedor fuera de catálogo y cancelar vuelve al general', async () => {
+  const app = await iniciar();
+  app.fila.vendedor = 22222222;
+  app.fila.documento_boleta = 722;
+  app.fila.documento_factura = 771;
+  await app.el('config-canales-abrir').listeners.click();
+  const editar = app.tablas[0].configuracion.columns.find(c => c.title === 'Acciones')
+    .formatter({ getRow: () => ({ getData: () => app.fila }) });
+  editar.listeners.click();
+  assert.equal(app.el('canales-vendedor').value, '22222222');
+  assert.match(app.el('canales-vendedor').children.at(-1).textContent, /no disponible/);
+  assert.equal(app.el('canales-documento-boleta').value, '722');
+  assert.equal(app.el('canales-documento-factura').value, '771');
+  app.el('canales-cancelar').listeners.click();
+  assert.equal(app.el('canales-vendedor').value, '');
+  assert.equal(app.el('canales-documento-boleta').value, '');
+  assert.equal(app.el('canales-documento-factura').value, '');
+});
+
+test('elegir bodega muestra su sucursal y envía solo el código de bodega', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  assert.match(app.el('canales-bodega-sucursal').textContent, /atención: 1/);
+  assert.match(app.el('canales-bodega').children[1].textContent, /5 · Tienda Huechuraba · Sucursal 2/);
+  app.el('canales-bodega').value = '5';
+  app.el('canales-bodega').listeners.change();
+  assert.match(app.el('canales-bodega-sucursal').textContent, /atención: 2/);
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.equal(app.envios[0].datos.bodega, '5');
+  assert.equal(Object.hasOwn(app.envios[0].datos, 'sucursal'), false);
+});
+
+test('fallo de maestros informa y conserva códigos generales y de edición ausentes', async () => {
+  const app = await iniciar({ request: async () => ({ json: async () => ({
+    generales: { lista_precio: 1, forma_pago: 0 }, listas_precio: [], formas_pago: [],
+    aviso_catalogos: 'Maestros no disponibles.', canales: [], resultados: [],
+    pagina: 1, paginas: 1, total: 0,
+  }) }) });
+  await app.el('config-canales-abrir').listeners.click();
+  assert.equal(app.el('canales-catalogos-aviso').textContent, 'Maestros no disponibles.');
+  assert.equal(app.el('canales-pago').value, '0');
+  assert.match(app.el('canales-lista').children[0].textContent, /no disponible/);
+  const editar = app.tablas[0].configuracion.columns.find(c => c.title === 'Acciones')
+    .formatter({ getRow: () => ({ getData: () => app.fila }) });
+  editar.listeners.click();
+  assert.equal(app.el('canales-pago').value, '7');
+  assert.equal(app.el('canales-pago').children[0].value, '7');
 });

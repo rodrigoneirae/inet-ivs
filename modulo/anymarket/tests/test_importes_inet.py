@@ -14,7 +14,7 @@ class ImportesInetTests(SimpleTestCase):
         self.assertEqual(resultado['neto'], Decimal('11000'))
         self.assertEqual(resultado['iva'], Decimal('2090'))
         self.assertEqual(resultado['lineas'][0]['producto'], '00123')
-        self.assertEqual(resultado['lineas'][1]['producto'], '60000')
+        self.assertEqual(resultado['lineas'][1]['producto'], '8030001')
 
     def test_rechaza_total_que_no_concilia(self) -> None:
         with self.assertRaises(ImportePedidoError):

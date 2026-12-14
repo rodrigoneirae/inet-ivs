@@ -1,10 +1,112 @@
 # Configuración comercial de canales I-NET
 
+**Despacho y cliente:** `INET_PRODUCTO_DESPACHO` define el producto general
+de flete (por defecto `8030001`); cada canal activo puede reemplazarlo.
+Solo se añade una línea cuando `freight` es mayor que cero. El campo
+**Cliente para boletas (y pedidos)** ofrece tres modalidades por canal:
+**Actual** usa `66666666` para boletas y el cliente general para pedidos;
+**Genérico** usa `66666666` (RUT `66666666-6`, sin DV en `ClienteCodigo`)
+para boletas y pedidos; **Comprador por API** exige RUT y nombre, giro,
+dirección, comuna y ciudad, y los envía a WSComercial sin consulta previa.
+Las boletas con cliente genérico comprueban su existencia antes del envío.
+**Las facturas siempre usan Comprador por API**, incluso en canales con
+opción Actual o Genérico; no se consulta previamente el maestro. I-NET
+decide si crea o actualiza al recibir el documento. No existe una llamada
+separada de alta de clientes ni se garantiza la creación: revisar la
+respuesta de I-NET antes de operar en producción.
+Los canales inactivos o no configurados conservan el modo **Actual** y el
+producto general. Aplicar `python manage.py migrate anymarket` para la
+migración aditiva `0011_configuracioncanalinet_cliente_despacho`.
+
 En **Configuración → Configuración por canal → Administrar** se pueden crear o
-editar valores de **lista de precios** y **forma de pago** para cada código original
+editar valores de **lista de precios**, **forma de pago** y **vendedor** para cada código original
 `marketPlace` de AnyMarket (por ejemplo `shopify`, no su nombre de presentación).
 Los códigos se normalizan sin distinguir mayúsculas y no se permiten duplicados.
 La lista debe estar entre 1 y 9999 y la forma de pago entre 0 y 9999.
+Las listas de precios y formas de pago muestran selectores con código y nombre consultados en SQL Server:
+`dbo.LISTPREC` (`LisCod`, `LisNom`) y `dbo.TIPCANCE` (`TCcCod`, `TCcNom`),
+excluyendo cancelaciones marcadas como inactivas (`TccInacti`). No se usa
+`CONDVENT`, ya que es el maestro de condición de venta y no de `RDCodigo`.
+La cuenta de lectura de `sqlserver` debe tener acceso a ambos maestros.
+Las listas mostradas no certifican vigencia por fecha ni compatibilidad comercial.
+Si falla la consulta o un código ya no aparece, se informa en pantalla y se conserva
+el valor general/guardado, sin reemplazarlo por otra opción automáticamente.
+
+El vendedor es opcional: vacío usa `INET_PEDIDO_VENDEDOR`, también para las
+configuraciones existentes. El selector consulta vendedores activos (`VenEst='A'`)
+de `dbo.VENDORES`, tipo 1 y secuencia 0, con nombres de `dbo.ANACTA` enlazados
+por tipo, código y secuencia. La cuenta SQL necesita lectura en esas tablas.
+El código de hasta 12 dígitos se aplica a `Facturacion.Vendedor` en pedidos,
+boletas y facturas; `VendedorSec` permanece en 0. No se muestran otras secuencias.
+Aplicar `python manage.py migrate anymarket` para la migración aditiva
+`0008_configuracioncanalinet_vendedor` antes de desplegar la nueva versión.
+
+**Tipo doc. para boleta** y **Tipo doc. para factura** son opcionales (códigos
+de 1 a 999). Tienen prioridad sobre `ReglaDocumentoInet` cuando el canal está
+activo. Vacíos conservan la búsqueda de regla activa por canal y luego general.
+No alteran la interpretación de `invoiceRequired` ni el tipo de pedido comercial.
+Los selectores leen `dbo.TIPDOC`: documentos vigentes (`DocEst=1`) con código
+SII 39 (boleta) o 33 (factura). No se ofrecen exentos porque la integración actual
+calcula IVA. La cuenta SQL requiere lectura de `TIPDOC`. Se mantienen los
+códigos guardados ausentes del catálogo y la validación de rango en el servidor;
+guardar no certifica compatibilidad ni vigencia en el ERP.
+Aplicar también la migración aditiva `0009_configuracioncanalinet_documentos`.
+
+**Bodega de salida** es opcional. Al elegirla, el servidor obtiene y guarda su
+sucursal desde `BODEGAS.BodSucCod`; no acepta una sucursal enviada por el navegador.
+Comprueba que exista la bodega, exista la lista de precios y que la sucursal
+de la lista (`LISTPREC.SucCod`) sea la de la bodega o no esté restringida
+(`0`/NULL). Si el ERP no responde o los maestros son incompatibles, no guarda.
+Vacío conserva `INET_PEDIDO_BODEGA` e `INET_PEDIDO_SUCURSAL`; no corrige
+automáticamente valores generales inválidos. Se usa en pedidos, boletas y facturas.
+La cuenta SQL requiere lectura de `BODEGAS`. Aplicar la migración aditiva
+`0010_configuracioncanalinet_bodega`. No se modifican los maestros externos.
+
+## Datos del cliente para crear la atención
+
+Según *Documentos Comerciales*, página 8 (§4.1.1):
+
+| Campo `Encabezado.Cliente` | Formato / máximo | Origen AnyMarket |
+| --- | --- | --- |
+| `ClienteCodigo` | RUT sin DV ni formato, hasta 12 dígitos | Factura: `metadata.buyerDNI`, `buyer.document` o `billingAddress.shipmentUserDocument`. Boleta: `66666666` o RUT del comprador según el canal. Pedido: `INET_PEDIDO_CLIENTE`, `66666666` o RUT del comprador según el canal. |
+| `ClienteSecuencia` | Obligatorio; 0 por defecto | 0 |
+| `ClienteNombre` | 100 caracteres | `metadata.razon`, `buyer.name` o `shipmentUserName` de la dirección |
+| `ClienteDireccion` | 70 caracteres | `billingAddress.address` o `street` |
+| `ClienteComuna` | 15 caracteres | `billingAddress.neighborhood` o `city` |
+| `ClienteCiudad` | 40 caracteres | `billingAddress.city` |
+| `ClienteGiro` | 80 caracteres | `metadata.giro`, `metadata.economicActivity` o `buyer.economicActivity` |
+| `ClienteEmail` | 40 caracteres | `buyer.email`, si es válido |
+| `ClienteTelefono` | 10 caracteres | `buyer.phone` o `phone` de la dirección. Si falta o supera el límite, facturas y modo comprador por API envían el marcador `000000000` (no es un teléfono de contacto real); boletas/pedidos con cliente genérico conservan el comportamiento previo. |
+
+Los datos descriptivos disponibles ahora se incluyen también en boletas y pedidos.
+Si falta por completo `billingAddress`, boletas/pedidos pueden usar `shippingAddress`.
+En facturas se exigen nombre/razón social, giro y dirección completos, además del
+formato de RUT. No se inventan datos ni se truncan nombres o direcciones excedidos.
+En boletas con opción Actual o Genérico, se comprueba que el cliente genérico
+exista antes de contactar WSComercial. En opción API no hay comprobación previa.
+La recaudación conserva el mismo código y secuencia de cliente del documento.
+En boletas genéricas ambos códigos son `66666666`, secuencia `0`; ese cliente
+debe existir en I-NET, o se bloquea el envío.
+
+Para **facturas**, se envía el RUT del comprador y los datos completos a
+WSComercial sin consultar antes `CLIENTD`, cualquiera sea el modo del canal.
+Si I-NET rechaza el documento, se conserva el error para revisión y reintento
+manual. No se reenvía por sí solo.
+En documentos de precio bruto, las líneas informan precio bruto, precio neto e
+IVA con la precisión requerida por WSComercial. Para los conceptos de totales
+100 y 160 se suman primero los netos de las líneas y se redondea una sola vez
+a pesos; el IVA 170 es el total bruto menos ese neto. Redondear antes cada
+línea puede producir diferencias de un peso que I-NET rechaza.
+No se registra información personal en logs; los mensajes enviados se conservan cifrados.
+
+Los próximos envíos también incluyen un resumen en
+`Encabezado.Referencias.ObservacionUno` y `ObservacionDos` (manual, páginas 6–7).
+Prioridad: RUT del comprador disponible, nombre, dirección, comuna, ciudad, correo,
+teléfono y giro. Cada campo admite 80 caracteres: el resumen se distribuye en ambos
+y, si supera 160, termina con `…`. Los campos completos de `Cliente` no se modifican.
+No se usa el RUT genérico como si fuera el del comprador. Sin datos descriptivos
+ni RUT del comprador no se agregan observaciones. Las observaciones no alteran `ClienteReferencia`,
+no se recalculan intentos anteriores ni se reenvían pedidos automáticamente.
 
 La configuración activa del canal tiene prioridad sobre `INET_PEDIDO_LISTA` y
 `INET_RECAUDACION_FORMA_PAGO`. Si no existe o se desactiva, se usan esos valores
@@ -12,13 +114,25 @@ generales del entorno; la lista general actual es **1**. No se crean reglas por
 canal automáticamente ni se deducen formas de pago de los datos del comprador.
 La lista se aplica al encabezado comercial; la forma de pago a `RDCodigo` de la
 recaudación de boletas/facturas. No cambia `CondicionVenta`, importes, moneda,
-ni las reglas de selección del documento (boleta/factura y canal).
+ni la interpretación del tipo de documento solicitado por AnyMarket.
 
 Los cambios afectan solamente la preparación de próximos envíos, incluidos futuros
 reintentos manuales permitidos. Las solicitudes y respuestas históricas cifradas
 no se recalculan ni se modifican. Guardar configuración **no envía documentos** y
 no consulta ni certifica la vigencia/compatibilidad de los códigos en el ERP.
 En particular, mantener lista 1 no corrige por sí solo un documento no vigente.
+
+## Referencia y orden de compra de PORTOMENAJE
+
+Para envíos nuevos del canal original `SHOPIFY` (mostrado como PORTOMENAJE),
+`marketPlaceNumber` se antepone con `P_` solo para
+`Encabezado.Referencias.NroOrdenCompra`: el pedido 31872 lleva `P_31872`
+en la OC, tanto en pedidos comerciales como en boletas y facturas.
+`ClienteReferencia` mantiene el valor estable `ANYMARKET-<id interno>` para
+preservar la detección de duplicados de I-NET. La OC admite hasta 15 caracteres;
+si falta o es inválida se detiene el envío en lugar de inventarla. Para otros
+canales se conserva la estructura anterior. No se modifican documentos ya
+creados ni solicitudes históricas.
 
 ## Despliegue y permisos
 

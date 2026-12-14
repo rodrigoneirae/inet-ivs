@@ -269,6 +269,41 @@ class PedidosVistaTests(TestCase):
         self.assertEqual(respuesta.json()['resultados'][0]['items'], 2)
         self.assertEqual(self.client.get(self.url, {'desde': '2026-10-28', 'hasta': '2026-10-27'}).status_code, 400)
 
+    def test_filtro_documento_solicitado_coincide_con_listado_y_exportacion(self) -> None:
+        self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
+        self.client.force_login(self.usuario)
+        casos = [
+            (1, {'invoiceRequired': True}, 'factura'),
+            (2, {'invoice_required': ' FACTURA '}, 'factura'),
+            (3, {'invoiceRequired': False}, 'boleta'),
+            (4, {'invoice_required': 'BOLETA'}, 'boleta'),
+            (5, {'invoiceRequired': True, 'invoice_required': 'boleta'}, 'por_confirmar'),
+            (6, {'invoiceRequired': 'invalido'}, 'por_confirmar'),
+            (7, {}, 'por_confirmar'),
+            (8, {'invoiceRequired': True, 'invoice_required': 'desconocido'}, 'por_confirmar'),
+        ]
+        for numero, metadata, _ in casos:
+            Pedido.objects.create(
+                anymarket_id=numero, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
+                estado='PAID_WAITING_SHIP',
+                datos={'marketPlace': 'SHOPIFY', 'marketPlaceNumber': f'OC-{numero}',
+                       'metadata': metadata},
+            )
+        for solicitado in ('factura', 'boleta', 'por_confirmar'):
+            with self.subTest(solicitado=solicitado):
+                respuesta = self.client.get(self.url, {'documento_solicitado': solicitado})
+                self.assertEqual(respuesta.status_code, 200)
+                esperados = {f'OC-{numero}' for numero, _, tipo in casos if tipo == solicitado}
+                self.assertEqual({fila['numero'] for fila in respuesta.json()['resultados']}, esperados)
+                exportacion = self.client.get(
+                    reverse('anymarket:exportar_pedidos'), {'documento_solicitado': solicitado},
+                )
+                libro = load_workbook(BytesIO(b''.join(exportacion.streaming_content)), read_only=True)
+                self.assertEqual({fila[1] for fila in list(libro.active.values)[1:]}, esperados)
+        self.assertEqual(self.client.get(self.url, {'documento_solicitado': 'otro'}).status_code, 400)
+        self.assertEqual(self.client.get(self.url, {'documento_solicitado': 'factura',
+                                                  'canal': 'OTRO'}).json()['total'], 0)
+
     def test_orden_total_across_paginas_y_parametros_invalidos(self) -> None:
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
         self.client.force_login(self.usuario)

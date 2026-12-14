@@ -9,6 +9,11 @@ class FiltrosPedidosForm(forms.Form):
     busqueda = forms.CharField(required=False, max_length=100, strip=True)
     canal = forms.CharField(required=False, max_length=100, strip=True)
     estado = forms.CharField(required=False, max_length=64, strip=True)
+    documento_solicitado = forms.ChoiceField(
+        required=False,
+        choices=[('', 'Todos'), ('factura', 'Factura'), ('boleta', 'Boleta'),
+                 ('por_confirmar', 'Por confirmar')],
+    )
 
     def clean(self) -> dict:
         datos = super().clean()

@@ -62,13 +62,20 @@ def crear_documento(documento: dict[str, Any]) -> ResultadoComercial:
         return ResultadoComercial('error', re.sub(r'\b[0-9a-fA-F]{32,}\b', '[dato reservado]', texto),
                                   respuesta=respuesta)
     datos = resultado.get('Datos') if isinstance(resultado, dict) and resultado.get('Tipo') == 0 else None
-    numero = next((str(d.get('DATO')) for d in datos if isinstance(d, dict)
-                   and d.get('NOMBRE') == 'DOCUMENTO_NUMERO' and d.get('DATO') is not None), '') if isinstance(datos, list) else ''
-    if not numero:
-        return ResultadoComercial('revision', 'I-NET no devolvió un número de documento válido; verifica la referencia.',
+    def dato_documento(nombre: str) -> str:
+        if not isinstance(datos, list):
+            return ''
+        return next((str(d['DATO']).strip() for d in datos if isinstance(d, dict)
+                     and d.get('NOMBRE') == nombre and d.get('DATO') is not None), '')
+
+    numero_documento = dato_documento('DOCUMENTO_NUMERO')
+    # En documentos pendientes el folio es 0; la atención identifica el
+    # registro creado en I-NET hasta que tenga un número definitivo.
+    numero = numero_documento if numero_documento and numero_documento != '0' else dato_documento('DOCUMENTO_ATENCION')
+    if not numero or numero == '0':
+        return ResultadoComercial('revision', 'I-NET no devolvió un número de documento ni de atención válido; verifica la referencia.',
                                   respuesta=respuesta)
-    tipo = next((str(d.get('DATO')) for d in datos if isinstance(d, dict)
-                 and d.get('NOMBRE') == 'DOCUMENTO_CODIGO' and d.get('DATO') is not None), '')
+    tipo = dato_documento('DOCUMENTO_CODIGO')
     return ResultadoComercial('creado', numero=numero, tipo_documento=tipo, respuesta=respuesta)
 
 

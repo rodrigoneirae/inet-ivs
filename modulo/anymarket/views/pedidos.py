@@ -8,8 +8,8 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib import messages
 from django.core.cache import cache
 from django.db.models import Case, DateTimeField, F, Func, IntegerField, Q, TextField, Value, When
-from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, Coalesce, NullIf
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
+from django.db.models.functions import Cast, Coalesce, Lower, NullIf, Trim
 from django.db.models.query import QuerySet
 from django.http import FileResponse, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect
@@ -94,6 +94,29 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
             queryset = queryset.filter(datos__marketPlace=datos['canal'])
         if datos['estado']:
             queryset = queryset.filter(datos__marketPlaceStatus=datos['estado'])
+        if datos['documento_solicitado']:
+            metadata = KeyTransform('metadata', 'datos')
+            queryset = queryset.annotate(
+                solicitud_uno=Lower(Trim(Coalesce(KeyTextTransform('invoiceRequired', metadata),
+                                                   Value('', output_field=TextField())))),
+                solicitud_dos=Lower(Trim(Coalesce(KeyTextTransform('invoice_required', metadata),
+                                                   Value('', output_field=TextField())))),
+            )
+            factura = (
+                Q(solicitud_uno__in=['true', 'factura']) & Q(solicitud_dos__in=['', 'true', 'factura'])
+                | Q(solicitud_dos__in=['true', 'factura']) & Q(solicitud_uno__in=['', 'true', 'factura'])
+            )
+            boleta = (
+                Q(solicitud_uno__in=['false', 'boleta']) & Q(solicitud_dos__in=['', 'false', 'boleta'])
+                | Q(solicitud_dos__in=['false', 'boleta']) & Q(solicitud_uno__in=['', 'false', 'boleta'])
+            )
+            queryset = queryset.annotate(
+                documento_filtro=Case(
+                    When(factura, then=Value('factura')),
+                    When(boleta, then=Value('boleta')),
+                    default=Value('por_confirmar'), output_field=TextField(),
+                ),
+            ).filter(documento_filtro=datos['documento_solicitado'])
     else:
         queryset = queryset.none()
     campo = F(columnas[orden])

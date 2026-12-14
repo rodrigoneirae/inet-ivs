@@ -14,11 +14,31 @@ class DocumentoComercialTests(SimpleTestCase):
     def test_servicio_global_conserva_respuesta_y_numero(self, enviar: object) -> None:
         respuesta = {'RespuestaProceso': {'Tipo': 0, 'Datos': [
             {'NOMBRE': 'DOCUMENTO_NUMERO', 'DATO': '42'},
+            {'NOMBRE': 'DOCUMENTO_ATENCION', 'DATO': '13'},
             {'NOMBRE': 'DOCUMENTO_CODIGO', 'DATO': '777'}]}}
         enviar.return_value = respuesta
         resultado = crear_documento({'Encabezado': {}})
         self.assertEqual((resultado.estado, resultado.tipo_documento, resultado.numero), ('creado', '777', '42'))
         self.assertEqual(resultado.respuesta, respuesta)
+
+    @patch('modulo.informat.services.comercial.insertar_documento')
+    def test_documento_pendiente_usa_numero_de_atencion(self, enviar: object) -> None:
+        enviar.return_value = {'RespuestaProceso': {'Tipo': 0, 'Datos': [
+            {'NOMBRE': 'DOCUMENTO_CODIGO', 'DATO': '775'},
+            {'NOMBRE': 'DOCUMENTO_ATENCION', 'DATO': '13'},
+            {'NOMBRE': 'DOCUMENTO_NUMERO', 'DATO': '0'},
+        ]}}
+        resultado = crear_documento({})
+        self.assertEqual((resultado.estado, resultado.tipo_documento, resultado.numero),
+                         ('creado', '775', '13'))
+
+    @patch('modulo.informat.services.comercial.insertar_documento')
+    def test_sin_folio_ni_atencion_valida_requiere_revision(self, enviar: object) -> None:
+        enviar.return_value = {'RespuestaProceso': {'Tipo': 0, 'Datos': [
+            {'NOMBRE': 'DOCUMENTO_ATENCION', 'DATO': '0'},
+            {'NOMBRE': 'DOCUMENTO_NUMERO', 'DATO': '0'},
+        ]}}
+        self.assertEqual(crear_documento({}).estado, 'revision')
 
     @patch('modulo.informat.services.comercial.insertar_documento')
     def test_servicio_global_clasifica_errores_e_incertidumbre(self, enviar: object) -> None:

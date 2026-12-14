@@ -339,7 +339,7 @@ URL_WSPRODUCTOSVENTAS=http://192.168.0.10/ruta-real/wsproductosventas
 DJANGO_DEBUG=False
 ```
 
-Esta excepción es un riesgo asumido: los valores cifrados de SSI y el token viajan en claro, y quien intercepte el tramo puede usarlos. Úsala solo si el recorrido entre el contenedor y Informat es una red privada o un túnel cifrado; nunca por Internet. `manage.py check` emite `informat.W001` mientras esté activa y `informat.W002` si la lista de hosts está vacía. La excepción queda registrada una vez por proceso en los logs. Preferir siempre HTTPS directo o el proxy interno; si Informat publica HTTPS más adelante, desactiva la bandera.
+Esta excepción es un riesgo asumido: los valores cifrados de SSI y el token viajan en claro, y quien intercepte el tramo puede usarlos. Úsala solo si el recorrido entre el contenedor y Informat es una red privada o un túnel cifrado; nunca por Internet. `manage.py check` emite `informat.W001` mientras esté activa, `informat.W002` si la lista de hosts está vacía e `informat.W003` si alguna URL HTTP configurada usa un host que no está en la lista. La excepción queda registrada una vez por proceso en los logs. Preferir siempre HTTPS directo o el proxy interno; si Informat publica HTTPS más adelante, desactiva la bandera.
 
 ## WebSockets y archivos
 

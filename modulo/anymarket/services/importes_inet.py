@@ -20,7 +20,8 @@ def _importe(valor: Any) -> Decimal:
     return numero
 
 
-def calcular_importes(datos: dict[str, Any], tasa_iva: Decimal = Decimal('0.19')) -> dict[str, Any]:
+def calcular_importes(datos: dict[str, Any], tasa_iva: Decimal = Decimal('0.19'),
+                     *, producto_despacho: str = '8030001') -> dict[str, Any]:
     """Comprueba el total y desglosa IVA incluido sin enviar ningún documento."""
     if not tasa_iva.is_finite() or tasa_iva < 0:
         raise ImportePedidoError('Tasa de IVA inválida.')
@@ -41,7 +42,7 @@ def calcular_importes(datos: dict[str, Any], tasa_iva: Decimal = Decimal('0.19')
         lineas.append({'producto': codigo.strip(), 'cantidad': cantidad, 'total_con_iva': total})
     envio = _importe(datos.get('freight'))
     if envio:
-        lineas.append({'producto': '60000', 'cantidad': Decimal('1'), 'total_con_iva': envio})
+        lineas.append({'producto': producto_despacho, 'cantidad': Decimal('1'), 'total_con_iva': envio})
     total = _importe(datos.get('total'))
     if sum((linea['total_con_iva'] for linea in lineas), Decimal('0')) != total:
         raise ImportePedidoError('Las líneas y el envío no coinciden con el total del pedido.')
