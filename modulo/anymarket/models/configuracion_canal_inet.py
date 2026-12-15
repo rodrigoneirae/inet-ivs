@@ -12,6 +12,9 @@ class ConfiguracionCanalInet(models.Model):
         default=1, validators=[MinValueValidator(1), MaxValueValidator(9999)],
     )
     forma_pago = models.PositiveSmallIntegerField(validators=[MaxValueValidator(9999)])
+    forma_pago_cupon = models.PositiveSmallIntegerField(
+        blank=True, null=True, validators=[MaxValueValidator(9999)],
+    )
     vendedor = models.PositiveBigIntegerField(
         blank=True, null=True, validators=[MaxValueValidator(999999999999)],
     )
@@ -26,6 +29,7 @@ class ConfiguracionCanalInet(models.Model):
         max_length=10, default='actual',
         choices=[('actual', 'Comportamiento actual'), ('generico', 'RUT genérico'), ('api', 'Comprador por API')],
     )
+    boleta_si_falta_tipo = models.BooleanField(default=False)
     activa = models.BooleanField(default=True)
     bodega = models.PositiveIntegerField(
         blank=True, null=True, validators=[MinValueValidator(1), MaxValueValidator(99999)],
@@ -53,6 +57,11 @@ class ConfiguracionCanalInet(models.Model):
                                    name='anymarket_canal_lista_valida'),
             models.CheckConstraint(condition=models.Q(forma_pago__gte=0, forma_pago__lte=9999),
                                    name='anymarket_canal_pago_valido'),
+            models.CheckConstraint(
+                condition=models.Q(forma_pago_cupon__isnull=True)
+                | models.Q(forma_pago_cupon__gte=0, forma_pago_cupon__lte=9999),
+                name='anymarket_canal_cupon_valido',
+            ),
             models.CheckConstraint(
                 condition=models.Q(vendedor__isnull=True) | models.Q(vendedor__gte=0, vendedor__lte=999999999999),
                 name='anymarket_canal_vendedor_valido',

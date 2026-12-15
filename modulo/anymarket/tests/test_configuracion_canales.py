@@ -55,6 +55,37 @@ class ConfiguracionCanalesTests(TestCase):
         self.assertEqual(self.client.post(f'{self.url}{uuid4()}/', self.datos).status_code, 404)
         self.assertEqual(self.client.get(f'{self.url}{uuid}/').status_code, 405)
 
+    def test_configura_forma_pago_cupon_sin_alterar_forma_principal(self) -> None:
+        datos = {**self.datos, 'forma_pago_cupon': '8'}
+        respuesta = self.client.post(self.url, datos)
+        self.assertEqual(respuesta.status_code, 201)
+        config = ConfiguracionCanalInet.objects.get(uuid=respuesta.json()['uuid'])
+        self.assertEqual((config.forma_pago, config.forma_pago_cupon), (7, 8))
+        listado = self.client.get(self.url).json()['resultados'][0]
+        self.assertEqual(listado['forma_pago_cupon'], 8)
+        edicion = self.client.post(f'{self.url}{config.uuid}/', {**self.datos, 'forma_pago_cupon': '9'})
+        self.assertEqual(edicion.status_code, 200)
+        config.refresh_from_db()
+        self.assertEqual((config.forma_pago, config.forma_pago_cupon), (7, 9))
+        invalido = self.client.post(f'{self.url}{config.uuid}/',
+                                    {**self.datos, 'forma_pago_cupon': '7'})
+        self.assertEqual(invalido.status_code, 400)
+        config.refresh_from_db()
+        self.assertEqual(config.forma_pago_cupon, 9)
+
+    def test_boleta_si_falta_tipo_se_configura_sin_activar_otros_canales(self) -> None:
+        respuesta = self.client.post(self.url, {**self.datos, 'boleta_si_falta_tipo': 'true'})
+        self.assertEqual(respuesta.status_code, 201)
+        config = ConfiguracionCanalInet.objects.get(uuid=respuesta.json()['uuid'])
+        self.assertTrue(config.boleta_si_falta_tipo)
+        self.assertTrue(self.client.get(self.url).json()['resultados'][0]['boleta_si_falta_tipo'])
+        # Un cliente anterior que no conoce el campo no desactiva esta política.
+        self.assertEqual(self.client.post(f'{self.url}{config.uuid}/', self.datos).status_code, 200)
+        config.refresh_from_db()
+        self.assertTrue(config.boleta_si_falta_tipo)
+        self.assertFalse(ConfiguracionCanalInet.objects.filter(canal='falabella',
+                                                                boleta_si_falta_tipo=True).exists())
+
     def test_permisos_y_csrf_no_se_confunden_con_enviar_pedidos(self) -> None:
         self.assertEqual(self.client.get('/configuracion/').status_code, 200)
         self.assertTrue(self.client.get('/api/v1/sesion/').json()['puede_configurar_canales_inet'])

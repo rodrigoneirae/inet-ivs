@@ -8,10 +8,11 @@ from django.test import TestCase, override_settings
 
 from modulo.informat.services import ServicioInformatTimeout
 from modulo.informat.services.clientes import ConsultaClienteError
+from modulo.informat.services.comercial import ResultadoComercial
 
 from ..services.inet import crear_pedido, preparar_documento, preparar_venta
 from ..services.importes_inet import ImportePedidoError
-from ..models import Pedido, ReglaDocumentoInet
+from ..models import ConfiguracionCanalInet, Pedido, ReglaDocumentoInet
 from ..services.auditoria_inet import descifrar_mensaje
 
 
@@ -91,6 +92,27 @@ class CrearPedidoInetTests(TestCase):
         self.pedido.datos.update({'marketPlace': 'SHOPIFY', 'marketPlaceNumber': 'x' * 14})
         with self.assertRaises(ImportePedidoError):
             preparar_documento(self.pedido)
+
+    def test_configuracion_de_canal_resuelve_boleta_si_falta_tipo(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='shopify', lista_precio=1, forma_pago=7, boleta_si_falta_tipo=True,
+        )
+        ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+        self.pedido.datos.update({'marketPlace': 'SHOPIFY', 'marketPlaceNumber': '123',
+                                  'metadata': {'needInvoiceXML': 'false'}})
+        self.pedido.save(update_fields=['datos'])
+        self.assertEqual(preparar_venta(self.pedido)['Encabezado']['Facturacion']['DocumentoaGenerar'], 756)
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento') as validar, patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='13'),
+        ) as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        validar.assert_called_once()
+        self.assertEqual(enviar.call_args.args[0]['Encabezado']['Facturacion']['DocumentoaGenerar'], 756)
+        self.pedido.datos['metadata']['invoiceRequired'] = 'factura'
+        ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
+        with self.assertRaisesMessage(ImportePedidoError, 'RUT'):
+            preparar_venta(self.pedido)
 
     @patch('modulo.informat.services.comercial.insertar_documento')
     def test_respuesta_sin_tipo_conserva_numero_sin_inventar_tipo(self, enviar: object) -> None:
@@ -236,6 +258,57 @@ class CrearPedidoInetTests(TestCase):
         self.assertEqual(totales[170], 9417)
         self.assertEqual(totales[200], 58980)
         self.assertNotIn(180, totales)
+
+    def test_cupon_agrega_segunda_recaudacion_y_documento_bruto(self) -> None:
+        for canal, descuento, bruto, pagado in (
+            ('FALABELLA', 3000, 31990, 28990),
+            ('MERCADO_LIVRE', 1649, 34639, 32990),
+        ):
+            with self.subTest(canal=canal):
+                ConfiguracionCanalInet.objects.create(
+                    canal=canal, lista_precio=1, forma_pago=7, forma_pago_cupon=8,
+                )
+                ReglaDocumentoInet.objects.create(
+                    tipo='boleta', canal=canal, codigo=756, descripcion='Boleta',
+                )
+                self.pedido.datos = {
+                    'marketPlace': canal, 'metadata': {'invoiceRequired': 'boleta'},
+                    'items': [{'sku': {'partnerId': 'SKU-PRUEBA'}, 'amount': 1,
+                               'gross': bruto, 'discount': descuento if canal == 'FALABELLA' else 0,
+                               'total': pagado if canal == 'FALABELLA' else bruto}],
+                    'discount': descuento if canal == 'MERCADO_LIVRE' else 0,
+                    'freight': 0, 'total': pagado,
+                    'payments': [{'status': 'Pago' if canal == 'FALABELLA' else 'approved',
+                                  'value': pagado}],
+                }
+                documento = preparar_venta(self.pedido)
+                linea = documento['Detalle']['LineasDetalle'][0]
+                totales = {c['ConceptoCodigo']: c['ConceptoValor']
+                           for c in documento['Totales']['ConceptosTotales']}
+                recaudacion = documento['Recaudacion']
+                self.assertEqual(linea['TotalLinea'], bruto)
+                self.assertEqual(totales[200], bruto)
+                self.assertEqual(recaudacion['Encabezado']['RETotalRecaudacion'], f'{bruto:.2f}')
+                self.assertEqual([(d['RDCodigo'], d['RDMonto']) for d in recaudacion['Detalle']],
+                                 [(7, f'{pagado:.2f}'), (8, f'{descuento:.2f}')])
+
+    def test_cupon_sin_configuracion_no_contacta_inet(self) -> None:
+        ReglaDocumentoInet.objects.create(tipo='boleta', canal='FALABELLA',
+                                          codigo=756, descripcion='Boleta')
+        self.pedido.datos = {
+            'marketPlace': 'FALABELLA', 'metadata': {'invoiceRequired': 'boleta'},
+            'items': [{'sku': {'partnerId': 'SKU'}, 'amount': 1, 'gross': 31990,
+                       'discount': 3000, 'total': 28990}],
+            'discount': 0, 'freight': 0, 'total': 28990,
+            'payments': [{'status': 'Pago', 'value': 28990}],
+        }
+        self.pedido.save(update_fields=['datos'])
+        with patch('modulo.anymarket.services.inet.crear_documento') as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        enviar.assert_not_called()
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'error')
+        self.assertIn('CUPÓN', self.pedido.inet_error)
 
     def test_factura_redondea_neto_global_antes_de_calcular_iva(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')

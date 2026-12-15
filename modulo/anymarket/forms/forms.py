@@ -12,7 +12,7 @@ class FiltrosPedidosForm(forms.Form):
     documento_solicitado = forms.ChoiceField(
         required=False,
         choices=[('', 'Todos'), ('factura', 'Factura'), ('boleta', 'Boleta'),
-                 ('por_confirmar', 'Por confirmar')],
+                 ('por_confirmar', 'Por confirmar'), ('no_aplica', 'No aplica (Fulfillment)')],
     )
 
     def clean(self) -> dict:

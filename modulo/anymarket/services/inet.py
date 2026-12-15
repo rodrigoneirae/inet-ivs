@@ -12,11 +12,11 @@ from django.utils import timezone
 from modulo.informat.services.comercial import crear_documento, validar_cliente_documento
 from modulo.informat.services.clientes import ConsultaClienteError
 
-from .importes_inet import ImportePedidoError, calcular_importes
+from .importes_inet import ImportePedidoError, calcular_importes, calcular_importes_con_cupon
 from .auditoria_inet import cifrar_mensaje
 from ..models import IntentoInet, Pedido
 from .reglas_documento import buscar_regla
-from .tipo_documento import tipo_documento_solicitado
+from .tipo_documento import tipo_documento_venta
 from .configuracion_canales import resolver_parametros_canal
 from .cliente_documento import observaciones_cliente, preparar_cliente
 from .referencias import referencias_pedido
@@ -24,18 +24,24 @@ from .referencias import referencias_pedido
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     """Prepara un documento comercial bruto pendiente con su recaudación."""
     datos = pedido.datos
-    tipo = tipo_documento_solicitado(datos)
-    if not tipo:
-        raise ImportePedidoError('No se puede determinar si la venta requiere boleta o factura.')
     canal = datos.get('marketPlace')
     parametros = resolver_parametros_canal(canal)
+    tipo = tipo_documento_venta(datos, boleta_si_falta_tipo=parametros.boleta_si_falta_tipo)
+    if not tipo:
+        raise ImportePedidoError('No se puede determinar si la venta requiere boleta o factura.')
     codigo_documento = parametros.documento_boleta if tipo == 'boleta' else parametros.documento_factura
     if codigo_documento is None:
         regla = buscar_regla(tipo, canal if isinstance(canal, str) else '')
         if regla is None:
             raise ImportePedidoError('No hay una regla activa de documento para el tipo y canal de la venta.')
         codigo_documento = regla.codigo
-    importes = calcular_importes(datos, producto_despacho=parametros.producto_despacho)
+    if isinstance(canal, str) and canal.strip().casefold() in ('falabella', 'mercado_livre'):
+        importes = calcular_importes_con_cupon(
+            datos, producto_despacho=parametros.producto_despacho,
+            forma_pago_cupon=parametros.forma_pago_cupon, forma_pago=parametros.forma_pago,
+        )
+    else:
+        importes = calcular_importes(datos, producto_despacho=parametros.producto_despacho)
     forma_pago = parametros.forma_pago
     try:
         equipo = int(settings.INET_RECAUDACION_EQUIPO)
@@ -67,6 +73,15 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     conceptos = [{'ConceptoCodigo': codigo, 'ConceptoValor': float(valor)} for codigo, valor in (
         (100, neto_total), (110, 0), (120, 0), (130, 0), (140, 0), (160, neto_total),
         (170, importes['total'] - neto_total), (200, importes['total']))]
+    detalle_pago = [{'RDCodigo': forma_pago, 'RDReferencia': '', 'RDMoneda': 1, 'RDMonedaTasa': 1,
+                     'RDMonto': format(importes.get('pago', importes['total']), '.2f'),
+                     'RecaudacionDet_extension': []}]
+    if importes.get('cupon'):
+        detalle_pago.append({
+            'RDCodigo': parametros.forma_pago_cupon, 'RDReferencia': '', 'RDMoneda': 1,
+            'RDMonedaTasa': 1, 'RDMonto': format(importes['cupon'], '.2f'),
+            'RecaudacionDet_extension': [],
+        })
     return {'Encabezado': {
         'Referencias': {**referencias_pedido(pedido),
                         **observaciones_cliente(datos, cliente)},
@@ -84,8 +99,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
                            'REClienteCodigo': cliente['ClienteCodigo'], 'REClienteSecuencia': 0,
                            'RETipoVuelto': 0, 'RETotalRecaudacion': format(importes['total'], '.2f'),
                            'RecaudacionEnc_extension': []},
-            'Detalle': [{'RDCodigo': forma_pago, 'RDReferencia': '', 'RDMoneda': 1, 'RDMonedaTasa': 1,
-                         'RDMonto': format(importes['total'], '.2f'), 'RecaudacionDet_extension': []}],
+            'Detalle': detalle_pago,
         }}
 
 
@@ -157,9 +171,13 @@ def crear_pedido(uuid_pedido: UUID, *, venta: bool = False) -> None:
             raise ValueError('Los pedidos fulfillment no generan documentos en I-NET.')
         try:
             documento = preparar_venta(pedido) if venta else preparar_documento(pedido)
-            if (venta and tipo_documento_solicitado(pedido.datos) == 'boleta'
-                    and resolver_parametros_canal(pedido.datos.get('marketPlace')).modo_cliente != 'api'):
-                validar_cliente_documento(documento)
+            if venta:
+                parametros = resolver_parametros_canal(pedido.datos.get('marketPlace'))
+                tipo = tipo_documento_venta(
+                    pedido.datos, boleta_si_falta_tipo=parametros.boleta_si_falta_tipo,
+                )
+                if tipo == 'boleta' and parametros.modo_cliente != 'api':
+                    validar_cliente_documento(documento)
         except ConsultaClienteError as exc:
             mensaje = str(exc)
             pedido.inet_estado, pedido.inet_error = 'pendiente', mensaje

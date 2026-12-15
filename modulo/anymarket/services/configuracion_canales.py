@@ -19,6 +19,8 @@ class ParametrosCanalInet:
     sucursal: int = 1
     producto_despacho: str = '8030001'
     modo_cliente: str = 'actual'
+    forma_pago_cupon: int | None = None
+    boleta_si_falta_tipo: bool = False
 
 
 def producto_despacho_general() -> str:
@@ -81,5 +83,7 @@ def resolver_parametros_canal(canal: object) -> ParametrosCanalInet:
             bodega, sucursal,
             configuracion.producto_despacho or producto_despacho_general(),
             configuracion.modo_cliente,
+            configuracion.forma_pago_cupon,
+            configuracion.boleta_si_falta_tipo,
         )
     return parametros_generales()

@@ -21,3 +21,16 @@ def tipo_documento_solicitado(datos: dict[str, Any]) -> str | None:
         else:
             return None
     return tipos[0] if tipos and len(set(tipos)) == 1 else None
+
+
+def tipo_documento_venta(datos: dict[str, Any], *, boleta_si_falta_tipo: bool = False) -> str | None:
+    """Respeta el origen; aplica boleta por canal solo sin indicadores."""
+    solicitado = tipo_documento_solicitado(datos)
+    if solicitado is not None:
+        return solicitado
+    metadata = datos.get('metadata')
+    if isinstance(metadata, dict) and any(
+        clave in metadata for clave in ('invoiceRequired', 'invoice_required')
+    ):
+        return None
+    return 'boleta' if boleta_si_falta_tipo else None

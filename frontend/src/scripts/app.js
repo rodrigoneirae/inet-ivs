@@ -314,7 +314,8 @@ function filtroDocumentoSolicitado() {
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Filtrar por documento solicitado');
     for (const [valor, etiqueta] of [
-      ['', 'Todos'], ['factura', 'Factura'], ['boleta', 'Boleta'], ['por_confirmar', 'Por confirmar'],
+      ['', 'Todos'], ['factura', 'Factura'], ['boleta', 'Boleta'],
+      ['por_confirmar', 'Por confirmar'], ['no_aplica', 'No aplica (Fulfillment)'],
     ]) {
       select.add(new Option(etiqueta, valor));
     }
@@ -342,7 +343,9 @@ function renderTable(data) {
       uuid: row.uuid, inet_estado: row.inet_estado, inet_numero: row.inet_numero,
       inet_tipo_documento: row.inet_tipo_documento,
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
-        : row.documento_solicitado === 'boleta' ? 'Boleta' : 'Por confirmar',
+        : row.documento_solicitado === 'boleta'
+          ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
+          : row.documento_solicitado === 'no_aplica' ? 'No aplica (Fulfillment)' : 'Por confirmar',
     })),
     layout: 'fitColumns', responsiveLayout: 'collapse', placeholder: 'No hay pedidos que coincidan con los filtros.',
     columnDefaults: {

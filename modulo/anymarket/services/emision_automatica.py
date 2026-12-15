@@ -6,9 +6,9 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef
 
-from ..models import IntentoInet, Pedido
+from ..models import ConfiguracionCanalInet, IntentoInet, Pedido
 from .inet import crear_pedido
-from .tipo_documento import tipo_documento_solicitado
+from .tipo_documento import tipo_documento_venta
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,13 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
             pedido.auto_inet_elegible = False
             pedido.save(update_fields=['auto_inet_elegible'])
             uuid_pedido = pedido.uuid
-            tipo = tipo_documento_solicitado(pedido.datos)
+            canal = pedido.datos.get('marketPlace')
+            boleta_por_canal = (
+                isinstance(canal, str) and ConfiguracionCanalInet.objects.filter(
+                    canal__iexact=canal.strip(), activa=True, boleta_si_falta_tipo=True,
+                ).exists()
+            )
+            tipo = tipo_documento_venta(pedido.datos, boleta_si_falta_tipo=boleta_por_canal)
             fulfillment = pedido.datos.get('fulfillment') is True
         if tipo not in ('boleta', 'factura') or fulfillment:
             continue

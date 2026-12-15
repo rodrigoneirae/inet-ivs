@@ -9,9 +9,9 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from modulo.anymarket.views import consulta_pedidos, exportar_pedidos, solicitar_sincronizacion
-from modulo.anymarket.models import IntentoInet, Pedido, Sincronizacion
+from modulo.anymarket.models import ConfiguracionCanalInet, IntentoInet, Pedido, Sincronizacion
 from modulo.anymarket.services.inet import crear_pedido
-from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado
+from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado, tipo_documento_venta
 from modulo.anymarket.services.auditoria_inet import AuditoriaInetError, descifrar_mensaje
 
 logger = logging.getLogger(__name__)
@@ -108,9 +108,18 @@ def pedidos(request: HttpRequest) -> JsonResponse:
         return JsonResponse({'error': 'Los filtros no son válidos.'}, status=400)
     pagina = Paginator(queryset, 20).get_page(request.GET.get('page'))
     results = []
+    canales_boleta = {
+        canal.casefold() for canal in ConfiguracionCanalInet.objects.filter(
+            activa=True, boleta_si_falta_tipo=True,
+        ).values_list('canal', flat=True)
+    }
     for pedido in pagina:
         datos = pedido.datos
         buyer = datos.get('buyer') or {}
+        canal = datos.get('marketPlace')
+        boleta_por_canal = isinstance(canal, str) and canal.strip().casefold() in canales_boleta
+        solicitado = tipo_documento_solicitado(datos)
+        tipo_venta = tipo_documento_venta(datos, boleta_si_falta_tipo=boleta_por_canal)
         results.append({'uuid': str(pedido.uuid), 'numero': pedido.numero_mercado,
                         'canal': datos.get('marketPlace'), 'cliente': buyer.get('name') if isinstance(buyer, dict) else None,
                         'fecha': pedido.creado_en.isoformat(),
@@ -119,7 +128,10 @@ def pedidos(request: HttpRequest) -> JsonResponse:
                          'total': datos.get('total'), 'estado': datos.get('marketPlaceStatus'),
                          'inet_estado': pedido.inet_estado, 'inet_numero': pedido.inet_numero,
                          'inet_tipo_documento': pedido.inet_tipo_documento,
-                         'documento_solicitado': tipo_documento_solicitado(datos),
+                          'documento_solicitado': ('no_aplica' if datos.get('fulfillment') is True
+                                                  else tipo_venta),
+                          'documento_por_canal': (datos.get('fulfillment') is not True
+                                                   and solicitado is None and tipo_venta == 'boleta'),
                          'fulfillment': datos.get('fulfillment') is True})
     canales = list(Pedido.objects.exclude(datos__marketPlace__isnull=True)
                    .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])

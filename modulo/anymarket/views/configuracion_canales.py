@@ -49,12 +49,14 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
                    .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])
     return JsonResponse({
         'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
-                         'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                          'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                          'forma_pago_cupon': config.forma_pago_cupon,
                          'vendedor': config.vendedor,
                          'documento_boleta': config.documento_boleta,
                           'documento_factura': config.documento_factura,
                           'producto_despacho': config.producto_despacho,
                           'modo_cliente': config.modo_cliente,
+                          'boleta_si_falta_tipo': config.boleta_si_falta_tipo,
                          'bodega': config.bodega, 'sucursal': config.sucursal,
                         'activa': config.activa} for config in pagina],
         'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,

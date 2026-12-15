@@ -32,6 +32,22 @@ Las listas mostradas no certifican vigencia por fecha ni compatibilidad comercia
 Si falla la consulta o un código ya no aparece, se informa en pantalla y se conserva
 el valor general/guardado, sin reemplazarlo por otra opción automáticamente.
 
+**Forma de pago CUPÓN:** opción adicional por canal, inicialmente vacía. En
+Falabella y Mercado Libre, cuando el valor bruto de los ítems más el flete
+supera el total pagado exactamente por los descuentos informados, la atención
+usa líneas y conceptos por el importe bruto. La recaudación contiene dos
+detalles: el pago aprobado con la forma principal y la diferencia con el
+código CUPÓN configurado; ambos suman `RETotalRecaudacion` y el total bruto
+del documento. Se ignoran pagos rechazados al conciliar. En Falabella el
+descuento suele venir en cada ítem (`gross - total = discount`); en Mercado
+Libre puede venir en `discount` del pedido. Si falta CUPÓN, la forma coincide con
+la principal, o las cifras no concilian, no se contacta WSComercial. El
+código debe existir en `TIPCANCE` y ser válido para recaudar sin datos
+adicionales: **aún no existe en el maestro consultado**. La integración no
+lo crea. Esta opción no altera documentos ya enviados ni pedidos comerciales.
+Aplicar la migración aditiva `0013_configuracioncanalinet_forma_pago_cupon`
+antes de desplegar la configuración.
+
 El vendedor es opcional: vacío usa `INET_PEDIDO_VENDEDOR`, también para las
 configuraciones existentes. El selector consulta vendedores activos (`VenEst='A'`)
 de `dbo.VENDORES`, tipo 1 y secuencia 0, con nombres de `dbo.ANACTA` enlazados
@@ -51,6 +67,17 @@ calcula IVA. La cuenta SQL requiere lectura de `TIPDOC`. Se mantienen los
 códigos guardados ausentes del catálogo y la validación de rango en el servidor;
 guardar no certifica compatibilidad ni vigencia en el ERP.
 Aplicar también la migración aditiva `0009_configuracioncanalinet_documentos`.
+
+**Boleta si falta tipo:** opción desactivada por defecto por canal. Si el
+pedido no contiene `invoiceRequired` ni `invoice_required`, la venta se
+prepara como boleta con las reglas y el cliente de boleta del canal. Una
+factura o boleta explícita se respeta; un indicador inválido o contradictorio
+queda por confirmar. Fulfillment sigue sin generar documento. Se aplica
+también al seleccionar pedidos nuevos para emisión automática, no reabre
+pedidos históricos ya importados ni modifica documentos existentes. En el
+listado se señala «Boleta (por canal)» para distinguir la decisión del dato
+de origen. Ningún canal se activa automáticamente; configurar cada uno
+después de aplicar la migración `0014_configuracioncanalinet_boleta_si_falta_tipo`.
 
 **Bodega de salida** es opcional. Al elegirla, el servidor obtiene y guarda su
 sucursal desde `BODEGAS.BodSucCod`; no acepta una sucursal enviada por el navegador.

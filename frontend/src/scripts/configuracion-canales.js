@@ -46,6 +46,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     el('canales-canal').value = config?.canal || '';
     opciones('canales-lista', listas, config?.lista_precio ?? generales.lista_precio);
     opciones('canales-pago', pagos, config?.forma_pago ?? generales.forma_pago);
+    opciones('canales-cupon', [{ codigo: '', nombre: 'Sin configurar' }, ...pagos],
+      config?.forma_pago_cupon ?? '');
     opciones('canales-vendedor', [
       { codigo: '', nombre: `Usar vendedor general (${generales.vendedor ?? '—'})` },
       ...vendedores,
@@ -62,6 +64,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     el('canales-producto-despacho').value = config?.producto_despacho || '';
     el('canales-producto-despacho').placeholder = `Usar código general (${generales.producto_despacho ?? '8030001'})`;
     el('canales-modo-cliente').value = config?.modo_cliente || 'actual';
+    el('canales-boleta-si-falta-tipo').checked = config?.boleta_si_falta_tipo ?? false;
     el('canales-activa').checked = config?.activa ?? true;
     el('canales-editor-titulo').textContent = config ? 'Editar configuración' : 'Agregar configuración';
     el('canales-cancelar').hidden = !config;
@@ -112,6 +115,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: 'Canal', field: 'canal', minWidth: 120 },
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
           { title: 'Forma de pago', field: 'forma_pago', minWidth: 105 },
+          { title: 'Pago CUPÓN', field: 'forma_pago_cupon', minWidth: 105,
+            formatter: cell => texto(cell.getValue() ?? 'Sin configurar') },
           { title: 'Vendedor', field: 'vendedor', minWidth: 120,
             formatter: cell => texto(cell.getValue() ?? `General (${generales.vendedor ?? '—'})`) },
           { title: 'Doc. boleta', field: 'documento_boleta', minWidth: 110,
@@ -125,6 +130,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: 'Despacho', field: 'producto_despacho', minWidth: 100,
             formatter: cell => texto(cell.getValue() || `General (${generales.producto_despacho ?? '8030001'})`) },
           { title: 'Cliente', field: 'modo_cliente', minWidth: 100 },
+          { title: 'Boleta si falta tipo', field: 'boleta_si_falta_tipo', minWidth: 110,
+            formatter: cell => texto(cell.getValue() ? 'Sí' : 'No') },
           { title: 'Estado', field: 'activa', minWidth: 105,
             formatter: cell => texto(cell.getValue() ? 'Activa' : 'Usa generales') },
           { title: 'Acciones', minWidth: 90, responsive: 0, formatter: cell => {
@@ -171,12 +178,14 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       canal: el('canales-canal').value,
       lista_precio: el('canales-lista').value,
       forma_pago: el('canales-pago').value,
+      forma_pago_cupon: el('canales-cupon').value,
       vendedor: el('canales-vendedor').value,
       documento_boleta: el('canales-documento-boleta').value,
       documento_factura: el('canales-documento-factura').value,
       bodega: el('canales-bodega').value,
       producto_despacho: el('canales-producto-despacho').value,
       modo_cliente: el('canales-modo-cliente').value,
+      boleta_si_falta_tipo: el('canales-boleta-si-falta-tipo').checked ? 'true' : '',
       activa: el('canales-activa').checked ? 'true' : '',
     };
     guardando = true;

@@ -11,7 +11,7 @@ from django.db import connections
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from openpyxl import load_workbook
-from ..models import Pedido, Sincronizacion
+from ..models import ConfiguracionCanalInet, Pedido, Sincronizacion
 from ..services import AnyMarketError, consultar_pedidos, guardar_pedido, reconciliar, sincronizar
 
 
@@ -236,6 +236,67 @@ class PedidosVistaTests(TestCase):
         valores = [fila[7] for fila in list(libro.active.values)[1:]]
         self.assertEqual(valores.count('FullFillment'), 1)
         self.assertTrue(all(valor in ('FullFillment', None) for valor in valores))
+
+    def test_fulfillment_muestra_no_aplica_y_no_es_documento_por_confirmar(self) -> None:
+        self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
+        self.client.force_login(self.usuario)
+        for numero, fulfillment, metadata in (
+            (1, True, {}),
+            (2, True, {'invoiceRequired': 'factura'}),
+            (3, False, {}),
+            (4, False, {'invoiceRequired': 'factura'}),
+        ):
+            Pedido.objects.create(
+                anymarket_id=numero, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
+                estado='PAID_WAITING_SHIP',
+                datos={'marketPlaceNumber': f'OC-{numero}', 'fulfillment': fulfillment,
+                       'metadata': metadata},
+            )
+        respuesta = self.client.get(self.url).json()
+        self.assertEqual({fila['numero']: fila['documento_solicitado']
+                          for fila in respuesta['resultados']},
+                         {'OC-1': 'no_aplica', 'OC-2': 'no_aplica',
+                          'OC-3': None, 'OC-4': 'factura'})
+        for filtro, esperados in (
+            ('no_aplica', {'OC-1', 'OC-2'}),
+            ('por_confirmar', {'OC-3'}),
+            ('factura', {'OC-4'}),
+        ):
+            with self.subTest(filtro=filtro):
+                self.assertEqual(
+                    {fila['numero'] for fila in self.client.get(
+                        self.url, {'documento_solicitado': filtro}).json()['resultados']},
+                    esperados,
+                )
+
+    def test_boleta_por_canal_aparece_en_listado_y_filtro_sin_inventar_tipo_en_origen(self) -> None:
+        self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
+        self.client.force_login(self.usuario)
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=7, boleta_si_falta_tipo=True,
+        )
+        for numero, metadata in ((1, {'needInvoiceXML': 'false'}),
+                                 (2, {'invoiceRequired': 'factura'}),
+                                 (3, {'invoiceRequired': 'desconocido'})):
+            Pedido.objects.create(
+                anymarket_id=numero, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
+                estado='PAID_WAITING_SHIP',
+                datos={'marketPlaceNumber': f'OC-{numero}', 'marketPlace': 'MERCADO_LIVRE',
+                       'metadata': metadata},
+            )
+        filas = {fila['numero']: fila for fila in self.client.get(self.url).json()['resultados']}
+        self.assertEqual((filas['OC-1']['documento_solicitado'], filas['OC-1']['documento_por_canal']),
+                         ('boleta', True))
+        self.assertEqual((filas['OC-2']['documento_solicitado'], filas['OC-2']['documento_por_canal']),
+                         ('factura', False))
+        self.assertIsNone(filas['OC-3']['documento_solicitado'])
+        for filtro, esperado in (('boleta', {'OC-1'}), ('factura', {'OC-2'}),
+                                 ('por_confirmar', {'OC-3'})):
+            self.assertEqual(
+                {fila['numero'] for fila in self.client.get(
+                    self.url, {'documento_solicitado': filtro}).json()['resultados']},
+                esperado,
+            )
 
     @patch('modulo.anymarket.views.pedidos.sincronizar_pedidos.apply_async')
     def test_sincronizacion_manual_requiere_permiso_y_limita_solicitudes(self, encolar: MagicMock) -> None:

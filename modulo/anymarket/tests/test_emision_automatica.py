@@ -7,7 +7,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from modulo.informat.services.comercial import ResultadoComercial
 
-from ..models import IntentoInet, Pedido, ReglaDocumentoInet
+from ..models import ConfiguracionCanalInet, IntentoInet, Pedido, ReglaDocumentoInet
 from ..services.emision_automatica import crear_documentos_nuevos
 from ..services.sincronizacion_pedidos import guardar_pedido
 
@@ -59,6 +59,26 @@ class EmisionAutomaticaTests(TestCase):
             guardar_pedido(datos_pedido(1), inicio_sync)
         guardar_pedido(datos_pedido(1), inicio_sync)
         self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+
+    def test_boleta_por_canal_habilita_solo_nuevos_sin_tipo(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='prueba', lista_precio=1, forma_pago=7, boleta_si_falta_tipo=True,
+        )
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        sin_tipo = datos_pedido(1)
+        sin_tipo['metadata'].pop('invoiceRequired')
+        guardar_pedido(sin_tipo, inicio_sync)
+        invalido = datos_pedido(2)
+        invalido['metadata']['invoiceRequired'] = 'desconocido'
+        guardar_pedido(invalido, inicio_sync)
+        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        self.assertFalse(Pedido.objects.get(anymarket_id=2).auto_inet_elegible)
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento'), patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='13'),
+        ) as enviar:
+            self.assertEqual(crear_documentos_nuevos(), 1)
+        self.assertEqual(enviar.call_args.args[0]['Encabezado']['Facturacion']['DocumentoaGenerar'], 756)
 
     def test_emite_factura_y_boleta_una_sola_vez_sin_reintentos_automaticos(self) -> None:
         inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)

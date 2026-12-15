@@ -20,7 +20,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
-from ..models import Pedido
+from ..models import ConfiguracionCanalInet, Pedido
 from modulo.anymarket.forms.forms import FiltrosPedidosForm
 from modulo.anymarket.tasks.tasks import sincronizar_pedidos
 
@@ -95,28 +95,45 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
         if datos['estado']:
             queryset = queryset.filter(datos__marketPlaceStatus=datos['estado'])
         if datos['documento_solicitado']:
-            metadata = KeyTransform('metadata', 'datos')
-            queryset = queryset.annotate(
-                solicitud_uno=Lower(Trim(Coalesce(KeyTextTransform('invoiceRequired', metadata),
-                                                   Value('', output_field=TextField())))),
-                solicitud_dos=Lower(Trim(Coalesce(KeyTextTransform('invoice_required', metadata),
-                                                   Value('', output_field=TextField())))),
-            )
-            factura = (
-                Q(solicitud_uno__in=['true', 'factura']) & Q(solicitud_dos__in=['', 'true', 'factura'])
-                | Q(solicitud_dos__in=['true', 'factura']) & Q(solicitud_uno__in=['', 'true', 'factura'])
-            )
-            boleta = (
-                Q(solicitud_uno__in=['false', 'boleta']) & Q(solicitud_dos__in=['', 'false', 'boleta'])
-                | Q(solicitud_dos__in=['false', 'boleta']) & Q(solicitud_uno__in=['', 'false', 'boleta'])
-            )
-            queryset = queryset.annotate(
-                documento_filtro=Case(
-                    When(factura, then=Value('factura')),
-                    When(boleta, then=Value('boleta')),
-                    default=Value('por_confirmar'), output_field=TextField(),
-                ),
-            ).filter(documento_filtro=datos['documento_solicitado'])
+            if datos['documento_solicitado'] == 'no_aplica':
+                queryset = queryset.filter(datos__fulfillment=True)
+            else:
+                queryset = queryset.filter(
+                    Q(datos__fulfillment__isnull=True) | Q(datos__fulfillment=None)
+                    | ~Q(datos__fulfillment=True)
+                )
+                metadata = KeyTransform('metadata', 'datos')
+                queryset = queryset.annotate(
+                    solicitud_uno=Lower(Trim(Coalesce(KeyTextTransform('invoiceRequired', metadata),
+                                                       Value('', output_field=TextField())))),
+                    solicitud_dos=Lower(Trim(Coalesce(KeyTextTransform('invoice_required', metadata),
+                                                       Value('', output_field=TextField())))),
+                )
+                factura = (
+                    Q(solicitud_uno__in=['true', 'factura']) & Q(solicitud_dos__in=['', 'true', 'factura'])
+                    | Q(solicitud_dos__in=['true', 'factura']) & Q(solicitud_uno__in=['', 'true', 'factura'])
+                )
+                boleta = (
+                    Q(solicitud_uno__in=['false', 'boleta']) & Q(solicitud_dos__in=['', 'false', 'boleta'])
+                    | Q(solicitud_dos__in=['false', 'boleta']) & Q(solicitud_uno__in=['', 'false', 'boleta'])
+                )
+                canal_boleta = Q(pk__in=[])
+                for canal in ConfiguracionCanalInet.objects.filter(
+                    activa=True, boleta_si_falta_tipo=True,
+                ).values_list('canal', flat=True):
+                    canal_boleta |= Q(datos__marketPlace__iexact=canal)
+                sin_indicador = (
+                    Q(datos__metadata__invoiceRequired__isnull=True)
+                    & Q(datos__metadata__invoice_required__isnull=True)
+                )
+                queryset = queryset.annotate(
+                    documento_filtro=Case(
+                        When(factura, then=Value('factura')),
+                        When(boleta, then=Value('boleta')),
+                        When(canal_boleta & sin_indicador, then=Value('boleta')),
+                        default=Value('por_confirmar'), output_field=TextField(),
+                    ),
+                ).filter(documento_filtro=datos['documento_solicitado'])
     else:
         queryset = queryset.none()
     campo = F(columnas[orden])

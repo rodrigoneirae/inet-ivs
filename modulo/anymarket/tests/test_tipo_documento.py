@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from ..services.tipo_documento import tipo_documento_solicitado
+from ..services.tipo_documento import tipo_documento_solicitado, tipo_documento_venta
 
 
 class TipoDocumentoTests(SimpleTestCase):
@@ -21,3 +21,20 @@ class TipoDocumentoTests(SimpleTestCase):
                          {'invoiceRequired': 'factura', 'invoice_required': False}):
             with self.subTest(metadata=metadata):
                 self.assertIsNone(tipo_documento_solicitado({'metadata': metadata}))
+
+    def test_boleta_por_canal_solo_cuando_falta_indicador(self) -> None:
+        for datos in ({}, {'metadata': {}}, {'metadata': {'needInvoiceXML': 'false'}}):
+            with self.subTest(datos=datos):
+                self.assertEqual(tipo_documento_venta(datos, boleta_si_falta_tipo=True), 'boleta')
+                self.assertIsNone(tipo_documento_venta(datos))
+        for metadata in ({'invoiceRequired': 'factura'},
+                         {'invoice_required': True}):
+            self.assertEqual(tipo_documento_venta(
+                {'metadata': metadata}, boleta_si_falta_tipo=True,
+            ), 'factura')
+        for metadata in ({'invoiceRequired': 'desconocido'},
+                         {'invoiceRequired': None},
+                         {'invoiceRequired': 'factura', 'invoice_required': False}):
+            self.assertIsNone(tipo_documento_venta(
+                {'metadata': metadata}, boleta_si_falta_tipo=True,
+            ))

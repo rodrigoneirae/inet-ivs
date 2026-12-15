@@ -24,10 +24,12 @@ async function iniciar(opciones = {}) {
     return elementos.get(id);
   };
   const fila = { uuid: '11111111-1111-4111-8111-111111111111', canal: '<script>canal</script>',
-    lista_precio: 1, forma_pago: 7, activa: true };
+    lista_precio: 1, forma_pago: 7, forma_pago_cupon: 8,
+    boleta_si_falta_tipo: true, activa: true };
   const datos = { generales: { lista_precio: 1, forma_pago: 0, vendedor: 12345678, bodega: 10, sucursal: 1 }, resultados: [fila],
     listas_precio: [{ codigo: 1, nombre: 'General' }, { codigo: 60, nombre: '<b>Web</b>' }],
-    formas_pago: [{ codigo: 0, nombre: 'Efectivo' }, { codigo: 7, nombre: 'Transferencia' }],
+    formas_pago: [{ codigo: 0, nombre: 'Efectivo' }, { codigo: 7, nombre: 'Transferencia' },
+      { codigo: 8, nombre: 'Cupón de prueba' }],
     vendedores: [{ codigo: 87654321, nombre: 'Vendedor prueba' }],
     documentos_boleta: [{ codigo: 720, nombre: 'Boleta tienda' }],
     documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
@@ -67,6 +69,7 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   assert.match(app.el('canales-generales').textContent, /lista de precios 1/);
   assert.equal(app.el('canales-lista').value, '1');
   assert.equal(app.el('canales-pago').value, '0');
+  assert.equal(app.el('canales-cupon').value, '');
   assert.equal(app.tablas[0].configuracion.responsiveLayout, 'collapse');
   assert.equal(app.tablas[0].configuracion.columnDefaults.formatter({ getValue: () => app.fila.canal }).textContent,
     '<script>canal</script>');
@@ -82,12 +85,16 @@ test('editar usa UUID y desactivar envía valores generales sin llamar a creaci�
     .formatter({ getRow: () => ({ getData: () => app.fila }) });
   editar.listeners.click();
   assert.equal(app.el('canales-pago').value, '7');
+  assert.equal(app.el('canales-cupon').value, '8');
+  assert.equal(app.el('canales-boleta-si-falta-tipo').checked, true);
   assert.equal(app.el('canales-canal').focused, true);
   app.el('canales-activa').checked = false;
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios[0].ruta, `/api/v1/configuracion/canales-inet/${app.fila.uuid}/`);
   assert.equal(app.envios[0].datos.activa, '');
   assert.equal(app.envios[0].datos.lista_precio, '1');
+  assert.equal(app.envios[0].datos.forma_pago_cupon, '8');
+  assert.equal(app.envios[0].datos.boleta_si_falta_tipo, 'true');
   assert.equal(app.avisos[0].tipo, 'success');
 });
 
@@ -141,6 +148,7 @@ test('selectores muestran código y nombre literal y permiten elegir ambos maest
   await app.el('config-canales-abrir').listeners.click();
   assert.equal(app.el('canales-lista').children[1].textContent, '60 · <b>Web</b>');
   assert.equal(app.el('canales-pago').children[0].textContent, '0 · Efectivo');
+  assert.equal(app.el('canales-cupon').children[3].textContent, '8 · Cupón de prueba');
   assert.equal(app.el('canales-vendedor').value, '');
   assert.match(app.el('canales-vendedor').children[0].textContent, /Usar vendedor general \(12345678\)/);
   assert.equal(app.el('canales-vendedor').children[1].textContent, '87654321 · Vendedor prueba');
@@ -149,12 +157,16 @@ test('selectores muestran código y nombre literal y permiten elegir ambos maest
   app.el('canales-canal').value = 'shopify';
   app.el('canales-lista').value = '60';
   app.el('canales-pago').value = '7';
+  app.el('canales-cupon').value = '8';
+  app.el('canales-boleta-si-falta-tipo').checked = true;
   app.el('canales-vendedor').value = '87654321';
   app.el('canales-documento-boleta').value = '720';
   app.el('canales-documento-factura').value = '775';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios[0].datos.lista_precio, '60');
   assert.equal(app.envios[0].datos.forma_pago, '7');
+  assert.equal(app.envios[0].datos.forma_pago_cupon, '8');
+  assert.equal(app.envios[0].datos.boleta_si_falta_tipo, 'true');
   assert.equal(app.envios[0].datos.vendedor, '87654321');
   assert.equal(app.envios[0].datos.documento_boleta, '720');
   assert.equal(app.envios[0].datos.documento_factura, '775');
