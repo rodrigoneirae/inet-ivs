@@ -76,14 +76,30 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     conceptos = [{'ConceptoCodigo': codigo, 'ConceptoValor': float(valor)} for codigo, valor in (
         (100, neto_total), (110, 0), (120, 0), (130, 0), (140, 0), (160, neto_total),
         (170, importes['total'] - neto_total), (200, importes['total']))]
+    plataforma = datos.get('marketPlace')
+    plataforma = plataforma.strip().casefold() if isinstance(plataforma, str) else ''
+    requiere_referencia = plataforma in ('mercado_livre', 'falabella') or (
+        plataforma == 'shopify' and any(metodo != 'tr' for _, _, metodo in pagos)
+    )
+    referencia_pago = ''
+    if requiere_referencia:
+        numero_oc = datos.get('marketPlaceNumber')
+        if not isinstance(numero_oc, (str, int)) or isinstance(numero_oc, bool):
+            raise ImportePedidoError('La OC debe tener un número de 1 a 16 dígitos para la referencia del pago.')
+        referencia_pago = str(numero_oc).strip()
+        if not referencia_pago.isascii() or not referencia_pago.isdecimal() or not 1 <= len(referencia_pago) <= 16:
+            raise ImportePedidoError('La OC debe tener un número de 1 a 16 dígitos para la referencia del pago.')
     detalle_pago = [
-        {'RDCodigo': codigo, 'RDReferencia': '', 'RDMoneda': 1, 'RDMonedaTasa': 1,
+        {'RDCodigo': codigo, 'RDReferencia': '' if plataforma == 'shopify' and metodo == 'tr'
+         else referencia_pago, 'RDMoneda': 1, 'RDMonedaTasa': 1,
          'RDMonto': format(monto, '.2f'), 'RecaudacionDet_extension': []}
-        for codigo, monto in pagos
+        for codigo, monto, metodo in pagos
     ]
     if importes.get('cupon'):
-        if parametros.forma_pago_cupon in {codigo for codigo, _ in pagos}:
+        if parametros.forma_pago_cupon in {codigo for codigo, _, _ in pagos}:
             raise ImportePedidoError('La forma de pago CUPÓN debe ser distinta de las formas de pago de la OC.')
+        if parametros.forma_pago_cupon == 1 and importes['cupon'] % 10 != 0:
+            raise ImportePedidoError('El CUPÓN configurado como Efectivo (código 1) no es divisible por 10.')
         detalle_pago.append({
             'RDCodigo': parametros.forma_pago_cupon, 'RDReferencia': '', 'RDMoneda': 1,
             'RDMonedaTasa': 1, 'RDMonto': format(importes['cupon'], '.2f'),

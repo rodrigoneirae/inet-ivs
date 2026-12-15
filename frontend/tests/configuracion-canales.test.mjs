@@ -127,6 +127,30 @@ test('tiendas Shopify muestran sus métodos y guardan códigos distintos por OC'
     { 'mercado pago tarjetas': 7, 'mercado pago checkout pro': 8 });
 });
 
+test('Mercado Libre configura un único pago principal y el cupón aparte', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-canal').value = 'MERCADO_LIVRE';
+  app.el('canales-canal').listeners.change();
+  assert.equal(app.el('canales-metodos-seccion').hidden, true);
+  assert.match(app.el('canales-pago-etiqueta').textContent, /Pago principal/);
+  app.el('canales-pago').value = '1';
+  app.el('canales-cupon').value = '9';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.equal(app.envios[0].datos.forma_pago, '1');
+  assert.equal(app.envios[0].datos.forma_pago_cupon, '9');
+  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), {});
+});
+
+test('Shopify presenta TR como transferencia y los demás métodos como TC', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-canal').value = 'c52434-09';
+  app.el('canales-canal').listeners.change();
+  assert.match(app.el('canales-metodos-ayuda').textContent, /solo TR es transferencia/);
+  assert.equal(app.el('canales-metodos-seccion').hidden, false);
+});
+
 test('envía despacho y modalidad de cliente elegidos por canal', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();

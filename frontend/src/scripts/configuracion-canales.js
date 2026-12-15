@@ -89,6 +89,18 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     filasPago = [];
     el('canales-metodos').replaceChildren();
     const canal = el('canales-canal').value.trim().toLowerCase();
+    const pagoUnico = canal === 'mercado_livre';
+    el('canales-metodos-seccion').hidden = pagoUnico;
+    el('canales-pago-etiqueta').textContent = pagoUnico
+      ? 'Pago principal de Mercado Libre (código I-NET)'
+      : 'Forma de pago anterior (referencia)';
+    el('canales-pago-ayuda').textContent = pagoUnico
+      ? 'Para tarjeta de crédito (TC), la referencia enviada a I-NET es el número de OC de Mercado Libre (1 a 16 dígitos). Efectivo (código 1) sigue exigiendo importes divisibles por 10.'
+      : '';
+    el('canales-metodos-ayuda').textContent = canal === 'falabella'
+      ? 'Configura el pago como TC. La referencia enviada a I-NET será la OC de Falabella (1 a 16 dígitos); CUPÓN usa una línea separada.'
+      : 'Configura cada método con su código I-NET. En Shopify solo TR es transferencia y no usa referencia; los demás se tratan como TC con la OC como referencia (1 a 16 dígitos).';
+    if (pagoUnico) return;
     const guardadas = configActual?.canal.toLowerCase() === canal ? configActual.formas_pago || {} : {};
     const observadas = metodosPago[canal] || [];
     const metodos = new Map();
@@ -177,7 +189,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
           { title: 'Forma de pago', field: 'forma_pago', minWidth: 105 },
           { title: 'Métodos OC', field: 'formas_pago', minWidth: 110,
-            formatter: cell => texto(Object.keys(cell.getValue() || {}).length) },
+            formatter: cell => texto(cell.getRow().getData().canal?.toLowerCase() === 'mercado_livre'
+              ? 'Pago único' : Object.keys(cell.getValue() || {}).length) },
           { title: 'Pago CUPÓN', field: 'forma_pago_cupon', minWidth: 105,
             formatter: cell => texto(cell.getValue() ?? 'Sin configurar') },
           { title: 'Vendedor', field: 'vendedor', minWidth: 120,

@@ -23,14 +23,15 @@
       </select>
     </div>
     <div>
-      <label class="field-label" for="canales-pago">Forma de pago anterior (referencia)</label>
+      <label id="canales-pago-etiqueta" class="field-label" for="canales-pago">Forma de pago anterior (referencia)</label>
       <select id="canales-pago" name="forma_pago" class="field" required>
         <option value="">Cargando formas de pago…</option>
       </select>
+      <p id="canales-pago-ayuda" class="mt-1 text-xs text-ink-muted"></p>
     </div>
-    <div class="sm:col-span-2 lg:col-span-3">
+    <div id="canales-metodos-seccion" class="sm:col-span-2 lg:col-span-3">
       <h4 class="font-semibold text-ink">Formas de pago de las OC</h4>
-      <p class="mt-1 text-xs text-ink-muted">Asigna el código de I-NET a cada método recibido en las OC del canal. Los métodos nuevos o sin código bloquean el envío. La forma de pago anterior no sustituye ninguna correspondencia faltante.</p>
+      <p id="canales-metodos-ayuda" class="mt-1 text-xs text-ink-muted">Asigna el código de I-NET a cada método recibido en las OC del canal. Los métodos nuevos o sin código bloquean el envío. La forma de pago anterior no sustituye ninguna correspondencia faltante.</p>
       <div id="canales-metodos" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
       <button id="canales-agregar-metodo" class="btn btn-secondary btn-sm mt-3" type="button">Agregar método manualmente</button>
     </div>

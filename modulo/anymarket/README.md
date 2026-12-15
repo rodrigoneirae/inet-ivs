@@ -151,8 +151,9 @@ en otros marketplaces se conserva `marketPlace`. Los filtros y exportaciones
 de pedidos usan esa misma clave. Para cualquier envío nuevo a I-NET, tanto
 pedido comercial como boleta/factura, se requiere una configuración activa
 de la tienda y un código I-NET en `formas_pago` para **cada** método
-`payments[].method` vigente en la OC. El código antiguo `forma_pago` y
-`INET_RECAUDACION_FORMA_PAGO` ya no sustituyen métodos sin correspondencia.
+`payments[].method` vigente en la OC, salvo la excepción de Mercado Libre
+detallada abajo. `INET_RECAUDACION_FORMA_PAGO` no sustituye métodos sin
+correspondencia.
 Los pagos deben sumar `total`; pagos rechazados/cancelados no se envían y
 estados no confirmados bloquean el envío. Una venta con varios pagos genera
 un detalle de recaudación por cada uno. Las tiendas Shopify previamente
@@ -161,6 +162,29 @@ emisiones, incluyendo los métodos reales observados; no se migran códigos
 de forma automática. Aplicar la migración aditiva `0015` tras `0013` y
 `0014`; los pedidos pendientes con correspondencias ausentes se registran
 como error y pueden reintentarse manualmente tras configurar el canal.
+
+**Excepción Mercado Libre:** todos los métodos de pago de sus OC usan la
+única `forma_pago` principal configurada para el canal; los importes aprobados
+se concilian y agrupan en una sola línea de recaudación. Los descuentos
+siguen siendo una segunda línea con `forma_pago_cupon`, igual que en
+Falabella. Con el código 1 (Efectivo) I-NET exige importes divisibles por
+10: la integración bloquea antes del WS las OC incompatibles, sin redondear
+ni alterar pagos o descuentos. Una configuración de CUPÓN como Cheque,
+Redondeo o Transferencia no transforma el descuento en ese medio de pago;
+el código adecuado debe definirse en el maestro de I-NET.
+
+Los pagos de Mercado Libre y Falabella se tratan como tarjeta de crédito
+(TC): las líneas principales envían el número de `marketPlaceNumber` como
+`RDReferencia`. En Shopify se usa la OC como referencia para todos los
+métodos excepto el método literal `TR` (sin distinguir mayúsculas), que
+se trata como transferencia y conserva la referencia vacía. Los códigos
+I-NET concretos se seleccionan por canal/método en la configuración; no
+se fijan como constantes en el envío ni se infieren del nombre del maestro.
+I-NET define `RDReferencia` como numérico de hasta 16 dígitos: una OC
+ausente, no numérica o demasiado larga bloquea el envío antes del WS
+cuando se requiere referencia. La línea CUPÓN conserva `RDReferencia`
+vacío; el número de OC no se reutiliza como referencia del descuento.
+Esta regla no modifica configuraciones guardadas ni reintenta pedidos.
 
 Los cambios afectan solamente la preparación de próximos envíos, incluidos futuros
 reintentos manuales permitidos. Las solicitudes y respuestas históricas cifradas

@@ -128,3 +128,97 @@ class TiendasYPagosTests(TestCase):
                     'formas_pago': mapa,
                 })
                 self.assertFalse(formulario.is_valid())
+
+    def test_mercado_libre_agrupa_pagos_y_mantiene_cupon_separado(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=1, forma_pago_cupon=9,
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'MERCADO_LIVRE',
+            'items': [{'sku': {'partnerId': '001'}, 'amount': 1,
+                       'gross': 20000, 'total': 20000, 'discount': 0}],
+            'discount': 2000, 'total': 18000,
+            'payments': [
+                {'method': 'account_money', 'status': 'approved', 'value': 9000},
+                {'method': 'debvisa', 'status': 'approved', 'value': 9000},
+            ],
+        }
+        recaudacion = preparar_venta(self.pedido)['Recaudacion']
+        self.assertEqual(recaudacion['Encabezado']['RETotalRecaudacion'], '20000.00')
+        self.assertEqual([(item['RDCodigo'], item['RDMonto']) for item in recaudacion['Detalle']],
+                         [(1, '18000.00'), (9, '2000.00')])
+
+    def test_mercado_libre_efectivo_no_redondea_una_oc_incompatible(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=1, forma_pago_cupon=9,
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'MERCADO_LIVRE',
+            'items': [{'sku': {'partnerId': '001'}, 'amount': 1,
+                       'gross': 19990, 'total': 19990, 'discount': 0}],
+            'discount': 1999, 'total': 17991,
+            'payments': [{'method': 'account_money', 'status': 'approved', 'value': 17991}],
+        }
+        self.pedido.save(update_fields=['datos'])
+        with patch('modulo.anymarket.services.inet.crear_documento') as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        enviar.assert_not_called()
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'error')
+        self.assertIn('divisible por 10', self.pedido.inet_error)
+
+    def test_mercado_libre_usa_oc_en_referencia_tc_sin_aplicarla_al_cupon(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=22, forma_pago_cupon=9,
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'MERCADO_LIVRE',
+            'marketPlaceNumber': '2000020225023064',
+            'items': [{'sku': {'partnerId': '001'}, 'amount': 1,
+                       'gross': 19990, 'total': 19990, 'discount': 0}],
+            'discount': 1999, 'total': 17991,
+            'payments': [{'method': 'account_money', 'status': 'approved', 'value': 17991}],
+        }
+        detalles = preparar_venta(self.pedido)['Recaudacion']['Detalle']
+        self.assertEqual(
+            [(item['RDCodigo'], item['RDMonto'], item['RDReferencia']) for item in detalles],
+            [(22, '17991.00', '2000020225023064'), (9, '1999.00', '')],
+        )
+        for numero in (None, '', '20000-A', '1' * 17, True):
+            with self.subTest(numero=numero):
+                self.pedido.datos['marketPlaceNumber'] = numero
+                with self.assertRaisesMessage(ImportePedidoError, '1 a 16 dígitos'):
+                    preparar_venta(self.pedido)
+
+    def test_shopify_tarjeta_usa_oc_y_transferencia_tr_no(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='c52434-09', lista_precio=1, forma_pago=0,
+            formas_pago={'mercado pago tarjetas': 22, 'tr': 32},
+        )
+        detalle = preparar_venta(self.pedido)['Recaudacion']['Detalle']
+        self.assertEqual((detalle[0]['RDCodigo'], detalle[0]['RDReferencia']), (22, '2569'))
+        self.pedido.datos['payments'] = [
+            {'method': 'Mercado Pago Tarjetas', 'value': 500},
+            {'method': 'TR', 'value': 690},
+        ]
+        detalles = preparar_venta(self.pedido)['Recaudacion']['Detalle']
+        self.assertEqual([(item['RDCodigo'], item['RDReferencia']) for item in detalles],
+                         [(22, '2569'), (32, '')])
+        self.pedido.datos['marketPlaceNumber'] = ''
+        with self.assertRaisesMessage(ImportePedidoError, '1 a 16 dígitos'):
+            preparar_venta(self.pedido)
+        self.pedido.datos['payments'] = [{'method': 'TR', 'value': 1190}]
+        self.pedido.datos['marketPlaceNumber'] = 'OC-TR'
+        self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDReferencia'], '')
+
+    def test_falabella_usa_oc_como_referencia_del_pago(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='falabella', lista_precio=1, forma_pago=1,
+            formas_pago={'ecommpay': 22},
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'FALABELLA', 'marketPlaceNumber': '3269929332',
+            'payments': [{'method': 'ecommPay', 'status': 'Pago', 'value': 1190}],
+        }
+        self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDReferencia'],
+                         '3269929332')
