@@ -270,9 +270,9 @@ un pedido cancelado se excluye. Los rechazos, errores, reservas y resultados
 inciertos **no se reintentan automáticamente**: requieren revisión manual.
 La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
 la configuración comercial y el acceso a I-NET antes de activarla.
-Si `ClienteDireccion` supera los 70 caracteres admitidos por I-NET, se
-compactan los espacios y se envía una versión abreviada con `...`; la dirección
-original permanece en los datos del pedido. Un intento ya registrado con error
+Si `ClienteDireccion` supera 70 caracteres o `ClienteComuna` supera 15,
+se compactan los espacios y se envía una versión abreviada con `...`; los valores
+originales permanecen en los datos del pedido. Un intento ya registrado con error
 no se reintenta automáticamente después de actualizar el código: revisa el
 pedido y el documento en I-NET antes de usar «Reintentar».
 

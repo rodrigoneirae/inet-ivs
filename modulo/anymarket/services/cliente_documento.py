@@ -57,12 +57,12 @@ def preparar_cliente(datos: dict[str, Any], *, tipo: str = 'pedido',
             if requiere_comprador:
                 raise ImportePedidoError(f'El documento requiere {nombre} válido (máximo {limite} caracteres).')
             continue
-        if nombre == 'ClienteDireccion':
+        if nombre in ('ClienteDireccion', 'ClienteComuna'):
             # AnyMarket conserva el valor completo en Pedido.datos. I-NET admite
-            # solo 70 caracteres; no descartar el pedido por una dirección larga.
+            # 70 y 15 caracteres respectivamente; no descartar el pedido.
             valor = ' '.join(valor.split())
             if len(valor) > limite:
-                logger.warning('Se abreviará ClienteDireccion para respetar el límite de I-NET.')
+                logger.warning('Se abreviará %s para respetar el límite de I-NET.', nombre)
                 valor = valor[:limite - 3].rstrip() + '...'
         if len(valor.strip()) > limite:
             raise ImportePedidoError(f'{nombre} supera el máximo de {limite} caracteres de I-NET.')

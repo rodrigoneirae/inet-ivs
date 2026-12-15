@@ -89,6 +89,22 @@ class ClienteDocumentoTests(SimpleTestCase):
         self.datos['billingAddress']['address'] = 'Calle  123\n Depto   4'
         self.assertEqual(preparar_cliente(self.datos)['ClienteDireccion'], 'Calle 123 Depto 4')
 
+    def test_comuna_larga_se_abrevia_sin_cambiar_el_dato_original(self) -> None:
+        original = '  San   Pedro de la Paz  '
+        self.datos['billingAddress']['neighborhood'] = original
+        for tipo in ('boleta', 'factura'):
+            with self.subTest(tipo=tipo):
+                comuna = preparar_cliente(self.datos, tipo=tipo)['ClienteComuna']
+                self.assertLessEqual(len(comuna), 15)
+                self.assertTrue(comuna.endswith('...'))
+                self.assertEqual(self.datos['billingAddress']['neighborhood'], original)
+
+    def test_comuna_en_limite_y_espacios_redundantes(self) -> None:
+        self.datos['billingAddress']['neighborhood'] = 'x' * 15
+        self.assertEqual(preparar_cliente(self.datos)['ClienteComuna'], 'x' * 15)
+        self.datos['billingAddress']['neighborhood'] = '  San   Pedro '
+        self.assertEqual(preparar_cliente(self.datos)['ClienteComuna'], 'San Pedro')
+
     def test_observaciones_resumen_datos_del_comprador_y_respetan_limites(self) -> None:
         cliente = preparar_cliente(self.datos)
         original = cliente.copy()
