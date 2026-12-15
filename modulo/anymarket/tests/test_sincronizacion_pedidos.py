@@ -237,6 +237,16 @@ class PedidosVistaTests(TestCase):
         self.assertEqual(valores.count('FullFillment'), 1)
         self.assertTrue(all(valor in ('FullFillment', None) for valor in valores))
 
+    def test_listado_expone_estado_real_para_destacar_cancelados(self) -> None:
+        self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
+        self.client.force_login(self.usuario)
+        Pedido.objects.create(
+            anymarket_id=45, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
+            estado='CANCELED', datos={'marketPlaceStatus': 'En espera'},
+        )
+        fila = self.client.get(self.url).json()['resultados'][0]
+        self.assertEqual(fila['estado_anymarket'], 'CANCELED')
+
     def test_fulfillment_muestra_no_aplica_y_no_es_documento_por_confirmar(self) -> None:
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
         self.client.force_login(self.usuario)

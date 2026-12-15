@@ -2,6 +2,7 @@ import { TabulatorFull as Tabulator } from 'tabulator-tables';
 import { crearPanelDocumentos } from './documentos-inet.js';
 import { crearConfiguracionCanales } from './configuracion-canales.js';
 import { aplicarRangoInicial } from './rango-pedidos.js';
+import { esPedidoCancelado } from './estado-pedidos.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -341,7 +342,9 @@ function renderTable(data) {
     data: data.resultados.map(row => ({
       canal: channel(row.canal), pedido: row.numero ?? '—', cliente: row.cliente ?? '—',
       fecha: row.fecha_local ?? '—', items: row.items, total: row.total ?? '—',
-      estado: row.estado ?? '—', fulfillment: row.fulfillment ? 'Fulfillment' : '',
+      estado: esPedidoCancelado(row.estado_anymarket) ? 'Cancelado' : row.estado ?? '—',
+      estado_anymarket: row.estado_anymarket,
+      fulfillment: row.fulfillment ? 'Fulfillment' : '',
       uuid: row.uuid, inet_estado: row.inet_estado, inet_numero: row.inet_numero,
       inet_tipo_documento: row.inet_tipo_documento,
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
@@ -350,6 +353,9 @@ function renderTable(data) {
           : row.documento_solicitado === 'no_aplica' ? 'No aplica (Fulfillment)' : 'Por confirmar',
     })),
     layout: 'fitColumns', responsiveLayout: 'collapse', placeholder: 'No hay pedidos que coincidan con los filtros.',
+    rowFormatter: row => {
+      row.getElement().classList.toggle('pedido-cancelado', esPedidoCancelado(row.getData().estado_anymarket));
+    },
     columnDefaults: {
       headerSort: false,
       formatter: cell => { const span = document.createElement('span'); span.textContent = String(cell.getValue() ?? ''); return span; },
@@ -386,7 +392,8 @@ function renderTable(data) {
         status.textContent = row.inet_estado === 'creado' ? 'Creado'
           : row.fulfillment ? 'No aplica · Fulfillment' : (row.inet_estado || 'pendiente');
         container.append(status);
-        if (puedeCrearInet && !row.fulfillment && ['pendiente', 'error'].includes(row.inet_estado)) {
+        if (puedeCrearInet && !row.fulfillment && !esPedidoCancelado(row.estado_anymarket)
+            && ['pendiente', 'error'].includes(row.inet_estado)) {
           const button = document.createElement('button');
           button.type = 'button'; button.className = 'btn btn-secondary btn-sm ml-2';
           button.textContent = row.inet_estado === 'error' ? 'Reintentar' : 'Crear';

@@ -15,3 +15,5 @@ class Pedido(models.Model):
     inet_tipo_documento = models.CharField(max_length=64, blank=True, default='')
     inet_error = models.CharField(max_length=500, blank=True, default='')
     auto_inet_elegible = models.BooleanField(default=False)
+    auto_inet_reservado = models.BooleanField(default=False)
+    auto_inet_revisable = models.BooleanField(default=False)

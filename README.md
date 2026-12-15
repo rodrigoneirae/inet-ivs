@@ -262,18 +262,35 @@ boletas y facturas de pedidos nuevos, tras desplegar y migrar configura
 `2026-12-14T20:00:00-03:00`), además de `ANYMARKET_ENABLED=true`. Define la fecha
 del momento de activación, no una fecha histórica: se usa la creación original
 del pedido en AnyMarket, no la hora de importación. Reinicia `web`, `beat` y
-`worker` para que compartan la configuración. Por defecto está desactivada;
-la migración `anymarket.0012` marca todos los pedidos existentes como no
-elegibles. Solo se emiten automáticamente pedidos pagados pendientes de despacho,
-no fulfillment, con tipo boleta/factura inequívoco, importados por primera vez
-con la bandera activa y sin intentos anteriores. Los rechazos, errores y
-resultados inciertos **no se reintentan automáticamente**: requieren revisión
-manual. La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
+`worker` para que compartan la configuración. Por defecto está desactivada.
+Solo se emiten automáticamente pedidos pagados pendientes de despacho,
+no fulfillment, con tipo boleta/factura inequívoco y sin intentos anteriores.
+La sincronización actualiza la elegibilidad cuando cambian estado o datos;
+un pedido cancelado se excluye. Los rechazos, errores, reservas y resultados
+inciertos **no se reintentan automáticamente**: requieren revisión manual.
+La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
 la configuración comercial y el acceso a I-NET antes de activarla.
+
+La migración `anymarket.0016` no habilita pedidos históricos. Para revisar
+todos los guardados desde `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que no tengan
+intentos ni reservas, con la emisión activada, ejecuta primero:
+
+```bash
+python manage.py revisar_elegibilidad_inet
+```
+
+El comando solo muestra el total que se habilitaría ahora y el total revisable.
+Después de verificar en I-NET que no haya documentos previos para esos pedidos,
+autoriza la revisión histórica explícitamente con
+`python manage.py revisar_elegibilidad_inet --aplicar`. Esto habilita la emisión
+en el siguiente ciclo de Celery: **puede crear documentos reales**. Los pedidos
+cancelados no se envían; si AnyMarket los vuelve a marcar como pagados y la
+sincronización recibe el cambio, se reevalúan. No ejecutes el comando mientras
+se despliega una versión anterior del worker o del servicio web.
 
 El listado está disponible en `/pedidos/` para usuarios con el permiso `anymarket.view_pedido`, que un administrador puede asignar directamente o mediante un grupo en Django Admin. El acceso se deniega por defecto. Astro usa Tabulator para la tabla y requiere JavaScript; las rutas antiguas `/login/` y `/anymarket/pedidos/` redirigen a las nuevas rutas. Las rutas antiguas de exportación y sincronización se conservan, además de las rutas de la API.
 
-La columna Status corresponde al estado del marketplace. La exportación Excel incluye todos los pedidos que coinciden con los filtros, con un máximo de 50 000 por descarga; para instalar la dependencia de exportación, actualiza el entorno con `pip install -r requirements.txt` y reconstruye la imagen si usas Docker.
+La columna Status corresponde al estado del marketplace; si AnyMarket informa `CANCELED`, el listado muestra «Cancelado» y resalta la fila en rojo. La exportación Excel incluye todos los pedidos que coinciden con los filtros, con un máximo de 50 000 por descarga; para instalar la dependencia de exportación, actualiza el entorno con `pip install -r requirements.txt` y reconstruye la imagen si usas Docker.
 
 Los filtros de fecha usan Litepicker 2.0.12, servido localmente desde `static/vendor/litepicker/` bajo licencia MIT. Los campos aceptan fechas escritas como `AAAA-MM-DD` y conservan el selector de fecha nativo cuando JavaScript no está disponible. La validación y la zona horaria se aplican en el servidor.
 

@@ -86,15 +86,16 @@ def guardar_pedido(datos: dict[str, Any], inicio: datetime) -> None:
         raise AnyMarketError('Pedido con identificador, estado o fecha inválidos.')
     if fecha < inicio:
         return
-    existente = Pedido.objects.filter(anymarket_id=identificador).exists()
-    if estado == PAGADO or existente:
+    with transaction.atomic():
+        pedido = Pedido.objects.select_for_update().filter(anymarket_id=identificador).first()
+        if pedido is None and estado != PAGADO:
+            return
         boleta_por_canal = False
         if settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
             canal = codigo_canal(datos)
-            boleta_por_canal = bool(ConfiguracionCanalInet.objects.filter(
-                canal__iexact=canal, activa=True,
-                boleta_si_falta_tipo=True,
-            ).exists())
+            boleta_por_canal = ConfiguracionCanalInet.objects.filter(
+                canal__iexact=canal, activa=True, boleta_si_falta_tipo=True,
+            ).exists()
         elegible = (
             settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED
             and fecha >= settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE
@@ -102,12 +103,25 @@ def guardar_pedido(datos: dict[str, Any], inicio: datetime) -> None:
             and datos.get('fulfillment') is not True
             and tipo_documento_venta(datos, boleta_si_falta_tipo=boleta_por_canal) in ('boleta', 'factura')
         )
-        Pedido.objects.update_or_create(
-            anymarket_id=identificador,
-            defaults={'creado_en': fecha, 'estado': estado, 'datos': datos},
-            create_defaults={'creado_en': fecha, 'estado': estado, 'datos': datos,
-                             'auto_inet_elegible': elegible},
-        )
+        if pedido is None:
+            Pedido.objects.create(
+                anymarket_id=identificador, creado_en=fecha, estado=estado,
+                datos=datos, auto_inet_elegible=elegible,
+                auto_inet_revisable=settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED,
+            )
+        else:
+            pedido.creado_en, pedido.estado, pedido.datos = fecha, estado, datos
+            # Las reservas previas al despliegue ya no deben reactivarse.
+            if pedido.auto_inet_elegible and not pedido.auto_inet_reservado:
+                pedido.auto_inet_revisable = True
+            pedido.auto_inet_elegible = (
+                elegible and pedido.auto_inet_revisable
+                and pedido.inet_estado == 'pendiente'
+                and not pedido.auto_inet_reservado
+                and not pedido.intentos_inet.exists()
+            )
+            pedido.save(update_fields=['creado_en', 'estado', 'datos', 'auto_inet_elegible',
+                                       'auto_inet_revisable'])
 
 
 def procesar_bloques(filtros: dict[str, str], inicio: datetime) -> None:

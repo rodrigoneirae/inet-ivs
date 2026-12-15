@@ -535,6 +535,22 @@
   background-color: var(--color-primary-soft);
 }
 
+.tabulator .tabulator-row.pedido-cancelado,
+.tabulator .tabulator-row.pedido-cancelado.tabulator-row-even,
+.tabulator .tabulator-row.pedido-cancelado:hover {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border-left: 3px solid #dc2626;
+}
+
+.dark .tabulator .tabulator-row.pedido-cancelado,
+.dark .tabulator .tabulator-row.pedido-cancelado.tabulator-row-even,
+.dark .tabulator .tabulator-row.pedido-cancelado:hover {
+  background-color: #450a0a;
+  color: #fecaca;
+  border-left-color: #f87171;
+}
+
 .tabulator .tabulator-cell {
   border-color: var(--color-line);
   padding: 0.625rem 0.75rem;

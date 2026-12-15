@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { esPedidoCancelado } from '../src/scripts/estado-pedidos.js';
 import { aplicarRangoInicial } from '../src/scripts/rango-pedidos.js';
 
 class ClassList {
@@ -75,6 +76,7 @@ function createContext(opciones = {}) {
     FormData: class { constructor() { return new Map([['username', 'usuario'], ['password', 'clave']]); } },
     URLSearchParams,
     aplicarRangoInicial,
+    esPedidoCancelado,
     URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
     btoa: data => Buffer.from(data, 'binary').toString('base64'),
     fetch: async path => ({ ok: true, json: async () => (path.includes('ingresar') ? loggedIn : session) }),
@@ -106,7 +108,8 @@ async function run(context) {
     .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
     .replace("import { crearPanelDocumentos } from './documentos-inet.js';", '')
     .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '')
-    .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '');
+    .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '')
+    .replace("import { esPedidoCancelado } from './estado-pedidos.js';", '');
   vm.runInNewContext(`${canales}\n${documentos}\n${script}`, context);
   await new Promise(resolve => setImmediate(resolve));
 }

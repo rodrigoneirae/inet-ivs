@@ -23,7 +23,7 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
     for _ in range(limite):
         with transaction.atomic():
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
-                      .filter(auto_inet_elegible=True, inet_estado='pendiente',
+                      .filter(auto_inet_elegible=True, auto_inet_reservado=False, inet_estado='pendiente',
                               estado='PAID_WAITING_SHIP',
                               creado_en__gte=settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE)
                       .filter(sin_intentos)
@@ -33,7 +33,8 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
             # La reserva se confirma antes del WS: un proceso interrumpido
             # requiere revisión manual, nunca una segunda emisión automática.
             pedido.auto_inet_elegible = False
-            pedido.save(update_fields=['auto_inet_elegible'])
+            pedido.auto_inet_reservado = True
+            pedido.save(update_fields=['auto_inet_elegible', 'auto_inet_reservado'])
             uuid_pedido = pedido.uuid
             canal = codigo_canal(pedido.datos)
             boleta_por_canal = (

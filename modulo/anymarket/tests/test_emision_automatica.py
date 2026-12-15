@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from threading import Event, Thread
 from unittest.mock import patch
+from io import StringIO
 
+from django.core.management import call_command
 from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase, override_settings
 
@@ -24,6 +26,7 @@ def datos_pedido(identificador: int, *, fecha: str = '2026-12-14T13:00:00Z',
         'billingAddress': {'address': 'Calle ficticia', 'neighborhood': 'Comuna', 'city': 'Ciudad'},
         'items': [{'sku': {'partnerId': 'SKU-PRUEBA'}, 'amount': 1, 'total': 1190}],
         'freight': 0, 'total': 1190,
+        'payments': [{'method': 'TC', 'status': 'APPROVED', 'value': 1190}],
     }
 
 
@@ -33,6 +36,9 @@ class EmisionAutomaticaTests(TestCase):
     def setUp(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+        ConfiguracionCanalInet.objects.create(
+            canal='prueba', lista_precio=1, forma_pago=7, formas_pago={'tc': 7},
+        )
 
     def test_solo_nuevos_pagados_con_documento_claro_son_elegibles(self) -> None:
         inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
@@ -50,20 +56,62 @@ class EmisionAutomaticaTests(TestCase):
         cambiado = datos_pedido(1)
         cambiado['status'] = 'CANCELED'
         guardar_pedido(cambiado, inicio_sync)
-        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
         self.assertEqual(Pedido.objects.get(anymarket_id=1).estado, 'CANCELED')
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
 
-    def test_no_marca_registros_existentes_al_habilitar(self) -> None:
+    def test_no_revalua_registros_historicos_sin_revision(self) -> None:
         inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
         with override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=False):
             guardar_pedido(datos_pedido(1), inicio_sync)
         guardar_pedido(datos_pedido(1), inicio_sync)
         self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
 
+    def test_tipo_documento_que_llega_despues_habilita_emision(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        sin_tipo = datos_pedido(1)
+        sin_tipo['metadata'].pop('invoiceRequired')
+        guardar_pedido(sin_tipo, inicio_sync)
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+
+    def test_no_reactiva_reserva_ni_intento_al_sincronizar(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(2), inicio_sync)
+        reservado = Pedido.objects.get(anymarket_id=1)
+        reservado.auto_inet_elegible = False
+        reservado.auto_inet_reservado = True
+        reservado.save(update_fields=['auto_inet_elegible', 'auto_inet_reservado'])
+        IntentoInet.objects.create(pedido=Pedido.objects.get(anymarket_id=2), resultado='error')
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        guardar_pedido(datos_pedido(2), inicio_sync)
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        self.assertFalse(Pedido.objects.get(anymarket_id=2).auto_inet_elegible)
+
+    def test_revision_historica_previsualiza_y_aplica_sin_habilitar_cancelados(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        with override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=False):
+            guardar_pedido(datos_pedido(1), inicio_sync)
+            cancelado = datos_pedido(2)
+            cancelado['status'] = 'CANCELED'
+            guardar_pedido(datos_pedido(2), inicio_sync)
+            guardar_pedido(cancelado, inicio_sync)
+        salida = StringIO()
+        call_command('revisar_elegibilidad_inet', stdout=salida)
+        self.assertIn('Pedidos que se habilitarían ahora: 1', salida.getvalue())
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        call_command('revisar_elegibilidad_inet', '--aplicar', stdout=StringIO())
+        self.assertTrue(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+        self.assertFalse(Pedido.objects.get(anymarket_id=2).auto_inet_elegible)
+        self.assertTrue(Pedido.objects.get(anymarket_id=2).auto_inet_revisable)
+        guardar_pedido(datos_pedido(2), inicio_sync)
+        self.assertTrue(Pedido.objects.get(anymarket_id=2).auto_inet_elegible)
+
     def test_boleta_por_canal_habilita_solo_nuevos_sin_tipo(self) -> None:
-        ConfiguracionCanalInet.objects.create(
-            canal='prueba', lista_precio=1, forma_pago=7, boleta_si_falta_tipo=True,
-        )
+        ConfiguracionCanalInet.objects.filter(canal='prueba').update(boleta_si_falta_tipo=True)
         inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
         sin_tipo = datos_pedido(1)
         sin_tipo['metadata'].pop('invoiceRequired')
@@ -90,7 +138,7 @@ class EmisionAutomaticaTests(TestCase):
         ) as enviar:
             self.assertEqual(crear_documentos_nuevos(), 2)
             self.assertEqual(crear_documentos_nuevos(), 0)
-        self.assertEqual(enviar.call_count, 2)
+        self.assertEqual(enviar.call_count, 2, list(Pedido.objects.values_list('inet_error', flat=True)))
         self.assertEqual(set(Pedido.objects.values_list('inet_estado', flat=True)), {'creado'})
         self.assertFalse(Pedido.objects.filter(auto_inet_elegible=True).exists())
         self.assertTrue(all(p.intentos_inet.count() == 1 for p in Pedido.objects.all()))

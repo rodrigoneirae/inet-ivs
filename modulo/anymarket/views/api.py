@@ -126,7 +126,8 @@ def pedidos(request: HttpRequest) -> JsonResponse:
                         'fecha': pedido.creado_en.isoformat(),
                         'fecha_local': timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).strftime('%d/%m/%Y %H:%M:%S'),
                         'items': pedido.cantidad_items,
-                         'total': datos.get('total'), 'estado': datos.get('marketPlaceStatus'),
+                          'total': datos.get('total'), 'estado': datos.get('marketPlaceStatus'),
+                          'estado_anymarket': pedido.estado,
                          'inet_estado': pedido.inet_estado, 'inet_numero': pedido.inet_numero,
                          'inet_tipo_documento': pedido.inet_tipo_documento,
                           'documento_solicitado': ('no_aplica' if datos.get('fulfillment') is True
