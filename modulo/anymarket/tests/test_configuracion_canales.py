@@ -256,10 +256,11 @@ class ConfiguracionCanalesTests(TestCase):
         ConfiguracionCanalInet.objects.bulk_create([
             ConfiguracionCanalInet(canal=f'canal-{i:03}', lista_precio=1, forma_pago=0) for i in range(51)
         ])
-        Pedido.objects.create(anymarket_id=1, creado_en=timezone.now(), estado='PAID_WAITING_SHIP', datos={'marketPlace': 'SHOPIFY'})
+        Pedido.objects.create(anymarket_id=1, creado_en=timezone.now(), estado='PAID_WAITING_SHIP',
+                              datos={'marketPlace': 'SHOPIFY', 'accountName': 'c52434-09'})
         datos = self.client.get(self.url + '?pagina=2').json()
         self.assertEqual((datos['pagina'], datos['paginas'], len(datos['resultados'])), (2, 2, 1))
-        self.assertEqual(datos['canales'], ['SHOPIFY'])
+        self.assertEqual(datos['canales'], ['c52434-09'])
 
 
 @override_settings(INET_PEDIDO_LISTA='1', INET_RECAUDACION_FORMA_PAGO='0',

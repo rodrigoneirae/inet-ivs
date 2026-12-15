@@ -12,6 +12,7 @@ class ConfiguracionCanalInet(models.Model):
         default=1, validators=[MinValueValidator(1), MaxValueValidator(9999)],
     )
     forma_pago = models.PositiveSmallIntegerField(validators=[MaxValueValidator(9999)])
+    formas_pago = models.JSONField(default=dict, blank=True)
     forma_pago_cupon = models.PositiveSmallIntegerField(
         blank=True, null=True, validators=[MaxValueValidator(9999)],
     )

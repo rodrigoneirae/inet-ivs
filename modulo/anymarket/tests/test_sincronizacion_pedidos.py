@@ -403,16 +403,21 @@ class PedidosVistaTests(TestCase):
     def test_nombres_de_canal_en_listado_busqueda_y_exportacion(self) -> None:
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
         self.client.force_login(self.usuario)
-        for numero, (original, nombre) in enumerate((('mercado_livre', 'MERCADO LIBRE'),
-                                                     ('SHOPIFY', 'PORTOMENAJE'),
-                                                     ('C52434-09', 'YAKU')), start=1):
-            with self.subTest(canal=original):
+        for numero, (plataforma, cuenta, codigo, nombre) in enumerate((
+            ('mercado_livre', None, 'mercado_livre', 'MERCADO LIBRE'),
+            ('SHOPIFY', 'portomenaje', 'portomenaje', 'PORTOMENAJE'),
+            ('SHOPIFY', 'c52434-09', 'c52434-09', 'YAKU'),
+            ('SHOPIFY', 'www-wens-cl', 'www-wens-cl', 'WENS'),
+        ), start=1):
+            with self.subTest(canal=codigo):
                 Pedido.objects.create(anymarket_id=numero, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
-                                      estado='PAID_WAITING_SHIP', datos={'marketPlace': original})
-                respuesta = self.client.get(self.url, {'busqueda': nombre, 'canal': original})
+                                      estado='PAID_WAITING_SHIP',
+                                      datos={'marketPlace': plataforma, 'accountName': cuenta})
+                respuesta = self.client.get(self.url, {'busqueda': nombre, 'canal': codigo})
                 self.assertEqual(respuesta.json()['total'], 1)
-                self.assertEqual(respuesta.json()['resultados'][0]['canal'], original)
-                exportacion = self.client.get(reverse('anymarket:exportar_pedidos'), {'busqueda': nombre})
+                self.assertEqual(respuesta.json()['resultados'][0]['canal'], codigo)
+                exportacion = self.client.get(reverse('anymarket:exportar_pedidos'),
+                                              {'busqueda': nombre, 'canal': codigo})
                 libro = load_workbook(BytesIO(b''.join(exportacion.streaming_content)), read_only=True)
                 self.assertEqual(list(libro.active.values)[1][0], nombre)
 

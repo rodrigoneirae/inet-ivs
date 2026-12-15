@@ -34,7 +34,10 @@ async function iniciar(opciones = {}) {
     documentos_boleta: [{ codigo: 720, nombre: 'Boleta tienda' }],
     documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
     bodegas: [{ codigo: 5, nombre: 'Tienda Huechuraba', sucursal: 2 }],
-    canales: ['SHOPIFY'], pagina: 1, paginas: 2, total: 51 };
+    canales: ['c52434-09', 'www-wens-cl', 'portomenaje'],
+    metodos_pago: { 'c52434-09': ['Mercado Pago Tarjetas', 'Mercado Pago Checkout Pro'],
+      'www-wens-cl': ['Checkout Mercado Pago'], portomenaje: ['VentiPay'] },
+    pagina: 1, paginas: 2, total: 51 };
   const contexto = {
     document: { getElementById: el, createElement: nodo },
     Tabulator: class {
@@ -107,6 +110,21 @@ test('crear configuración y cancelar edición usan formulario y endpoint de col
   assert.equal(app.envios[0].ruta, '/api/v1/configuracion/canales-inet/');
   assert.equal(app.envios[0].datos.forma_pago, '4');
   assert.equal(app.el('canales-cancelar').hidden, true);
+});
+
+test('tiendas Shopify muestran sus métodos y guardan códigos distintos por OC', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-canal').value = 'c52434-09';
+  app.el('canales-canal').listeners.change();
+  const filas = app.el('canales-metodos').children;
+  assert.equal(filas.length, 2);
+  assert.equal(filas[0].children[0].children[0].value, 'Mercado Pago Tarjetas');
+  filas[0].children[1].children[0].value = '7';
+  filas[1].children[1].children[0].value = '8';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago),
+    { 'mercado pago tarjetas': 7, 'mercado pago checkout pro': 8 });
 });
 
 test('envía despacho y modalidad de cliente elegidos por canal', async () => {

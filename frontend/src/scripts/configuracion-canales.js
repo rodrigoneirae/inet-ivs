@@ -13,6 +13,9 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   let boletas = [];
   let facturas = [];
   let bodegas = [];
+  let metodosPago = {};
+  let filasPago = [];
+  let configActual = null;
   let guardando = false;
   let secuencia = 0;
   const ruta = '/api/v1/configuracion/canales-inet/';
@@ -41,9 +44,66 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     campo.value = String(valor);
   }
 
+  function agregarMetodo(metodo = '', codigo = '') {
+    const fila = document.createElement('div');
+    fila.className = 'min-w-0 rounded-xl border border-line bg-surface-muted p-3';
+    const etiqueta = document.createElement('label');
+    etiqueta.className = 'field-label';
+    etiqueta.textContent = 'Método de pago de la OC';
+    const entrada = document.createElement('input');
+    entrada.className = 'field';
+    entrada.maxLength = 100;
+    entrada.value = metodo;
+    entrada.required = false;
+    entrada.readOnly = Boolean(metodo);
+    etiqueta.append(entrada);
+    const pagoEtiqueta = document.createElement('label');
+    pagoEtiqueta.className = 'field-label mt-2';
+    pagoEtiqueta.textContent = 'Código de forma de pago I-NET';
+    const select = document.createElement('select');
+    select.className = 'field';
+    const vacio = document.createElement('option');
+    vacio.value = '';
+    vacio.textContent = 'Sin configurar (bloquea el envío)';
+    select.append(vacio);
+    for (const pago of pagos) {
+      const opcion = document.createElement('option');
+      opcion.value = String(pago.codigo);
+      opcion.textContent = `${pago.codigo} · ${pago.nombre || 'Sin nombre'}`;
+      select.append(opcion);
+    }
+    if (codigo !== '' && !pagos.some(pago => String(pago.codigo) === String(codigo))) {
+      const opcion = document.createElement('option');
+      opcion.value = String(codigo);
+      opcion.textContent = `${codigo} · Valor guardado (no disponible en el catálogo)`;
+      select.append(opcion);
+    }
+    select.value = String(codigo);
+    pagoEtiqueta.append(select);
+    fila.append(etiqueta, pagoEtiqueta);
+    el('canales-metodos').append(fila);
+    filasPago.push({ entrada, select });
+  }
+
+  function mostrarMetodos() {
+    filasPago = [];
+    el('canales-metodos').replaceChildren();
+    const canal = el('canales-canal').value.trim().toLowerCase();
+    const guardadas = configActual?.canal.toLowerCase() === canal ? configActual.formas_pago || {} : {};
+    const observadas = metodosPago[canal] || [];
+    const metodos = new Map();
+    for (const metodo of [...observadas, ...Object.keys(guardadas)]) {
+      metodos.set(metodo.toLowerCase(), metodo);
+    }
+    for (const [clave, metodo] of metodos) agregarMetodo(metodo, guardadas[clave] ?? '');
+    if (!metodos.size) el('canales-metodos').textContent = 'Aún no hay métodos observados para este canal.';
+  }
+
   function editar(config = null) {
     editando = config?.uuid || null;
+    configActual = config;
     el('canales-canal').value = config?.canal || '';
+    mostrarMetodos();
     opciones('canales-lista', listas, config?.lista_precio ?? generales.lista_precio);
     opciones('canales-pago', pagos, config?.forma_pago ?? generales.forma_pago);
     opciones('canales-cupon', [{ codigo: '', nombre: 'Sin configurar' }, ...pagos],
@@ -90,12 +150,13 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       boletas = datos.documentos_boleta || [];
       facturas = datos.documentos_factura || [];
       bodegas = datos.bodegas || [];
+      metodosPago = datos.metodos_pago || {};
       el('canales-catalogos-aviso').textContent = datos.aviso_catalogos
         || (!listas.length || !pagos.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
           ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
       pagina = datos.pagina;
       paginas = datos.paginas;
-      el('canales-generales').textContent = `Valores generales: lista de precios ${generales.lista_precio} · forma de pago ${generales.forma_pago} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Se usan cuando el canal no tiene una configuración activa. La forma de pago se aplica a la recaudación de boletas y facturas.`;
+      el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · forma de pago ${generales.forma_pago} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
       el('canales-paginacion').textContent = `${datos.total} configuraciones · Página ${pagina} de ${paginas}`;
       el('canales-anterior').disabled = pagina <= 1;
       el('canales-siguiente').disabled = pagina >= paginas;
@@ -115,6 +176,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: 'Canal', field: 'canal', minWidth: 120 },
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
           { title: 'Forma de pago', field: 'forma_pago', minWidth: 105 },
+          { title: 'Métodos OC', field: 'formas_pago', minWidth: 110,
+            formatter: cell => texto(Object.keys(cell.getValue() || {}).length) },
           { title: 'Pago CUPÓN', field: 'forma_pago_cupon', minWidth: 105,
             formatter: cell => texto(cell.getValue() ?? 'Sin configurar') },
           { title: 'Vendedor', field: 'vendedor', minWidth: 120,
@@ -169,15 +232,28 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     if (!guardando) editar();
   });
   el('canales-bodega').addEventListener('change', () => mostrarSucursal());
+  el('canales-canal').addEventListener('change', mostrarMetodos);
+  el('canales-agregar-metodo').addEventListener('click', () => agregarMetodo());
   el('canales-anterior').addEventListener('click', () => cargar(pagina - 1));
   el('canales-siguiente').addEventListener('click', () => cargar(pagina + 1));
   el('canales-editor').addEventListener('submit', async event => {
     event.preventDefault();
     if (guardando) return;
+    const formasPago = {};
+    for (const { entrada, select } of filasPago) {
+      const metodo = entrada.value.trim().toLowerCase();
+      if (!metodo || !select.value) continue;
+      if (Object.hasOwn(formasPago, metodo)) {
+        toast(`Método de pago duplicado: ${metodo}`, 'error');
+        return;
+      }
+      formasPago[metodo] = Number(select.value);
+    }
     const datos = {
       canal: el('canales-canal').value,
       lista_precio: el('canales-lista').value,
       forma_pago: el('canales-pago').value,
+      formas_pago: JSON.stringify(formasPago),
       forma_pago_cupon: el('canales-cupon').value,
       vendedor: el('canales-vendedor').value,
       documento_boleta: el('canales-documento-boleta').value,

@@ -13,6 +13,7 @@ from ..forms.configuracion_canales import ConfiguracionCanalInetForm
 from ..models import ConfiguracionCanalInet, Pedido
 from ..services.configuracion_canales import parametros_generales
 from ..services.importes_inet import ImportePedidoError
+from ..services.canales import codigo_canal, con_canal
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +46,25 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
         catalogos = {'listas_precio': [], 'formas_pago': [], 'vendedores': [],
                      'documentos_boleta': [], 'documentos_factura': [], 'bodegas': []}
         aviso_catalogos = 'No se pudieron cargar los maestros comerciales de I-NET. Vuelve a abrir esta sección para reintentar.'
-    canales = list(Pedido.objects.exclude(datos__marketPlace__isnull=True)
-                   .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])
+    canales = list(con_canal(Pedido.objects).exclude(codigo_canal__isnull=True).exclude(codigo_canal='')
+                   .values_list('codigo_canal', flat=True).distinct().order_by('codigo_canal')[:200])
+    metodos: dict[str, dict[str, str]] = {canal.casefold(): {} for canal in canales}
+    for plataforma, cuenta, pagos in Pedido.objects.values_list(
+        'datos__marketPlace', 'datos__accountName', 'datos__payments',
+    ).iterator(chunk_size=500):
+        canal = codigo_canal({'marketPlace': plataforma, 'accountName': cuenta})
+        if canal.casefold() not in metodos or not isinstance(pagos, list):
+            continue
+        for pago in pagos:
+            if isinstance(pago, dict) and isinstance(pago.get('method'), str):
+                metodo = pago['method'].strip()
+                if metodo and len(metodo) <= 100:
+                    metodos[canal.casefold()][metodo.casefold()] = metodo
     return JsonResponse({
         'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
                           'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
-                          'forma_pago_cupon': config.forma_pago_cupon,
+                           'forma_pago_cupon': config.forma_pago_cupon,
+                           'formas_pago': config.formas_pago,
                          'vendedor': config.vendedor,
                          'documento_boleta': config.documento_boleta,
                           'documento_factura': config.documento_factura,
@@ -62,6 +76,8 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
         'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
         'total': pagina.paginator.count,
         'canales': [canal for canal in canales if isinstance(canal, str) and canal.strip()],
+        'metodos_pago': {canal: sorted(valores.values(), key=str.casefold)
+                         for canal, valores in metodos.items()},
         'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
                       'vendedor': generales.vendedor, 'bodega': generales.bodega,
                        'sucursal': generales.sucursal,

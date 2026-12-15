@@ -1,10 +1,12 @@
 """Resolución de valores comerciales por el código original del marketplace."""
 
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 
 from ..models import ConfiguracionCanalInet
+from .canales import codigo_canal
 from .importes_inet import ImportePedidoError
 
 
@@ -21,6 +23,7 @@ class ParametrosCanalInet:
     modo_cliente: str = 'actual'
     forma_pago_cupon: int | None = None
     boleta_si_falta_tipo: bool = False
+    formas_pago: dict[str, int] | None = None
 
 
 def producto_despacho_general() -> str:
@@ -85,5 +88,57 @@ def resolver_parametros_canal(canal: object) -> ParametrosCanalInet:
             configuracion.modo_cliente,
             configuracion.forma_pago_cupon,
             configuracion.boleta_si_falta_tipo,
+            configuracion.formas_pago,
         )
     return parametros_generales()
+
+
+def parametros_pedido(datos: dict[str, object]) -> ParametrosCanalInet:
+    """No permite envíos sin configuración de tienda y de cada pago de la OC."""
+    canal = codigo_canal(datos)
+    if not canal:
+        raise ImportePedidoError('La OC no informa una tienda identificable para I-NET.')
+    config = ConfiguracionCanalInet.objects.filter(canal__iexact=canal, activa=True).first()
+    if config is None:
+        raise ImportePedidoError(f'Configura el canal {canal} antes de crear el pedido en I-NET.')
+    return resolver_parametros_canal(canal)
+
+
+def pagos_pedido(datos: dict[str, object], parametros: ParametrosCanalInet) -> list[tuple[int, Decimal]]:
+    """Concilia pagos vigentes de la OC y los traduce a códigos del maestro I-NET."""
+    pagos = datos.get('payments')
+    if not isinstance(pagos, list) or not pagos:
+        raise ImportePedidoError('La OC no informa formas de pago; no se enviará a I-NET.')
+    detalles: list[tuple[int, Decimal]] = []
+    for pago in pagos:
+        if not isinstance(pago, dict):
+            raise ImportePedidoError('La OC contiene una forma de pago inválida.')
+        estado = str(pago.get('status') or '').strip().casefold()
+        if estado in ('rejected', 'cancelled', 'canceled'):
+            continue
+        if estado not in ('', 'approved', 'pago'):
+            raise ImportePedidoError('La OC contiene un pago sin estado confirmado.')
+        metodo = pago.get('method')
+        if not isinstance(metodo, str) or not metodo.strip() or len(metodo) > 100:
+            raise ImportePedidoError('La OC contiene un pago sin método identificable.')
+        codigo = (parametros.formas_pago or {}).get(metodo.strip().casefold())
+        if codigo is None:
+            canal = codigo_canal(datos)
+            raise ImportePedidoError(f'Configura la forma de pago {metodo.strip()} del canal {canal} antes de enviar a I-NET.')
+        if not isinstance(codigo, int) or isinstance(codigo, bool) or not 0 <= codigo <= 9999:
+            raise ImportePedidoError('El código I-NET del método de pago configurado es inválido.')
+        try:
+            monto = Decimal(str(pago.get('value')))
+        except (TypeError, InvalidOperation) as exc:
+            raise ImportePedidoError('La OC contiene un importe de pago inválido.') from exc
+        if (not monto.is_finite() or monto <= 0 or monto > Decimal('999999999999.99')
+                or monto * 100 != (monto * 100).to_integral_value()):
+            raise ImportePedidoError('La OC contiene un importe de pago inválido.')
+        detalles.append((codigo, monto))
+    try:
+        total = Decimal(str(datos.get('total')))
+    except (TypeError, InvalidOperation) as exc:
+        raise ImportePedidoError('El total de la OC es inválido.') from exc
+    if not total.is_finite() or sum((monto for _, monto in detalles), Decimal('0')) != total:
+        raise ImportePedidoError('Los pagos de la OC no coinciden con el total del pedido.')
+    return detalles

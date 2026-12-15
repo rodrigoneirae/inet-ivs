@@ -15,6 +15,7 @@ from django.utils.dateparse import parse_datetime
 
 from ..models import ConfiguracionCanalInet, Pedido, Sincronizacion
 from .tipo_documento import tipo_documento_venta
+from .canales import codigo_canal
 
 logger = logging.getLogger(__name__)
 INICIO = datetime(2026, 10, 27)
@@ -88,10 +89,10 @@ def guardar_pedido(datos: dict[str, Any], inicio: datetime) -> None:
     existente = Pedido.objects.filter(anymarket_id=identificador).exists()
     if estado == PAGADO or existente:
         boleta_por_canal = False
-        if (settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED
-                and isinstance(datos.get('marketPlace'), str)):
+        if settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
+            canal = codigo_canal(datos)
             boleta_por_canal = bool(ConfiguracionCanalInet.objects.filter(
-                canal__iexact=datos['marketPlace'].strip(), activa=True,
+                canal__iexact=canal, activa=True,
                 boleta_si_falta_tipo=True,
             ).exists())
         elegible = (

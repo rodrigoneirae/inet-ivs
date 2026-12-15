@@ -23,6 +23,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from ..models import ConfiguracionCanalInet, Pedido
 from modulo.anymarket.forms.forms import FiltrosPedidosForm
 from modulo.anymarket.tasks.tasks import sincronizar_pedidos
+from ..services.canales import codigo_canal, con_canal, nombre_canal
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm, str, str]:
     columnas = {
         'pedido': 'numero_mercado',
-        'canal': 'datos__marketPlace',
+        'canal': 'codigo_canal',
         'fecha': 'creado_en',
         'estado': 'datos__marketPlaceStatus',
         'total': 'datos__total',
@@ -44,7 +45,7 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
     direccion = request.GET.get('direccion', 'desc')
     if direccion not in ('asc', 'desc'):
         direccion = 'desc'
-    queryset = Pedido.objects.annotate(
+    queryset = con_canal(Pedido.objects).annotate(
         numero_mercado=Coalesce(
             NullIf(KeyTextTransform('marketPlaceNumber', 'datos'), Value('', output_field=TextField())),
             KeyTextTransform('marketPlaceId', 'datos'),
@@ -70,10 +71,11 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
             busqueda = datos['busqueda']
             queryset = queryset.annotate(
                 texto_canal=Case(
-                    When(datos__marketPlace__iexact='mercado_livre', then=Value('MERCADO LIBRE')),
-                    When(datos__marketPlace__iexact='shopify', then=Value('PORTOMENAJE')),
-                    When(datos__marketPlace__iexact='C52434-09', then=Value('YAKU')),
-                    default=KeyTextTransform('marketPlace', 'datos'), output_field=TextField(),
+                    When(codigo_canal__iexact='mercado_livre', then=Value('MERCADO LIBRE')),
+                    When(codigo_canal__iexact='c52434-09', then=Value('YAKU')),
+                    When(codigo_canal__iexact='www-wens-cl', then=Value('WENS')),
+                    When(codigo_canal__iexact='portomenaje', then=Value('PORTOMENAJE')),
+                    default=F('codigo_canal'), output_field=TextField(),
                 ),
                 texto_estado=KeyTextTransform('marketPlaceStatus', 'datos'),
                 texto_total=KeyTextTransform('total', 'datos'),
@@ -85,13 +87,13 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
                 ),
             ).filter(
                 Q(numero_mercado__icontains=busqueda) | Q(datos__buyer__name__icontains=busqueda) |
-                Q(texto_canal__icontains=busqueda) | Q(datos__marketPlace__icontains=busqueda) |
+                 Q(texto_canal__icontains=busqueda) | Q(codigo_canal__icontains=busqueda) |
                 Q(texto_estado__icontains=busqueda) |
                 Q(texto_total__icontains=busqueda) | Q(texto_items__icontains=busqueda) |
                 Q(texto_fecha__icontains=busqueda)
             )
         if datos['canal']:
-            queryset = queryset.filter(datos__marketPlace=datos['canal'])
+            queryset = queryset.filter(codigo_canal=datos['canal'])
         if datos['estado']:
             queryset = queryset.filter(datos__marketPlaceStatus=datos['estado'])
         if datos['documento_solicitado']:
@@ -184,10 +186,7 @@ def exportar_pedidos(request: HttpRequest) -> HttpResponse:
     for pedido in queryset.iterator(chunk_size=500):
         datos = pedido.datos
         cliente = datos.get('buyer') or {}
-        canal = datos.get('marketPlace')
-        if isinstance(canal, str):
-            canal = {'mercado_livre': 'MERCADO LIBRE', 'shopify': 'PORTOMENAJE',
-                     'c52434-09': 'YAKU'}.get(canal.lower(), canal)
+        canal = nombre_canal(codigo_canal(datos))
         valores = [canal, pedido.numero_mercado, cliente.get('name'),
                    timezone.localtime(pedido.creado_en, zona).strftime('%d-%m-%Y %H:%M:%S'),
                    pedido.cantidad_items, datos.get('total'), datos.get('marketPlaceStatus'),

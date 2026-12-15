@@ -8,6 +8,7 @@ from ..models import ConfiguracionCanalInet
 
 class ConfiguracionCanalInetForm(forms.ModelForm):
     bodega = forms.IntegerField(required=False, min_value=1, max_value=99999)
+    formas_pago = forms.JSONField(required=False)
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         if args and args[0] is not None:
@@ -21,6 +22,11 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
                 datos['forma_pago_cupon'] = (
                     instancia.forma_pago_cupon if isinstance(instancia, ConfiguracionCanalInet) else ''
                 )
+            if 'formas_pago' not in datos:
+                import json
+                datos['formas_pago'] = json.dumps(
+                    instancia.formas_pago if isinstance(instancia, ConfiguracionCanalInet) else {},
+                )
             if 'boleta_si_falta_tipo' not in datos:
                 datos['boleta_si_falta_tipo'] = (
                     'true' if isinstance(instancia, ConfiguracionCanalInet) and instancia.boleta_si_falta_tipo else ''
@@ -30,7 +36,7 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
 
     class Meta:
         model = ConfiguracionCanalInet
-        fields = ['canal', 'lista_precio', 'forma_pago', 'forma_pago_cupon', 'vendedor',
+        fields = ['canal', 'lista_precio', 'forma_pago', 'formas_pago', 'forma_pago_cupon', 'vendedor',
                   'documento_boleta', 'documento_factura', 'bodega', 'activa',
                   'producto_despacho', 'modo_cliente', 'boleta_si_falta_tipo']
 
@@ -42,11 +48,28 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
             raise forms.ValidationError('El código de despacho debe contener solo letras, números, guion, punto o guion bajo.')
         return codigo
 
+    def clean_formas_pago(self) -> dict[str, int]:
+        valores = self.cleaned_data['formas_pago']
+        if valores is None:
+            return {}
+        if not isinstance(valores, dict) or len(valores) > 100:
+            raise forms.ValidationError('Configura un mapa de hasta 100 formas de pago.')
+        resultado: dict[str, int] = {}
+        for metodo, codigo in valores.items():
+            if (not isinstance(metodo, str) or not metodo.strip() or len(metodo) > 100
+                    or not isinstance(codigo, int) or isinstance(codigo, bool) or not 0 <= codigo <= 9999):
+                raise forms.ValidationError('Cada método necesita un código numérico I-NET válido.')
+            clave = metodo.strip().casefold()
+            if clave in resultado:
+                raise forms.ValidationError('Hay métodos de pago duplicados.')
+            resultado[clave] = codigo
+        return resultado
+
     def clean(self) -> dict[str, object]:
         datos = super().clean()
         if (datos.get('forma_pago_cupon') is not None
-                and datos.get('forma_pago_cupon') == datos.get('forma_pago')):
-            self.add_error('forma_pago_cupon', 'La forma de pago CUPÓN debe ser distinta de la principal.')
+                and datos.get('forma_pago_cupon') in (datos.get('formas_pago') or {}).values()):
+            self.add_error('forma_pago_cupon', 'La forma de pago CUPÓN debe ser distinta de los pagos de la OC.')
         bodega = datos.get('bodega')
         lista = datos.get('lista_precio')
         if bodega is None:

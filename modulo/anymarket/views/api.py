@@ -13,6 +13,7 @@ from modulo.anymarket.models import ConfiguracionCanalInet, IntentoInet, Pedido,
 from modulo.anymarket.services.inet import crear_pedido
 from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado, tipo_documento_venta
 from modulo.anymarket.services.auditoria_inet import AuditoriaInetError, descifrar_mensaje
+from modulo.anymarket.services.canales import codigo_canal, con_canal
 
 logger = logging.getLogger(__name__)
 
@@ -116,12 +117,12 @@ def pedidos(request: HttpRequest) -> JsonResponse:
     for pedido in pagina:
         datos = pedido.datos
         buyer = datos.get('buyer') or {}
-        canal = datos.get('marketPlace')
+        canal = codigo_canal(datos)
         boleta_por_canal = isinstance(canal, str) and canal.strip().casefold() in canales_boleta
         solicitado = tipo_documento_solicitado(datos)
         tipo_venta = tipo_documento_venta(datos, boleta_si_falta_tipo=boleta_por_canal)
         results.append({'uuid': str(pedido.uuid), 'numero': pedido.numero_mercado,
-                        'canal': datos.get('marketPlace'), 'cliente': buyer.get('name') if isinstance(buyer, dict) else None,
+                        'canal': canal, 'cliente': buyer.get('name') if isinstance(buyer, dict) else None,
                         'fecha': pedido.creado_en.isoformat(),
                         'fecha_local': timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).strftime('%d/%m/%Y %H:%M:%S'),
                         'items': pedido.cantidad_items,
@@ -133,8 +134,8 @@ def pedidos(request: HttpRequest) -> JsonResponse:
                           'documento_por_canal': (datos.get('fulfillment') is not True
                                                    and solicitado is None and tipo_venta == 'boleta'),
                          'fulfillment': datos.get('fulfillment') is True})
-    canales = list(Pedido.objects.exclude(datos__marketPlace__isnull=True)
-                   .values_list('datos__marketPlace', flat=True).distinct().order_by('datos__marketPlace')[:200])
+    canales = list(con_canal(Pedido.objects).exclude(codigo_canal__isnull=True).exclude(codigo_canal='')
+                   .values_list('codigo_canal', flat=True).distinct().order_by('codigo_canal')[:200])
     estados = list(Pedido.objects.exclude(datos__marketPlaceStatus__isnull=True)
                    .values_list('datos__marketPlaceStatus', flat=True).distinct()
                    .order_by('datos__marketPlaceStatus')[:100])

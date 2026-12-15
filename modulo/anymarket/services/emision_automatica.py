@@ -9,6 +9,7 @@ from django.db.models import Exists, OuterRef
 from ..models import ConfiguracionCanalInet, IntentoInet, Pedido
 from .inet import crear_pedido
 from .tipo_documento import tipo_documento_venta
+from .canales import codigo_canal
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
             pedido.auto_inet_elegible = False
             pedido.save(update_fields=['auto_inet_elegible'])
             uuid_pedido = pedido.uuid
-            canal = pedido.datos.get('marketPlace')
+            canal = codigo_canal(pedido.datos)
             boleta_por_canal = (
                 isinstance(canal, str) and ConfiguracionCanalInet.objects.filter(
                     canal__iexact=canal.strip(), activa=True, boleta_si_falta_tipo=True,

@@ -279,7 +279,8 @@ function displaySession(data) {
 }
 
 function channel(value) {
-  return ({ mercado_livre: 'MERCADO LIBRE', shopify: 'PORTOMENAJE', 'c52434-09': 'YAKU' })[String(value || '').toLowerCase()] || value || '—';
+  return ({ mercado_livre: 'MERCADO LIBRE', 'c52434-09': 'YAKU',
+    'www-wens-cl': 'WENS', portomenaje: 'PORTOMENAJE' })[String(value || '').toLowerCase()] || value || '—';
 }
 
 function params() {

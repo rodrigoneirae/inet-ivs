@@ -17,38 +17,41 @@ from .auditoria_inet import cifrar_mensaje
 from ..models import IntentoInet, Pedido
 from .reglas_documento import buscar_regla
 from .tipo_documento import tipo_documento_venta
-from .configuracion_canales import resolver_parametros_canal
+from .configuracion_canales import parametros_pedido, pagos_pedido
+from .canales import codigo_canal
 from .cliente_documento import observaciones_cliente, preparar_cliente
 from .referencias import referencias_pedido
 
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     """Prepara un documento comercial bruto pendiente con su recaudación."""
     datos = pedido.datos
-    canal = datos.get('marketPlace')
-    parametros = resolver_parametros_canal(canal)
+    canal = codigo_canal(datos)
+    parametros = parametros_pedido(datos)
+    pagos = pagos_pedido(datos, parametros)
     tipo = tipo_documento_venta(datos, boleta_si_falta_tipo=parametros.boleta_si_falta_tipo)
     if not tipo:
         raise ImportePedidoError('No se puede determinar si la venta requiere boleta o factura.')
     codigo_documento = parametros.documento_boleta if tipo == 'boleta' else parametros.documento_factura
     if codigo_documento is None:
-        regla = buscar_regla(tipo, canal if isinstance(canal, str) else '')
+        regla = buscar_regla(tipo, canal)
         if regla is None:
             raise ImportePedidoError('No hay una regla activa de documento para el tipo y canal de la venta.')
         codigo_documento = regla.codigo
-    if isinstance(canal, str) and canal.strip().casefold() in ('falabella', 'mercado_livre'):
+    if isinstance(datos.get('marketPlace'), str) and datos['marketPlace'].strip().casefold() in (
+        'falabella', 'mercado_livre',
+    ):
         importes = calcular_importes_con_cupon(
             datos, producto_despacho=parametros.producto_despacho,
-            forma_pago_cupon=parametros.forma_pago_cupon, forma_pago=parametros.forma_pago,
+            forma_pago_cupon=parametros.forma_pago_cupon, forma_pago=pagos[0][0],
         )
     else:
         importes = calcular_importes(datos, producto_despacho=parametros.producto_despacho)
-    forma_pago = parametros.forma_pago
     try:
         equipo = int(settings.INET_RECAUDACION_EQUIPO)
         cajero = int(settings.INET_RECAUDACION_CAJERO)
     except (TypeError, ValueError) as exc:
         raise ImportePedidoError('La configuración de recaudación debe contener códigos numéricos.') from exc
-    if not (0 <= equipo <= 99999 and 0 <= cajero <= 999999999999 and 0 <= forma_pago <= 9999):
+    if not (0 <= equipo <= 99999 and 0 <= cajero <= 999999999999):
         raise ImportePedidoError('La configuración de recaudación contiene códigos fuera de rango.')
     fecha = timezone.localtime(timezone.now(), ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
     cliente = preparar_cliente(datos, tipo=tipo, modo=parametros.modo_cliente)
@@ -73,10 +76,14 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     conceptos = [{'ConceptoCodigo': codigo, 'ConceptoValor': float(valor)} for codigo, valor in (
         (100, neto_total), (110, 0), (120, 0), (130, 0), (140, 0), (160, neto_total),
         (170, importes['total'] - neto_total), (200, importes['total']))]
-    detalle_pago = [{'RDCodigo': forma_pago, 'RDReferencia': '', 'RDMoneda': 1, 'RDMonedaTasa': 1,
-                     'RDMonto': format(importes.get('pago', importes['total']), '.2f'),
-                     'RecaudacionDet_extension': []}]
+    detalle_pago = [
+        {'RDCodigo': codigo, 'RDReferencia': '', 'RDMoneda': 1, 'RDMonedaTasa': 1,
+         'RDMonto': format(monto, '.2f'), 'RecaudacionDet_extension': []}
+        for codigo, monto in pagos
+    ]
     if importes.get('cupon'):
+        if parametros.forma_pago_cupon in {codigo for codigo, _ in pagos}:
+            raise ImportePedidoError('La forma de pago CUPÓN debe ser distinta de las formas de pago de la OC.')
         detalle_pago.append({
             'RDCodigo': parametros.forma_pago_cupon, 'RDReferencia': '', 'RDMoneda': 1,
             'RDMonedaTasa': 1, 'RDMonto': format(importes['cupon'], '.2f'),
@@ -104,7 +111,8 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
 
 
 def preparar_documento(pedido: Pedido) -> dict[str, Any]:
-    parametros = resolver_parametros_canal(pedido.datos.get('marketPlace'))
+    parametros = parametros_pedido(pedido.datos)
+    pagos_pedido(pedido.datos, parametros)
     cliente = preparar_cliente(pedido.datos, modo=parametros.modo_cliente)
     importes = calcular_importes(pedido.datos, producto_despacho=parametros.producto_despacho)
     fecha = timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
@@ -172,7 +180,7 @@ def crear_pedido(uuid_pedido: UUID, *, venta: bool = False) -> None:
         try:
             documento = preparar_venta(pedido) if venta else preparar_documento(pedido)
             if venta:
-                parametros = resolver_parametros_canal(pedido.datos.get('marketPlace'))
+                parametros = parametros_pedido(pedido.datos)
                 tipo = tipo_documento_venta(
                     pedido.datos, boleta_si_falta_tipo=parametros.boleta_si_falta_tipo,
                 )

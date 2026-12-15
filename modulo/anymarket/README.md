@@ -135,13 +135,32 @@ No se usa el RUT genérico como si fuera el del comprador. Sin datos descriptivo
 ni RUT del comprador no se agregan observaciones. Las observaciones no alteran `ClienteReferencia`,
 no se recalculan intentos anteriores ni se reenvían pedidos automáticamente.
 
-La configuración activa del canal tiene prioridad sobre `INET_PEDIDO_LISTA` y
-`INET_RECAUDACION_FORMA_PAGO`. Si no existe o se desactiva, se usan esos valores
-generales del entorno; la lista general actual es **1**. No se crean reglas por
-canal automáticamente ni se deducen formas de pago de los datos del comprador.
-La lista se aplica al encabezado comercial; la forma de pago a `RDCodigo` de la
-recaudación de boletas/facturas. No cambia `CondicionVenta`, importes, moneda,
-ni la interpretación del tipo de documento solicitado por AnyMarket.
+La configuración activa del canal define la lista de precios y las formas
+de pago. Los valores generales `INET_PEDIDO_LISTA` y
+`INET_RECAUDACION_FORMA_PAGO` siguen disponibles como referencia en la
+pantalla, pero **no autorizan envíos de pedidos sin canal y método
+configurados**. No se crean reglas por canal automáticamente ni se deducen
+códigos de I-NET del texto recibido en la OC. La lista se aplica al
+encabezado comercial y los métodos a los detalles `RDCodigo` de la
+recaudación. No cambia `CondicionVenta`, importes, moneda ni la
+interpretación del tipo de documento solicitado por AnyMarket.
+
+**Tiendas y pagos de las OC:** en Shopify la clave de canal es `accountName`
+(`c52434-09` = Yaku, `www-wens-cl` = Wens, `portomenaje` = Portomenaje);
+en otros marketplaces se conserva `marketPlace`. Los filtros y exportaciones
+de pedidos usan esa misma clave. Para cualquier envío nuevo a I-NET, tanto
+pedido comercial como boleta/factura, se requiere una configuración activa
+de la tienda y un código I-NET en `formas_pago` para **cada** método
+`payments[].method` vigente en la OC. El código antiguo `forma_pago` y
+`INET_RECAUDACION_FORMA_PAGO` ya no sustituyen métodos sin correspondencia.
+Los pagos deben sumar `total`; pagos rechazados/cancelados no se envían y
+estados no confirmados bloquean el envío. Una venta con varios pagos genera
+un detalle de recaudación por cada uno. Las tiendas Shopify previamente
+agrupadas bajo `SHOPIFY` deben configurarse por separado antes de reanudar
+emisiones, incluyendo los métodos reales observados; no se migran códigos
+de forma automática. Aplicar la migración aditiva `0015` tras `0013` y
+`0014`; los pedidos pendientes con correspondencias ausentes se registran
+como error y pueden reintentarse manualmente tras configurar el canal.
 
 Los cambios afectan solamente la preparación de próximos envíos, incluidos futuros
 reintentos manuales permitidos. Las solicitudes y respuestas históricas cifradas
