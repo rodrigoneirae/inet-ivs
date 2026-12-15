@@ -42,9 +42,11 @@ Celery descubre el paquete `tasks` de cada aplicación. Su `__init__.py` importa
 
 `frontend/` contiene la interfaz Astro estática que consulta la API de Django por el mismo origen. En el despliegue, Django entrega el HTML compilado en `/` y `/pedidos/` a través de sus rutas y middleware; la ruta de pedidos exige sesión y el permiso `anymarket.view_pedido`. Nginx sirve los recursos compilados `/_astro/` y reenvía las demás rutas a Django. Django Admin conserva sus propias plantillas en `/admin/`.
 
-Por ahora el desarrollo se centra en Django y Astro. Para ejecutar Astro con Django en `127.0.0.1:8000`:
+Por ahora el desarrollo se centra en Django y Astro. Se usa Node 22.23.4 (`.nvmrc`) y Astro 7.5.1; los builds Docker compilan con la misma versión de Node. Para ejecutar Astro con Django en `127.0.0.1:8000`:
 
 ```bash
+nvm install
+nvm use
 cd frontend
 npm ci
 npm run dev

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { aplicarRangoInicial } from '../src/scripts/rango-pedidos.js';
 
 class ClassList {
   constructor() { this.values = new Set(); }
@@ -73,6 +74,7 @@ function createContext(opciones = {}) {
     },
     FormData: class { constructor() { return new Map([['username', 'usuario'], ['password', 'clave']]); } },
     URLSearchParams,
+    aplicarRangoInicial,
     URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
     btoa: data => Buffer.from(data, 'binary').toString('base64'),
     fetch: async path => ({ ok: true, json: async () => (path.includes('ingresar') ? loggedIn : session) }),
@@ -103,7 +105,8 @@ async function run(context) {
   const script = (await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8'))
     .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
     .replace("import { crearPanelDocumentos } from './documentos-inet.js';", '')
-    .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '');
+    .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '')
+    .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '');
   vm.runInNewContext(`${canales}\n${documentos}\n${script}`, context);
   await new Promise(resolve => setImmediate(resolve));
 }
@@ -118,6 +121,10 @@ test('el rango de fechas actualiza y limpia los filtros enviados al servidor', a
       options.setup({ on(event, callback) { if (event === 'selected') selected = callback; } });
     }
     clearSelection() { cleared = true; }
+    setDateRange(desde, hasta) {
+      assert.equal(Number.isFinite(desde.getTime()), true);
+      assert.equal(Number.isFinite(hasta.getTime()), true);
+    }
   };
   await run(context);
   selected({ format: () => '2026-10-14' }, { format: () => '2026-10-29' });
@@ -144,6 +151,7 @@ test('la selección del rango y la búsqueda solicitan pedidos automáticamente'
   context.window.Litepicker = class {
     constructor(options) { options.setup({ on(event, callback) { if (event === 'selected') selected = callback; } }); }
     clearSelection() {}
+    setDateRange() {}
   };
   await run(context);
   selected({ format: () => '2026-10-14' }, { format: () => '2026-10-29' });

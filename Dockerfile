@@ -1,4 +1,4 @@
-FROM node:22-alpine AS astro-build
+FROM node:22.23.4-alpine AS astro-build
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

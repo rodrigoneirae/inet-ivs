@@ -1,6 +1,7 @@
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
 import { crearPanelDocumentos } from './documentos-inet.js';
 import { crearConfiguracionCanales } from './configuracion-canales.js';
+import { aplicarRangoInicial } from './rango-pedidos.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -1361,9 +1362,11 @@ $('#export').addEventListener('click', async () => {
 setSidebar(false);
 setSidebarCollapsed(readStorage(SIDEBAR_KEY) === 'collapsed');
 applyTheme(currentTheme());
+aplicarRangoInicial($('#filtro-desde'), $('#filtro-hasta'));
 if (window.Litepicker) {
   const desde = $('#filtro-desde');
   const hasta = $('#filtro-hasta');
+  let inicializandoRango = true;
   const picker = new window.Litepicker({
     element: $('#filtro-rango'),
     singleMode: false,
@@ -1374,11 +1377,16 @@ if (window.Litepicker) {
       instance.on('selected', (inicio, fin) => {
         desde.value = inicio.format('YYYY-MM-DD');
         hasta.value = fin.format('YYYY-MM-DD');
+        if (inicializandoRango) return;
         window.clearTimeout(searchTimer);
         loadOrders();
       });
     },
   });
+  if (desde.value && hasta.value) {
+    picker.setDateRange(new Date(`${desde.value}T12:00:00`), new Date(`${hasta.value}T12:00:00`));
+  }
+  inicializandoRango = false;
   $('#limpiar-rango').addEventListener('click', () => {
     picker.clearSelection();
     desde.value = '';
