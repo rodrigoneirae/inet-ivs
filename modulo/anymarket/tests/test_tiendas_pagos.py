@@ -1,5 +1,6 @@
 """Tiendas Shopify independientes y recaudación estricta por pago de la OC."""
 
+from decimal import Decimal, ROUND_HALF_UP
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -30,6 +31,27 @@ class TiendasYPagosTests(TestCase):
             anymarket_id=1, creado_en=timezone.now(), estado='PAID_WAITING_SHIP', datos=self.datos,
         )
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+
+    def test_portomenaje_25_unidades_concilia_iva_de_linea_en_venta(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='c52434-09', lista_precio=1, forma_pago=0,
+            formas_pago={'mercado pago tarjetas': 22},
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlaceNumber': '31989',
+            'items': [{'sku': {'partnerId': '25112825'}, 'amount': 25, 'total': 137250}],
+            'freight': 0, 'total': 137250,
+            'payments': [{'method': 'Mercado Pago Tarjetas', 'value': 137250}],
+        }
+        documento = preparar_venta(self.pedido)
+        linea = documento['Detalle']['LineasDetalle'][0]
+        self.assertEqual((linea['Cantidad'], linea['PrecioBruto'], linea['PrecioNeto'],
+                          linea['Iva'], linea['TotalLinea']),
+                         (25, 5490, 4613.4453, 21913.87, 137250))
+        calculado = (Decimal(str(linea['PrecioNeto'])) * Decimal(str(linea['Cantidad'])) * Decimal('0.19'))
+        self.assertEqual(calculado.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP),
+                         Decimal(str(linea['Iva'])))
+        self.assertEqual(documento['Recaudacion']['Encabezado']['RETotalRecaudacion'], '137250.00')
 
     def test_tiendas_separadas_y_filtro_de_pedidos(self) -> None:
         self.assertEqual(codigo_canal(self.datos), 'c52434-09')

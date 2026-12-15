@@ -123,7 +123,12 @@ En documentos de precio bruto, las líneas informan precio bruto, precio neto e
 IVA con la precisión requerida por WSComercial. Para los conceptos de totales
 100 y 160 se suman primero los netos de las líneas y se redondea una sola vez
 a pesos; el IVA 170 es el total bruto menos ese neto. Redondear antes cada
-línea puede producir diferencias de un peso que I-NET rechaza.
+línea puede producir diferencias de un peso que I-NET rechaza. El precio neto
+unitario se ajusta, si hace falta, en pasos de cuatro decimales para que el
+IVA de la línea coincida con el que I-NET calcula desde precio y cantidad y
+para conservar su total bruto. Si no existe una representación conciliable,
+se detiene el envío antes del WS; un rechazo anterior requiere revisión y
+reintento manual, nunca reenvío automático.
 No se registra información personal en logs; los mensajes enviados se conservan cifrados.
 
 Los próximos envíos también incluyen un resumen en

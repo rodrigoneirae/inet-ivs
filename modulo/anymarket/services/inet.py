@@ -22,6 +22,27 @@ from .canales import codigo_canal
 from .cliente_documento import observaciones_cliente, preparar_cliente
 from .referencias import referencias_pedido
 
+
+def _neto_e_iva_linea(bruto: Decimal, cantidad: Decimal, precio: Decimal) -> tuple[Decimal, Decimal, Decimal]:
+    """Busca un neto unitario a 4 decimales que concilie con el IVA que calcula I-NET."""
+    centavo = Decimal('0.01')
+    paso = Decimal('0.0001')
+    neto_inicial = (precio / Decimal('1.19')).quantize(paso, rounding=ROUND_HALF_UP)
+    for distancia in range(101):
+        for ajuste in (0,) if distancia == 0 else (-distancia, distancia):
+            neto_unitario = neto_inicial + paso * ajuste
+            if neto_unitario <= 0:
+                continue
+            neto_linea = (neto_unitario * cantidad).quantize(centavo, rounding=ROUND_HALF_UP)
+            iva_linea = bruto - neto_linea
+            iva_calculado = (neto_unitario * cantidad * Decimal('0.19')).quantize(
+                centavo, rounding=ROUND_HALF_UP,
+            )
+            if iva_linea >= 0 and iva_linea == iva_calculado:
+                return neto_unitario, neto_linea, iva_linea
+    raise ImportePedidoError('No se puede representar el IVA de la línea con un precio neto de cuatro decimales.')
+
+
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     """Prepara un documento comercial bruto pendiente con su recaudación."""
     datos = pedido.datos
@@ -62,9 +83,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
         precio = (bruto / item['cantidad']).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
         if (precio * item['cantidad']).quantize(Decimal('1'), rounding=ROUND_HALF_UP) != bruto:
             raise ImportePedidoError('No se puede representar el precio bruto de una línea.')
-        precio_neto = (precio / Decimal('1.19')).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
-        neto_linea = (precio_neto * item['cantidad']).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        iva_linea = (bruto - neto_linea).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        precio_neto, neto_linea, iva_linea = _neto_e_iva_linea(bruto, item['cantidad'], precio)
         # I-NET suma los netos de las líneas antes de redondear los
         # conceptos del documento a pesos.
         neto_total += neto_linea
