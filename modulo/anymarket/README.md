@@ -192,17 +192,19 @@ no se recalculan ni se modifican. Guardar configuración **no envía documentos*
 no consulta ni certifica la vigencia/compatibilidad de los códigos en el ERP.
 En particular, mantener lista 1 no corrige por sí solo un documento no vigente.
 
-## Referencia y orden de compra de PORTOMENAJE
+## Referencia y orden de compra de todos los canales
 
-Para envíos nuevos del canal original `SHOPIFY` (mostrado como PORTOMENAJE),
-`marketPlaceNumber` se antepone con `P_` solo para
-`Encabezado.Referencias.NroOrdenCompra`: el pedido 31872 lleva `P_31872`
-en la OC, tanto en pedidos comerciales como en boletas y facturas.
-`ClienteReferencia` mantiene el valor estable `ANYMARKET-<id interno>` para
-preservar la detección de duplicados de I-NET. La OC admite hasta 15 caracteres;
-si falta o es inválida se detiene el envío en lugar de inventarla. Para otros
-canales se conserva la estructura anterior. No se modifican documentos ya
-creados ni solicitudes históricas.
+Los envíos nuevos de todos los canales incluyen `marketPlaceNumber` en
+`Encabezado.Referencias.NroOrdenCompra` (máximo 15 caracteres). Para
+`SHOPIFY` (PORTOMENAJE), se conserva el prefijo `P_` si la OC tiene hasta
+13 caracteres; en los otros casos se usan los últimos 15 caracteres de
+la OC. Cuando tiene 16, el valor completo se escribe al inicio de
+`ObservacionUno`, además de `RDReferencia` para los pagos que lo admiten.
+Los pagos `TR` de Shopify y la línea CUPÓN mantienen `RDReferencia` vacía.
+`ClienteReferencia` conserva `ANYMARKET-<id interno>` para preservar la
+deduplicación de I-NET. Una OC ausente, inválida o de más de 16 caracteres
+bloquea el envío antes del WS; no se modifican documentos ya emitidos
+ni solicitudes históricas.
 
 ## Despliegue y permisos
 

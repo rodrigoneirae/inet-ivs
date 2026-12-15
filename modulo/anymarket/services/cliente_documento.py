@@ -1,5 +1,6 @@
 """Datos de cliente según WSComercial, §4.1.1 (página 8 del manual)."""
 
+import logging
 import re
 from typing import Any
 
@@ -10,6 +11,7 @@ from django.core.validators import validate_email
 from .importes_inet import ImportePedidoError
 
 TELEFONO_NO_INFORMADO = '000000000'
+logger = logging.getLogger(__name__)
 
 
 def preparar_cliente(datos: dict[str, Any], *, tipo: str = 'pedido',
@@ -55,6 +57,13 @@ def preparar_cliente(datos: dict[str, Any], *, tipo: str = 'pedido',
             if requiere_comprador:
                 raise ImportePedidoError(f'El documento requiere {nombre} válido (máximo {limite} caracteres).')
             continue
+        if nombre == 'ClienteDireccion':
+            # AnyMarket conserva el valor completo en Pedido.datos. I-NET admite
+            # solo 70 caracteres; no descartar el pedido por una dirección larga.
+            valor = ' '.join(valor.split())
+            if len(valor) > limite:
+                logger.warning('Se abreviará ClienteDireccion para respetar el límite de I-NET.')
+                valor = valor[:limite - 3].rstrip() + '...'
         if len(valor.strip()) > limite:
             raise ImportePedidoError(f'{nombre} supera el máximo de {limite} caracteres de I-NET.')
         cliente[nombre] = valor.strip()
@@ -85,6 +94,13 @@ def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any]) -> dic
         direccion = datos.get('shippingAddress') if isinstance(datos.get('shippingAddress'), dict) else {}
     rut = metadata.get('buyerDNI') or buyer.get('document') or direccion.get('shipmentUserDocument')
     partes: list[str] = []
+    numero_oc = datos.get('marketPlaceNumber')
+    if isinstance(numero_oc, (str, int)) and not isinstance(numero_oc, bool):
+        numero_oc = str(numero_oc).strip()
+        if len(numero_oc) > 15:
+            # NroOrdenCompra admite 15 caracteres; conservar la OC completa
+            # al inicio para que no se pierda al recortar observaciones.
+            partes.append(f'OC: {numero_oc}')
     if isinstance(rut, str):
         normalizado = re.sub(r'[.\s-]', '', rut).upper()
         if re.fullmatch(r'[0-9]{6,8}[0-9K]', normalizado, flags=re.ASCII):

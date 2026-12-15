@@ -72,6 +72,23 @@ class ClienteDocumentoTests(SimpleTestCase):
         with self.assertRaisesMessage(ImportePedidoError, 'ClienteNombre supera el máximo'):
             preparar_cliente(self.datos)
 
+    def test_direccion_larga_se_ajusta_sin_modificar_datos_originales(self) -> None:
+        original = '  ' + 'Calle muy larga ' * 6 + '  1234  '
+        self.datos['billingAddress']['address'] = original
+        for tipo in ('boleta', 'factura'):
+            with self.subTest(tipo=tipo):
+                direccion = preparar_cliente(self.datos, tipo=tipo)['ClienteDireccion']
+                self.assertLessEqual(len(direccion), 70)
+                self.assertTrue(direccion.endswith('...'))
+                self.assertNotIn('  ', direccion)
+                self.assertEqual(self.datos['billingAddress']['address'], original)
+
+    def test_direccion_en_limite_y_espacios_redundantes(self) -> None:
+        self.datos['billingAddress']['address'] = 'x' * 70
+        self.assertEqual(preparar_cliente(self.datos)['ClienteDireccion'], 'x' * 70)
+        self.datos['billingAddress']['address'] = 'Calle  123\n Depto   4'
+        self.assertEqual(preparar_cliente(self.datos)['ClienteDireccion'], 'Calle 123 Depto 4')
+
     def test_observaciones_resumen_datos_del_comprador_y_respetan_limites(self) -> None:
         cliente = preparar_cliente(self.datos)
         original = cliente.copy()

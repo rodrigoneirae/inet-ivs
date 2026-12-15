@@ -179,7 +179,11 @@ class TiendasYPagosTests(TestCase):
             'discount': 1999, 'total': 17991,
             'payments': [{'method': 'account_money', 'status': 'approved', 'value': 17991}],
         }
-        detalles = preparar_venta(self.pedido)['Recaudacion']['Detalle']
+        venta = preparar_venta(self.pedido)
+        detalles = venta['Recaudacion']['Detalle']
+        referencias = venta['Encabezado']['Referencias']
+        self.assertEqual(referencias['NroOrdenCompra'], '000020225023064')
+        self.assertTrue(referencias['ObservacionUno'].startswith('OC: 2000020225023064'))
         self.assertEqual(
             [(item['RDCodigo'], item['RDMonto'], item['RDReferencia']) for item in detalles],
             [(22, '17991.00', '2000020225023064'), (9, '1999.00', '')],
@@ -211,7 +215,7 @@ class TiendasYPagosTests(TestCase):
         self.pedido.datos['marketPlaceNumber'] = 'OC-TR'
         self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDReferencia'], '')
 
-    def test_falabella_usa_oc_como_referencia_del_pago(self) -> None:
+    def test_falabella_usa_oc_en_documento_y_referencia_del_pago(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='falabella', lista_precio=1, forma_pago=1,
             formas_pago={'ecommpay': 22},
@@ -220,5 +224,27 @@ class TiendasYPagosTests(TestCase):
             **self.datos, 'marketPlace': 'FALABELLA', 'marketPlaceNumber': '3269929332',
             'payments': [{'method': 'ecommPay', 'status': 'Pago', 'value': 1190}],
         }
-        self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDReferencia'],
+        venta = preparar_venta(self.pedido)
+        self.assertEqual(venta['Recaudacion']['Detalle'][0]['RDReferencia'], '3269929332')
+        self.assertEqual(venta['Encabezado']['Referencias']['NroOrdenCompra'], '3269929332')
+        self.assertEqual(venta['Encabezado']['Referencias']['ClienteReferencia'], 'ANYMARKET-1')
+        self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Referencias']['NroOrdenCompra'],
                          '3269929332')
+
+    def test_falabella_rechaza_oc_invalida_para_orden_de_compra(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='falabella', lista_precio=1, forma_pago=1, formas_pago={'ecommpay': 22},
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'FALABELLA',
+            'payments': [{'method': 'ecommPay', 'status': 'Pago', 'value': 1190}],
+        }
+        for numero in (None, '', 'OC-123', '1' * 17, True):
+            with self.subTest(numero=numero):
+                self.pedido.datos['marketPlaceNumber'] = numero
+                with self.assertRaises(ImportePedidoError):
+                    preparar_venta(self.pedido)
+        self.pedido.datos['marketPlaceNumber'] = '1' * 16
+        venta = preparar_venta(self.pedido)
+        self.assertEqual(venta['Encabezado']['Referencias']['NroOrdenCompra'], '1' * 15)
+        self.assertEqual(venta['Recaudacion']['Detalle'][0]['RDReferencia'], '1' * 16)

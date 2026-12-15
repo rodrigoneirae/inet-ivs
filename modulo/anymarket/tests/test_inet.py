@@ -89,7 +89,7 @@ class CrearPedidoInetTests(TestCase):
         self.pedido.datos.update({'marketPlace': 'SHOPIFY'})
         with self.assertRaisesMessage(ImportePedidoError, 'no tiene número de OC'):
             preparar_documento(self.pedido)
-        self.pedido.datos.update({'marketPlace': 'SHOPIFY', 'marketPlaceNumber': 'x' * 14})
+        self.pedido.datos.update({'marketPlace': 'SHOPIFY', 'marketPlaceNumber': 'x' * 17})
         with self.assertRaises(ImportePedidoError):
             preparar_documento(self.pedido)
 

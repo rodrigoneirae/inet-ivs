@@ -8,19 +8,21 @@ from .importes_inet import ImportePedidoError
 
 
 def referencias_pedido(pedido: Pedido) -> dict[str, Any]:
-    """Mantiene la referencia estable y agrega la OC para PORTOMENAJE."""
+    """Mantiene la referencia estable y agrega la OC de todos los canales."""
     datos = pedido.datos
     canal = datos.get('marketPlace')
+    numero = datos.get('marketPlaceNumber')
+    if not isinstance(numero, (str, int)) or isinstance(numero, bool):
+        raise ImportePedidoError('El pedido no tiene número de OC válido.')
+    numero = str(numero).strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,15}', numero, flags=re.ASCII):
+        raise ImportePedidoError('La OC debe tener entre 1 y 16 caracteres alfanuméricos.')
     resultado: dict[str, Any] = {
         'ClienteReferencia': f'ANYMARKET-{pedido.anymarket_id}',
         'Modulo': 'W16',
     }
     if isinstance(canal, str) and canal.strip().casefold() == 'shopify':
-        numero = datos.get('marketPlaceNumber')
-        if not isinstance(numero, (str, int)) or isinstance(numero, bool):
-            raise ImportePedidoError('El pedido de PORTOMENAJE no tiene número de OC válido.')
-        numero = str(numero).strip()
-        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,12}', numero, flags=re.ASCII):
-            raise ImportePedidoError('El número de OC de PORTOMENAJE debe tener hasta 13 caracteres alfanuméricos.')
-        resultado['NroOrdenCompra'] = f'P_{numero}'
+        resultado['NroOrdenCompra'] = f'P_{numero}' if len(numero) <= 13 else numero[-15:]
+    else:
+        resultado['NroOrdenCompra'] = numero[-15:]
     return resultado
