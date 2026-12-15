@@ -123,12 +123,12 @@ En documentos de precio bruto, las líneas informan precio bruto, precio neto e
 IVA con la precisión requerida por WSComercial. Para los conceptos de totales
 100 y 160 se suman primero los netos de las líneas y se redondea una sola vez
 a pesos; el IVA 170 es el total bruto menos ese neto. Redondear antes cada
-línea puede producir diferencias de un peso que I-NET rechaza. El precio neto
-unitario se ajusta, si hace falta, en pasos de cuatro decimales para que el
-IVA de la línea coincida con el que I-NET calcula desde precio y cantidad y
-para conservar su total bruto. Si no existe una representación conciliable,
-se detiene el envío antes del WS; un rechazo anterior requiere revisión y
-reintento manual, nunca reenvío automático.
+línea puede producir diferencias de un peso que I-NET rechaza. I-NET valida
+el precio neto unitario desde el precio bruto a cuatro decimales y calcula
+el IVA de la línea desde ese neto y la cantidad; esos redondeos independientes
+pueden diferir en un centavo de `TotalLinea`. Si la diferencia supera un
+centavo se detiene el envío antes del WS. Un rechazo anterior requiere revisión
+y reintento manual, nunca reenvío automático.
 No se registra información personal en logs; los mensajes enviados se conservan cifrados.
 
 Los próximos envíos también incluyen un resumen en
@@ -201,9 +201,9 @@ En particular, mantener lista 1 no corrige por sí solo un documento no vigente.
 
 Los envíos nuevos de todos los canales incluyen `marketPlaceNumber` en
 `Encabezado.Referencias.NroOrdenCompra` (máximo 15 caracteres). Para
-`SHOPIFY` (PORTOMENAJE), se conserva el prefijo `P_` si la OC tiene hasta
-13 caracteres; en los otros casos se usan los últimos 15 caracteres de
-la OC. Cuando tiene 16, el valor completo se escribe al inicio de
+`SHOPIFY`, se usa el prefijo `P_` para PORTOMENAJE, `Y_` para YAKU y `W_`
+para WENS si la OC tiene hasta 13 caracteres; en los otros casos se usan
+los últimos 15 caracteres de la OC. Cuando tiene 16, el valor completo se escribe al inicio de
 `ObservacionUno`, además de `RDReferencia` para los pagos que lo admiten.
 Los pagos `TR` de Shopify y la línea CUPÓN mantienen `RDReferencia` vacía.
 `ClienteReferencia` conserva `ANYMARKET-<id interno>` para preservar la

@@ -47,7 +47,7 @@ class TiendasYPagosTests(TestCase):
         linea = documento['Detalle']['LineasDetalle'][0]
         self.assertEqual((linea['Cantidad'], linea['PrecioBruto'], linea['PrecioNeto'],
                           linea['Iva'], linea['TotalLinea']),
-                         (25, 5490, 4613.4453, 21913.87, 137250))
+                         (25, 5490, 4613.4454, 21913.87, 137250))
         calculado = (Decimal(str(linea['PrecioNeto'])) * Decimal(str(linea['Cantidad'])) * Decimal('0.19'))
         self.assertEqual(calculado.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP),
                          Decimal(str(linea['Iva'])))
@@ -236,6 +236,19 @@ class TiendasYPagosTests(TestCase):
         self.pedido.datos['payments'] = [{'method': 'TR', 'value': 1190}]
         self.pedido.datos['marketPlaceNumber'] = 'OC-TR'
         self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDReferencia'], '')
+
+    def test_yaku_y_wens_informan_prefijo_de_oc_en_venta_y_pedido(self) -> None:
+        for tienda, prefijo in (('c52434-09', 'Y'), ('www-wens-cl', 'W')):
+            ConfiguracionCanalInet.objects.create(
+                canal=tienda, lista_precio=1, forma_pago=0,
+                formas_pago={'mercado pago tarjetas': 22},
+            )
+            self.pedido.datos['accountName'] = tienda
+            with self.subTest(tienda=tienda):
+                for preparar in (preparar_venta, preparar_documento):
+                    referencias = preparar(self.pedido)['Encabezado']['Referencias']
+                    self.assertEqual(referencias['NroOrdenCompra'], f'{prefijo}_2569')
+                    self.assertEqual(referencias['ClienteReferencia'], 'ANYMARKET-1')
 
     def test_falabella_usa_oc_en_documento_y_referencia_del_pago(self) -> None:
         ConfiguracionCanalInet.objects.create(

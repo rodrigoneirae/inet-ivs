@@ -7,14 +7,14 @@ from ..services.inet import _neto_e_iva_linea
 
 
 class IvaVentaTests(SimpleTestCase):
-    def test_portomenaje_25_unidades_no_difiere_un_centavo_de_inet(self) -> None:
+    def test_portomenaje_respeta_neto_del_bruto_e_iva_calculado_por_inet(self) -> None:
         precio_neto, neto, iva = _neto_e_iva_linea(
             Decimal('137250'), Decimal('25'), Decimal('5490'),
         )
-        self.assertEqual(precio_neto, Decimal('4613.4453'))
-        self.assertEqual(neto, Decimal('115336.13'))
+        self.assertEqual(precio_neto, Decimal('4613.4454'))
+        self.assertEqual(neto, Decimal('115336.14'))
         self.assertEqual(iva, Decimal('21913.87'))
-        self.assertEqual(neto + iva, Decimal('137250'))
+        self.assertEqual(neto + iva, Decimal('137250.01'))
         self.assertEqual(
             (precio_neto * 25 * Decimal('0.19')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP),
             iva,

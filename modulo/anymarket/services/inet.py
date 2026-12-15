@@ -24,23 +24,17 @@ from .referencias import referencias_pedido
 
 
 def _neto_e_iva_linea(bruto: Decimal, cantidad: Decimal, precio: Decimal) -> tuple[Decimal, Decimal, Decimal]:
-    """Busca un neto unitario a 4 decimales que concilie con el IVA que calcula I-NET."""
+    """Respeta el neto unitario del bruto y calcula el IVA como WSComercial."""
     centavo = Decimal('0.01')
     paso = Decimal('0.0001')
-    neto_inicial = (precio / Decimal('1.19')).quantize(paso, rounding=ROUND_HALF_UP)
-    for distancia in range(101):
-        for ajuste in (0,) if distancia == 0 else (-distancia, distancia):
-            neto_unitario = neto_inicial + paso * ajuste
-            if neto_unitario <= 0:
-                continue
-            neto_linea = (neto_unitario * cantidad).quantize(centavo, rounding=ROUND_HALF_UP)
-            iva_linea = bruto - neto_linea
-            iva_calculado = (neto_unitario * cantidad * Decimal('0.19')).quantize(
-                centavo, rounding=ROUND_HALF_UP,
-            )
-            if iva_linea >= 0 and iva_linea == iva_calculado:
-                return neto_unitario, neto_linea, iva_linea
-    raise ImportePedidoError('No se puede representar el IVA de la línea con un precio neto de cuatro decimales.')
+    neto_unitario = (precio / Decimal('1.19')).quantize(paso, rounding=ROUND_HALF_UP)
+    neto_linea = (neto_unitario * cantidad).quantize(centavo, rounding=ROUND_HALF_UP)
+    iva_linea = (neto_unitario * cantidad * Decimal('0.19')).quantize(centavo, rounding=ROUND_HALF_UP)
+    # I-NET valida el precio neto y el IVA por separado. Redondearlos en
+    # distinto orden puede dejar un centavo de diferencia con el bruto.
+    if abs(bruto - neto_linea - iva_linea) > centavo:
+        raise ImportePedidoError('No se puede conciliar el IVA de la línea con su importe bruto.')
+    return neto_unitario, neto_linea, iva_linea
 
 
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:

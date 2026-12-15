@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from ..models import Pedido
+from .canales import codigo_canal
 from .importes_inet import ImportePedidoError
 
 
@@ -22,7 +23,11 @@ def referencias_pedido(pedido: Pedido) -> dict[str, Any]:
         'Modulo': 'W16',
     }
     if isinstance(canal, str) and canal.strip().casefold() == 'shopify':
-        resultado['NroOrdenCompra'] = f'P_{numero}' if len(numero) <= 13 else numero[-15:]
+        prefijo = {
+            'c52434-09': 'Y',
+            'www-wens-cl': 'W',
+        }.get(codigo_canal(datos).casefold(), 'P')
+        resultado['NroOrdenCompra'] = f'{prefijo}_{numero}' if len(numero) <= 13 else numero[-15:]
     else:
         resultado['NroOrdenCompra'] = numero[-15:]
     return resultado

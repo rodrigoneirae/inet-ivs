@@ -36,6 +36,23 @@ class ReferenciasTodosLosCanalesTests(SimpleTestCase):
                 self.assertTrue(observaciones['ObservacionUno'].startswith(f'OC: {numero}'))
                 self.assertTrue(all(len(texto) <= 80 for texto in observaciones.values()))
 
+    def test_shopify_usa_prefijo_de_la_tienda_sin_cambiar_la_referencia_estable(self) -> None:
+        for tienda, esperado in (
+            ('c52434-09', 'Y_31989'), (' WWW-WENS-CL ', 'W_31989'),
+            ('portomenaje', 'P_31989'),
+        ):
+            with self.subTest(tienda=tienda):
+                pedido = self.pedido('SHOPIFY', '31989')
+                pedido.datos['accountName'] = tienda
+                referencias = referencias_pedido(pedido)
+                self.assertEqual(referencias['NroOrdenCompra'], esperado)
+                self.assertEqual(referencias['ClienteReferencia'], 'ANYMARKET-123')
+
+    def test_shopify_orden_larga_prioriza_ultimos_15_sin_prefijo(self) -> None:
+        pedido = self.pedido('SHOPIFY', '1234567890123456')
+        pedido.datos['accountName'] = 'c52434-09'
+        self.assertEqual(referencias_pedido(pedido)['NroOrdenCompra'], '234567890123456')
+
     def test_no_inventa_oc_ausente_o_invalida(self) -> None:
         for numero in (None, '', True, '1' * 17, 'OC/123'):
             with self.subTest(numero=numero), self.assertRaises(ImportePedidoError):
