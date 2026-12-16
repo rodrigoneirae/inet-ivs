@@ -407,6 +407,21 @@ function renderTable(data) {
           });
           container.append(button);
         }
+        if (puedeCrearInet && row.inet_estado === 'revision') {
+          const button = document.createElement('button');
+          button.type = 'button'; button.className = 'btn btn-secondary btn-sm ml-2';
+          button.textContent = 'Conciliar';
+          button.setAttribute('aria-label', `Conciliar pedido ${row.numero} con I-NET`);
+          button.addEventListener('click', async event => {
+            event.stopPropagation(); button.disabled = true;
+            try {
+              const result = await post(`/api/v1/pedidos/${row.uuid}/inet/conciliar/`);
+              toast(`${result.mensaje} Tipo: ${result.tipo_documento} · Atención: ${result.numero}`, 'success');
+            } catch (error) { toast(error.message, 'error'); }
+            finally { await loadOrders(page, true); }
+          });
+          container.append(button);
+        }
         if (puedeCrearInet) {
           const history = document.createElement('button');
           history.type = 'button'; history.className = 'btn btn-secondary btn-sm ml-2'; history.textContent = 'Historial I-NET';

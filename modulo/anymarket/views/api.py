@@ -1,8 +1,10 @@
 import logging
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.paginator import Paginator
+from django.db import DatabaseError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -14,6 +16,7 @@ from modulo.anymarket.services.inet import crear_pedido
 from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado, tipo_documento_venta
 from modulo.anymarket.services.auditoria_inet import AuditoriaInetError, descifrar_mensaje
 from modulo.anymarket.services.canales import codigo_canal, con_canal
+from modulo.anymarket.services.conciliacion_inet import ConciliacionNoDisponible, conciliar_pedido
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,27 @@ def crear_pedido_inet(request: HttpRequest, uuid_pedido: object) -> JsonResponse
         return JsonResponse({'error': pedido.inet_error}, status=409)
     return JsonResponse({'mensaje': 'Documento creado en I-NET.', 'numero': pedido.inet_numero,
                          'tipo_documento': pedido.inet_tipo_documento})
+
+
+@require_POST
+@never_cache
+def conciliar_pedido_inet(request: HttpRequest, uuid_pedido: UUID) -> JsonResponse:
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
+    if not request.user.has_perm('anymarket.change_pedido'):
+        return JsonResponse({'error': 'No tienes permiso para conciliar pedidos.'}, status=403)
+    try:
+        atencion, codigo = conciliar_pedido(uuid_pedido)
+    except Pedido.DoesNotExist:
+        return JsonResponse({'error': 'Pedido no encontrado.'}, status=404)
+    except ConciliacionNoDisponible as exc:
+        return JsonResponse({'error': str(exc)}, status=409)
+    except DatabaseError:
+        logger.warning('No fue posible consultar I-NET durante la conciliación.')
+        return JsonResponse({'error': 'I-NET no está disponible; el pedido sigue en revisión.'}, status=503)
+    logger.info('Pedido I-NET conciliado por usuario interno %s.', request.user.pk)
+    return JsonResponse({'mensaje': 'Atención confirmada en I-NET sin reenvío.',
+                         'numero': str(atencion), 'tipo_documento': str(codigo)})
 
 
 @require_GET

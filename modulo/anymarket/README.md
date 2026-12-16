@@ -219,6 +219,17 @@ ni solicitudes históricas.
   activarla. No toma pedidos ya guardados ni creados antes de la fecha indicada.
   Una vez enviado un pedido, nunca se reintenta automáticamente, incluso ante
   un rechazo o una interrupción; revisar en I-NET antes de reintentar manualmente.
+- Para documentos que quedaron en `revision` tras una respuesta perdida, ejecutar
+  `python manage.py conciliar_documentos_inet` para previsualizar coincidencias
+  en SQL Server. Con `--aplicar` confirma únicamente una atención existente
+  cuya referencia y OC coinciden, y guarda su número y tipo en el pedido.
+  `--uuid <uuid>` limita el alcance a un pedido. No reenvía documentos ni
+  sobrescribe el intento incierto: añade un evento de conciliación al historial.
+  Sin coincidencia única o sin conexión a SQL Server, no modifica el pedido.
+  En el listado, los usuarios con permiso `anymarket.change_pedido` pueden
+  pulsar **Conciliar** junto a un pedido en revisión: ejecuta la misma
+  comprobación para ese pedido mediante `POST /api/v1/pedidos/<uuid>/inet/conciliar/`
+  (con sesión y CSRF). No es una tarea programada ni un reenvío.
 - Ejecutar `python manage.py migrate anymarket` (migración aditiva
   `0007_configuracioncanalinet`: nueva tabla; no modifica pedidos existentes).
 - El permiso específico es `anymarket.administrar_canales_inet`. No se concede por
