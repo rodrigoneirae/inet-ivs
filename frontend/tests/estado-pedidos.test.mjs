@@ -43,8 +43,8 @@ test('tabla destaca fila cancelada y no ofrece crear documento', async () => {
   });
   assert.deepEqual(clases, [['pedido-cancelado', true]]);
   const celda = { getRow: () => ({ getData: () => opciones.data[0] }) };
-  const contenido = opciones.columns.at(-1).formatter(celda);
-  assert.equal(contenido.children.length, 2); // Estado e historial; sin botón «Crear».
+  const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter(celda);
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Pendiente']);
 });
 
 test('fulfillment se muestra sin ningún botón I-NET', async () => {
@@ -67,7 +67,7 @@ test('fulfillment se muestra sin ningún botón I-NET', async () => {
     resultados: [{uuid: 'prueba', numero: 'OC-1', fulfillment: true, documento_solicitado: 'no_aplica',
       inet_estado: 'error', inet_error: 'Producto no existe'}], canales: [], estados: [],
   });`, contexto);
-  const contenido = opciones.columns.at(-1).formatter({
+  const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
   assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment']);
@@ -104,10 +104,47 @@ test('pedido en revisión ofrece conciliación sin llamar al envío comercial', 
       inet_estado: 'revision'}], canales: [], estados: [],
   });`, contexto);
   const celda = { getRow: () => ({ getData: () => opciones.data[0] }) };
-  const contenido = opciones.columns.at(-1).formatter(celda);
-  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['En revisión', 'Conciliar', 'Historial I-NET']);
+  const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter(celda);
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['En revisión', 'Conciliar']);
   await contenido.children[1].click({ stopPropagation() {} });
   assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-prueba/inet/conciliar/']);
+});
+
+test('columna Log abre el historial con permiso y no muestra botón sin permiso', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
+    origen.indexOf('function openModal('));
+  let opciones;
+  const llamadas = [];
+  const contexto = {
+    Tabulator: class { constructor(_selector, config) { opciones = config; } },
+    esPedidoCancelado, tipoErrorInet, channel: valor => valor,
+    filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
+    document: { createElement: () => ({
+      textContent: '', children: [], append() {},
+      setAttribute() {}, addEventListener(_evento, callback) { this.click = callback; },
+    }) },
+    puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
+    canal: '', estado: '',
+    request: async ruta => {
+      llamadas.push(ruta);
+      return { json: async () => ({ intentos: [] }) };
+    },
+    showInetHistory: () => { llamadas.push('modal'); },
+  };
+  vm.runInNewContext(`${codigo}\nrenderTable({
+    resultados: [{uuid: 'uuid-prueba', numero: 'OC-1', inet_estado: 'error'}],
+    canales: [], estados: [],
+  });`, contexto);
+  const celda = { getRow: () => ({ getData: () => opciones.data[0] }) };
+  const columna = opciones.columns.find(col => col.title === 'Log');
+  assert.ok(columna);
+  const boton = columna.formatter(celda);
+  assert.equal(boton.textContent, 'Ver log');
+  await boton.click({ stopPropagation() {} });
+  assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-prueba/inet/errores/', 'modal']);
+  contexto.puedeCrearInet = false;
+  assert.equal(columna.formatter(celda).textContent, '');
 });
 
 test('el error se presenta como botón y el modal conserva texto sin interpretar HTML', async () => {
@@ -132,19 +169,19 @@ test('el error se presenta como botón y el modal conserva texto sin interpretar
       inet_error: 'Linea Nro.(2) Producto:32100099. <script>Rechazo</script>', estado_anymarket: 'PAID_WAITING_SHIP'}],
     canales: [], estados: [],
   });`, contexto);
-  const contenido = opciones.columns.at(-1).formatter({
+  const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
   assert.equal(contenido.children[0].textContent, 'Producto');
   assert.equal(contenido.children[0].className, 'btn btn-danger btn-sm');
-  assert.equal(contenido.children.length, 3); // Categoría, reintento e historial.
+  assert.equal(contenido.children.length, 2); // Categoría y reintento; historial en Log.
   contenido.children[0].click({ stopPropagation() {} });
   assert.deepEqual(contexto.modal, {
     mensaje: 'Linea Nro.(2) Producto:32100099. <script>Rechazo</script>',
     pedido: 'OC-1', tipo: 'Producto',
   });
   contexto.puedeCrearInet = false;
-  const sinPermiso = opciones.columns.at(-1).formatter({
+  const sinPermiso = opciones.columns.find(columna => columna.title === 'I-NET').formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
   assert.deepEqual(sinPermiso.children.map(hijo => hijo.textContent), ['Con error']);
