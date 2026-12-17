@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 import { esPedidoCancelado } from '../src/scripts/estado-pedidos.js';
+import { tipoErrorInet } from '../src/scripts/tipo-error-inet.js';
 
 test('destaca cancelados sin confundir otros estados del marketplace', () => {
   assert.equal(esPedidoCancelado('CANCELED'), true);
@@ -19,7 +20,7 @@ test('tabla destaca fila cancelada y no ofrece crear documento', async () => {
   let opciones;
   const contexto = {
     Tabulator: class { constructor(_selector, config) { opciones = config; } },
-    esPedidoCancelado,
+    esPedidoCancelado, tipoErrorInet,
     channel: valor => valor,
     filterHeader: () => () => {},
     filtroDocumentoSolicitado: () => () => {},
@@ -46,6 +47,33 @@ test('tabla destaca fila cancelada y no ofrece crear documento', async () => {
   assert.equal(contenido.children.length, 2); // Estado e historial; sin botón «Crear».
 });
 
+test('fulfillment se muestra sin ningún botón I-NET', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
+    origen.indexOf('function openModal('));
+  let opciones;
+  const contexto = {
+    Tabulator: class { constructor(_selector, config) { opciones = config; } },
+    esPedidoCancelado, tipoErrorInet, channel: valor => valor,
+    filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
+    document: { createElement: () => ({
+      textContent: '', children: [], append(elemento) { this.children.push(elemento); },
+      addEventListener() {},
+    }) },
+    puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
+    canal: '', estado: '',
+  };
+  vm.runInNewContext(`${codigo}\nrenderTable({
+    resultados: [{uuid: 'prueba', numero: 'OC-1', fulfillment: true, documento_solicitado: 'no_aplica',
+      inet_estado: 'error', inet_error: 'Producto no existe'}], canales: [], estados: [],
+  });`, contexto);
+  const contenido = opciones.columns.at(-1).formatter({
+    getRow: () => ({ getData: () => opciones.data[0] }),
+  });
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment']);
+  assert.equal(opciones.data[0].documento_solicitado, 'Fulfillment');
+});
+
 test('pedido en revisión ofrece conciliación sin llamar al envío comercial', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
@@ -54,7 +82,7 @@ test('pedido en revisión ofrece conciliación sin llamar al envío comercial', 
   const llamadas = [];
   const contexto = {
     Tabulator: class { constructor(_selector, config) { opciones = config; } },
-    esPedidoCancelado,
+    esPedidoCancelado, tipoErrorInet,
     channel: valor => valor,
     filterHeader: () => () => {},
     filtroDocumentoSolicitado: () => () => {},
@@ -82,30 +110,58 @@ test('pedido en revisión ofrece conciliación sin llamar al envío comercial', 
   assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-prueba/inet/conciliar/']);
 });
 
-test('el error visible se presenta como texto, sin interpretar HTML', async () => {
+test('el error se presenta como botón y el modal conserva texto sin interpretar HTML', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
     origen.indexOf('function openModal('));
   let opciones;
   const contexto = {
     Tabulator: class { constructor(_selector, config) { opciones = config; } },
-    esPedidoCancelado, channel: valor => valor,
+    esPedidoCancelado, tipoErrorInet, channel: valor => valor,
     filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
     document: { createElement: () => ({
       textContent: '', children: [], append(elemento) { this.children.push(elemento); },
-      addEventListener() {},
+      setAttribute() {}, addEventListener(_evento, callback) { this.click = callback; },
     }) },
     puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
     canal: '', estado: '',
+    showInetError: (mensaje, pedido, tipo) => { contexto.modal = { mensaje, pedido, tipo }; },
   };
   vm.runInNewContext(`${codigo}\nrenderTable({
     resultados: [{uuid: 'prueba', numero: 'OC-1', inet_estado: 'error',
-      inet_error: '<script>Rechazo</script>', estado_anymarket: 'PAID_WAITING_SHIP'}],
+      inet_error: 'Linea Nro.(2) Producto:32100099. <script>Rechazo</script>', estado_anymarket: 'PAID_WAITING_SHIP'}],
     canales: [], estados: [],
   });`, contexto);
   const contenido = opciones.columns.at(-1).formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
-  assert.equal(contenido.children[0].textContent, 'Con error');
-  assert.equal(contenido.children[1].textContent, '<script>Rechazo</script>');
+  assert.equal(contenido.children[0].textContent, 'Producto');
+  assert.equal(contenido.children[0].className, 'btn btn-danger btn-sm');
+  assert.equal(contenido.children.length, 3); // Categoría, reintento e historial.
+  contenido.children[0].click({ stopPropagation() {} });
+  assert.deepEqual(contexto.modal, {
+    mensaje: 'Linea Nro.(2) Producto:32100099. <script>Rechazo</script>',
+    pedido: 'OC-1', tipo: 'Producto',
+  });
+  contexto.puedeCrearInet = false;
+  const sinPermiso = opciones.columns.at(-1).formatter({
+    getRow: () => ({ getData: () => opciones.data[0] }),
+  });
+  assert.deepEqual(sinPermiso.children.map(hijo => hijo.textContent), ['Con error']);
+});
+
+test('el modal muestra el detalle completo como texto literal', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function showInetError('),
+    origen.indexOf('function showInetHistory('));
+  let modal;
+  const contexto = {
+    document: { createElement: () => ({}) },
+    openModal: (...args) => { modal = args; },
+  };
+  vm.runInNewContext(`${codigo}\nshowInetError('Producto <script>error</script>', '2619', 'Producto');`, contexto);
+  assert.equal(modal[0], 'inet-modal');
+  assert.equal(modal[1], 'Error de producto');
+  assert.match(modal[2], /2619/);
+  assert.equal(modal[3].textContent, 'Producto <script>error</script>');
 });

@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { esPedidoCancelado } from '../src/scripts/estado-pedidos.js';
 import { aplicarRangoInicial } from '../src/scripts/rango-pedidos.js';
+import { tipoErrorInet } from '../src/scripts/tipo-error-inet.js';
 
 class ClassList {
   constructor() { this.values = new Set(); }
@@ -110,7 +111,9 @@ async function run(context) {
     .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '')
     .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '')
     .replace("import { esPedidoCancelado } from './estado-pedidos.js';", '');
-  vm.runInNewContext(`${canales}\n${documentos}\n${script}`, context);
+  const codigo = script.replace("import { tipoErrorInet } from './tipo-error-inet.js';", '');
+  context.tipoErrorInet = tipoErrorInet;
+  vm.runInNewContext(`${canales}\n${documentos}\n${codigo}`, context);
   await new Promise(resolve => setImmediate(resolve));
 }
 

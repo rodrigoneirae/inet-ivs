@@ -3,6 +3,7 @@ import { crearPanelDocumentos } from './documentos-inet.js';
 import { crearConfiguracionCanales } from './configuracion-canales.js';
 import { aplicarRangoInicial } from './rango-pedidos.js';
 import { esPedidoCancelado } from './estado-pedidos.js';
+import { tipoErrorInet } from './tipo-error-inet.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -318,7 +319,7 @@ function filtroDocumentoSolicitado() {
     select.setAttribute('aria-label', 'Filtrar por documento solicitado');
     for (const [valor, etiqueta] of [
       ['', 'Todos'], ['factura', 'Factura'], ['boleta', 'Boleta'],
-      ['por_confirmar', 'Por confirmar'], ['no_aplica', 'No aplica (Fulfillment)'],
+      ['por_confirmar', 'Por confirmar'], ['no_aplica', 'Fulfillment'],
     ]) {
       select.add(new Option(etiqueta, valor));
     }
@@ -351,7 +352,7 @@ function renderTable(data) {
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
         : row.documento_solicitado === 'boleta'
           ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
-          : row.documento_solicitado === 'no_aplica' ? 'No aplica (Fulfillment)' : 'Por confirmar',
+           : row.documento_solicitado === 'no_aplica' ? 'Fulfillment' : 'Por confirmar',
     })),
     layout: 'fitColumns', responsiveLayout: 'collapse', placeholder: 'No hay pedidos que coincidan con los filtros.',
     rowFormatter: row => {
@@ -392,14 +393,28 @@ function renderTable(data) {
         const status = document.createElement('span');
         status.className = row.inet_estado === 'error' ? 'chip chip-danger'
           : row.inet_estado === 'creado' ? 'chip chip-success' : 'chip chip-neutral';
+        if (row.fulfillment) {
+          status.className = 'chip chip-neutral';
+          status.textContent = 'Fulfillment';
+          container.append(status);
+          return container;
+        }
         status.textContent = row.inet_estado === 'creado' ? 'Creado'
-          : row.fulfillment ? 'No aplica · Fulfillment'
-            : ({ error: 'Con error', revision: 'En revisión', enviando: 'Enviando', pendiente: 'Pendiente' }[row.inet_estado] || row.inet_estado || 'Pendiente');
-        container.append(status);
-        if (puedeCrearInet && row.inet_error && ['error', 'pendiente'].includes(row.inet_estado)) {
-          const detail = document.createElement('p');
-          detail.className = 'mt-2 max-w-sm whitespace-pre-wrap break-words text-xs leading-relaxed text-danger-ink';
-          detail.textContent = row.inet_error;
+          : ({ error: 'Con error', revision: 'En revisión', enviando: 'Enviando', pendiente: 'Pendiente' }[row.inet_estado] || row.inet_estado || 'Pendiente');
+        const tieneDetalle = puedeCrearInet && row.inet_error
+          && ['error', 'pendiente'].includes(row.inet_estado);
+        if (!tieneDetalle) container.append(status);
+        if (tieneDetalle) {
+          const tipo = tipoErrorInet(row.inet_error);
+          const detail = document.createElement('button');
+          detail.type = 'button';
+          detail.className = 'btn btn-danger btn-sm';
+          detail.textContent = tipo;
+          detail.setAttribute('aria-label', `Ver error de ${tipo.toLowerCase()} del pedido ${row.pedido}`);
+          detail.addEventListener('click', event => {
+            event.stopPropagation();
+            showInetError(row.inet_error, row.pedido, tipo);
+          });
           container.append(detail);
         }
         if (puedeCrearInet && !row.fulfillment && !esPedidoCancelado(row.estado_anymarket)
@@ -463,6 +478,13 @@ function showInetModal(message, pedido) {
   detail.className = 'rounded-xl border border-danger/20 bg-danger-soft p-4 text-sm leading-relaxed text-danger-ink whitespace-pre-wrap break-words';
   detail.textContent = message;
   openModal('inet-modal', 'No se pudo crear el pedido', `Pedido ${pedido} · Detalle de la operación en I-NET`, detail);
+}
+
+function showInetError(message, pedido, tipo) {
+  const detail = document.createElement('div');
+  detail.className = 'rounded-xl border border-danger/20 bg-danger-soft p-4 text-sm leading-relaxed text-danger-ink whitespace-pre-wrap break-words';
+  detail.textContent = message;
+  openModal('inet-modal', `Error de ${tipo.toLowerCase()}`, `Pedido ${pedido} · Detalle de I-NET`, detail);
 }
 
 function showInetHistory(intentos, pedido, pedidoUuid) {
