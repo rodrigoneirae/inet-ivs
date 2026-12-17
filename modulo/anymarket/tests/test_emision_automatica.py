@@ -68,6 +68,24 @@ class EmisionAutomaticaTests(TestCase):
         guardar_pedido(datos_pedido(1), inicio_sync)
         self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
 
+    def test_sincronizador_sin_emision_no_revoca_elegibilidad_compartida(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        actualizado = datos_pedido(1)
+        actualizado['status'] = 'CANCELED'
+        with override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=False):
+            guardar_pedido(actualizado, inicio_sync)
+        pedido = Pedido.objects.get(anymarket_id=1)
+        self.assertEqual(pedido.estado, 'CANCELED')
+        self.assertTrue(pedido.auto_inet_elegible)
+        self.assertTrue(pedido.auto_inet_revisable)
+        # El emisor comprueba el estado actual, no solo la bandera.
+        with patch('modulo.anymarket.services.emision_automatica.crear_pedido') as emitir:
+            self.assertEqual(crear_documentos_nuevos(), 0)
+            emitir.assert_not_called()
+        guardar_pedido(actualizado, inicio_sync)
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+
     def test_tipo_documento_que_llega_despues_habilita_emision(self) -> None:
         inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
         sin_tipo = datos_pedido(1)

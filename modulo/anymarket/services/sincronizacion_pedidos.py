@@ -111,17 +111,21 @@ def guardar_pedido(datos: dict[str, Any], inicio: datetime) -> None:
             )
         else:
             pedido.creado_en, pedido.estado, pedido.datos = fecha, estado, datos
-            # Las reservas previas al despliegue ya no deben reactivarse.
-            if pedido.auto_inet_elegible and not pedido.auto_inet_reservado:
-                pedido.auto_inet_revisable = True
-            pedido.auto_inet_elegible = (
-                elegible and pedido.auto_inet_revisable
-                and pedido.inet_estado == 'pendiente'
-                and not pedido.auto_inet_reservado
-                and not pedido.intentos_inet.exists()
-            )
-            pedido.save(update_fields=['creado_en', 'estado', 'datos', 'auto_inet_elegible',
-                                       'auto_inet_revisable'])
+            campos = ['creado_en', 'estado', 'datos']
+            if settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
+                # Un sincronizador de desarrollo con emisión desactivada puede
+                # compartir la BD: no debe revocar la elegibilidad de producción.
+                # Las reservas previas al despliegue ya no deben reactivarse.
+                if pedido.auto_inet_elegible and not pedido.auto_inet_reservado:
+                    pedido.auto_inet_revisable = True
+                pedido.auto_inet_elegible = (
+                    elegible and pedido.auto_inet_revisable
+                    and pedido.inet_estado == 'pendiente'
+                    and not pedido.auto_inet_reservado
+                    and not pedido.intentos_inet.exists()
+                )
+                campos.extend(['auto_inet_elegible', 'auto_inet_revisable'])
+            pedido.save(update_fields=campos)
 
 
 def procesar_bloques(filtros: dict[str, str], inicio: datetime) -> None:

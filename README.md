@@ -280,6 +280,14 @@ La migración `anymarket.0016` no habilita pedidos históricos. Para revisar
 todos los guardados desde `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que no tengan
 intentos ni reservas, con la emisión activada, ejecuta primero:
 
+Si desarrollo y producción comparten PostgreSQL, un sincronizador con
+`ANYMARKET_AUTO_DOCUMENTOS_ENABLED=false` no revoca la elegibilidad de pedidos
+existentes, pero los pedidos importados por primera vez desde ese entorno quedan
+sin autorización automática. Despliega la corrección en ambos entornos y usa la
+previsualización siguiente para identificar los que requieren revisión explícita.
+Comprueba también que `ANYMARKET_ENABLED=true` esté presente en `web`, `worker`
+y `beat` de producción y que estos últimos estén ejecutándose.
+
 ```bash
 python manage.py revisar_elegibilidad_inet
 ```
