@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.db import connections
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import load_workbook
 from ..models import ConfiguracionCanalInet, Pedido, Sincronizacion
 from ..services import AnyMarketError, consultar_pedidos, guardar_pedido, reconciliar, sincronizar
@@ -211,6 +212,27 @@ class PedidosVistaTests(TestCase):
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
         self.client.force_login(self.usuario)
         self.assertEqual(self.client.get(self.url).json()['resultados'], [])
+
+    @patch('modulo.anymarket.views.api.folios_pedidos_inet')
+    def test_listado_muestra_folio_sii_o_cero(self, consultar_folios: MagicMock) -> None:
+        self.usuario.user_permissions.add(
+            Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'),
+        )
+        self.client.force_login(self.usuario)
+        creado = Pedido.objects.create(
+            anymarket_id=1, creado_en=timezone.now(), estado='PAID_WAITING_SHIP',
+            datos={'marketPlaceNumber': '2619'}, inet_estado='creado',
+            inet_numero='239', inet_tipo_documento='726',
+        )
+        Pedido.objects.create(
+            anymarket_id=2, creado_en=timezone.now(), estado='PAID_WAITING_SHIP',
+            datos={'marketPlaceNumber': 'otro'},
+        )
+        consultar_folios.return_value = {creado.pk: 12}
+        filas = self.client.get(self.url).json()['resultados']
+        self.assertEqual({fila['numero']: fila['folio_sii'] for fila in filas},
+                         {'2619': 12, 'otro': 0})
+        consultar_folios.assert_called_once()
 
     def test_estado_sincronizacion_en_api(self) -> None:
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))

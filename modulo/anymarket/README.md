@@ -231,6 +231,12 @@ ni solicitudes históricas.
   pulsar **Conciliar** junto a un pedido en revisión: ejecuta la misma
   comprobación para ese pedido mediante `POST /api/v1/pedidos/<uuid>/inet/conciliar/`
   (con sesión y CSRF). No es una tarea programada ni un reenvío.
+- El listado consulta en una sola lectura por página `dbo.ATECLIEN` para mostrar
+  el **Folio SII** (`AteNum`) actual de cada atención creada. Comprueba
+  referencia, OC, tipo y número de atención antes de asociarlo. Muestra `0`
+  cuando la atención aún no tiene folio, y «No disponible» si la consulta falla
+  o la coincidencia no es inequívoca. Requiere acceso SQL Server de lectura;
+  no modifica `Pedido`, no almacena folios ni envía documentos.
 - Ejecutar `python manage.py migrate anymarket` (migración aditiva
   `0007_configuracioncanalinet`: nueva tabla; no modifica pedidos existentes).
 - El permiso específico es `anymarket.administrar_canales_inet`. No se concede por

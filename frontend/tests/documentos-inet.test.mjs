@@ -73,8 +73,10 @@ async function iniciar(opciones = {}) {
 }
 
 function acciones(tabla, doc = registro) {
-  return tabla.configuracion.columns.find(c => c.title === 'Acciones')
-    .formatter({ getRow: () => ({ getData: () => doc }) }).children;
+  const celda = { getRow: () => ({ getData: () => doc }) };
+  const detalle = tabla.configuracion.columns.find(c => c.title === 'Detalle').formatter(celda);
+  const estado = tabla.configuracion.columns.find(c => c.title === 'I-NET').formatter(celda);
+  return [detalle, ...estado.children.filter(n => n.type === 'button')];
 }
 
 function descendientes(nodo) {
@@ -94,14 +96,55 @@ test('documentos muestra tabla responsiva, paginación y texto no interpretable 
   assert.equal(app.el('documentos-siguiente').disabled, false);
   const celda = app.tablas[0].configuracion.columnDefaults.formatter({ getValue: () => registro.cliente });
   assert.equal(celda.textContent, registro.cliente);
+  const columnas = Array.from(app.tablas[0].configuracion.columns, c => c.title);
+  assert.deepEqual(columnas.slice(1, columnas.indexOf('Atención')),
+    ['OC / Referencia', 'Cliente', 'Fecha', 'Ítems', 'Venta', 'Operación', 'Documento solicitado']);
+  assert.deepEqual(columnas.slice(columnas.indexOf('Atención'), columnas.indexOf('I-NET')),
+    ['Atención', 'Tipo', 'Número I-NET']);
+  assert.ok(columnas.indexOf('Log') > columnas.indexOf('I-NET'));
+});
+
+test('Log abre directamente el historial del registro, sin enviar nada', async () => {
+  const app = await iniciar();
+  await app.panel.abrir();
+  const columna = app.tablas[0].configuracion.columns.find(c => c.title === 'Log');
+  const botonLog = columna.formatter({ getRow: () => ({ getData: () => registro }) });
+  assert.equal(botonLog.textContent, 'Ver log');
+  await botonLog.listeners.click();
+  assert.equal(app.peticiones.at(-1), `/api/v1/documentos-inet/${registro.uuid}/`);
+  assert.equal(app.modales.at(-1).id, 'documentos-modal');
+  const historial = app.modales.at(-1).contenido.children.find(n => n.attributes.role === 'tabpanel'
+    && n.attributes['aria-labelledby']?.endsWith('tab-2'));
+  assert.equal(historial.hidden, false);
+  assert.equal(app.envios.length, 0);
+});
+
+test('sin registros usa el mensaje de la tabla, sin una tarjeta adicional', async () => {
+  const app = await iniciar();
+  app.resultado.resultados = [];
+  app.resultado.total = 0;
+  app.resultado.paginas = 1;
+  app.resultado.cola_habilitada = false;
+  await app.panel.abrir();
+  assert.equal(app.el('documentos-cola').textContent, 'Envío automático deshabilitado');
+  assert.equal(app.tablas[0].configuracion.placeholder, 'Sin registros recibidos.');
+  app.filtros.set('estado', 'E');
+  await app.panel.abrir();
+  assert.equal(app.tablas.at(-1).configuracion.placeholder, 'No hay documentos que coincidan con los filtros.');
 });
 
 test('filtros se consultan en servidor y se conservan al cambiar página', async () => {
   const app = await iniciar();
-  app.filtros.set('documento', '771');
-  app.filtros.set('origen', '0');
   await app.panel.abrir();
-  app.filtros.set('documento', '759');
+  const columnas = app.tablas[0].configuracion.columns;
+  const operacion = columnas.find(c => c.title === 'Operación').headerFilter();
+  const documento = columnas.find(c => c.title === 'Documento solicitado').headerFilter();
+  operacion.value = '0';
+  operacion.listeners.change();
+  documento.value = '771';
+  documento.listeners.change();
+  await app.panel.abrir();
+  assert.equal(app.tablas.at(-1).configuracion.columns.find(c => c.title === 'Operación').headerFilter().value, '0');
   await app.el('documentos-siguiente').listeners.click();
   const consulta = new URLSearchParams(app.peticiones.at(-1).split('?')[1]);
   assert.equal(consulta.get('pagina'), '2');

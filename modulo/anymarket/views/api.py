@@ -17,6 +17,7 @@ from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado, 
 from modulo.anymarket.services.auditoria_inet import AuditoriaInetError, descifrar_mensaje
 from modulo.anymarket.services.canales import codigo_canal, con_canal
 from modulo.anymarket.services.conciliacion_inet import ConciliacionNoDisponible, conciliar_pedido
+from modulo.anymarket.services.folios_inet import folios_pedidos_inet
 
 logger = logging.getLogger(__name__)
 
@@ -134,12 +135,14 @@ def pedidos(request: HttpRequest) -> JsonResponse:
     pagina = Paginator(queryset, 20).get_page(request.GET.get('page'))
     results = []
     puede_ver_error_inet = request.user.has_perm('anymarket.change_pedido')
+    pedidos_pagina = list(pagina)
+    folios = folios_pedidos_inet(pedidos_pagina)
     canales_boleta = {
         canal.casefold() for canal in ConfiguracionCanalInet.objects.filter(
             activa=True, boleta_si_falta_tipo=True,
         ).values_list('canal', flat=True)
     }
-    for pedido in pagina:
+    for pedido in pedidos_pagina:
         datos = pedido.datos
         buyer = datos.get('buyer') or {}
         canal = codigo_canal(datos)
@@ -153,8 +156,9 @@ def pedidos(request: HttpRequest) -> JsonResponse:
                         'items': pedido.cantidad_items,
                           'total': datos.get('total'), 'estado': datos.get('marketPlaceStatus'),
                           'estado_anymarket': pedido.estado,
-                         'inet_estado': pedido.inet_estado, 'inet_numero': pedido.inet_numero,
-                         'inet_tipo_documento': pedido.inet_tipo_documento,
+                          'inet_estado': pedido.inet_estado, 'inet_numero': pedido.inet_numero,
+                          'inet_tipo_documento': pedido.inet_tipo_documento,
+                          'folio_sii': folios.get(pedido.pk) if pedido.inet_estado == 'creado' else 0,
                           'documento_solicitado': ('no_aplica' if datos.get('fulfillment') is True
                                                   else tipo_venta),
                           'documento_por_canal': (datos.get('fulfillment') is not True

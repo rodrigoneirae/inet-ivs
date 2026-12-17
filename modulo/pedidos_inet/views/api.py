@@ -51,6 +51,7 @@ def _resumen(pedido: EncPedidoApi, *, puede_enviar: bool) -> dict[str, object]:
         'cliente': pedido.cliente_nombre, 'fecha': pedido.fecha_atencion,
         'estado': pedido.estado_envio, 'estado_descripcion': pedido.get_estado_envio_display(),
         'total': pedido.concepto_codigo_200, 'atencion': pedido.api_documento_atencion,
+        'tipo_creado': pedido.api_documento_codigo if pedido.estado_envio == 'E' else None,
         'numero': pedido.api_documento_numero, 'error': error_seguro(pedido, pedido.api_documento_error or ''),
         'puede_enviar': puede_enviar and _habilitado(pedido),
         'puede_reintentar': puede_reintentar,

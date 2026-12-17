@@ -336,7 +336,7 @@ function filtroDocumentoSolicitado() {
 function renderTable(data) {
   const columns = [
     ['Canal', 'canal', 140], ['OC', 'pedido', 120], ['Cliente', 'cliente', 170], ['Fecha', 'fecha', 140],
-    ['Ítems', 'items', 80], ['Venta', 'total', 110], ['Status', 'estado', 110], ['Estado', 'fulfillment', 110],
+    ['Ítems', 'items', 80], ['Venta', 'total', 110], ['Status', 'estado', 110],
   ];
   if (table) table.destroy();
   table = new Tabulator('#orders-table', {
@@ -345,10 +345,12 @@ function renderTable(data) {
       fecha: row.fecha_local ?? '—', items: row.items, total: row.total ?? '—',
       estado: esPedidoCancelado(row.estado_anymarket) ? 'Cancelado' : row.estado ?? '—',
       estado_anymarket: row.estado_anymarket,
-      fulfillment: row.fulfillment ? 'Fulfillment' : '',
-      uuid: row.uuid, inet_estado: row.inet_estado, inet_numero: row.inet_numero,
+      fulfillment: row.fulfillment === true,
+      uuid: row.uuid, inet_estado: row.inet_estado,
       inet_error: row.inet_error,
-      inet_tipo_documento: row.inet_tipo_documento,
+      tipo: row.inet_estado === 'creado' ? row.inet_tipo_documento || 'No disponible' : '—',
+      atencion: row.inet_estado === 'creado' ? row.inet_numero || '—' : '—',
+      folio_sii: row.folio_sii === null ? 'No disponible' : String(row.folio_sii ?? 0),
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
         : row.documento_solicitado === 'boleta'
           ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
@@ -371,20 +373,18 @@ function renderTable(data) {
     columns: [...columns.map(([label, field, minWidth]) => ({
       title: `${label}${order === field ? (direction === 'asc' ? ' ▲' : ' ▼') : ''}`,
       field, minWidth,
-      ...(field === 'fulfillment' ? { formatter: cell => {
-        const row = cell.getRow().getData();
-        const span = document.createElement('span');
-        const documento = row.inet_estado === 'creado'
-          ? `Tipo: ${row.inet_tipo_documento || 'No disponible'} · N.º doc./atención: ${row.inet_numero}` : '';
-        span.textContent = [row.fulfillment, documento].filter(Boolean).join(' · ');
-        return span;
-      } } : {}),
       ...(field === 'canal' ? { headerFilter: filterHeader(field, data.canales, canal), headerFilterFunc: () => true } : {}),
       ...(field === 'estado' ? { headerFilter: filterHeader(field, data.estados, estado), headerFilterFunc: () => true } : {}),
     })), {
       title: 'Documento solicitado', field: 'documento_solicitado', minWidth: 155,
       headerSort: false, headerClick: () => {},
       headerFilter: filtroDocumentoSolicitado(), headerFilterFunc: () => true,
+    }, {
+      title: 'Atención', field: 'atencion', minWidth: 110, headerSort: false, headerClick: () => {},
+    }, {
+      title: 'Tipo', field: 'tipo', minWidth: 110, headerSort: false, headerClick: () => {},
+    }, {
+      title: 'Folio SII', field: 'folio_sii', minWidth: 105, headerSort: false, headerClick: () => {},
     }, {
       title: 'I-NET', field: 'inet_estado', minWidth: 190, headerSort: false,
       formatter: cell => {

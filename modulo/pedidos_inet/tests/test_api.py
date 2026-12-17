@@ -69,6 +69,7 @@ class DocumentosApiTests(TestCase):
         self.assertEqual(documento['uuid'], str(self.pedido.uuid))
         self.assertEqual(documento['tipo'], 'Atención')
         self.assertEqual(documento['items'], 1)
+        self.assertIsNone(documento['tipo_creado'])
         self.assertFalse(documento['puede_enviar'])
         detalle = self.client.get(self.detalle).json()
         self.assertEqual(detalle['lineas'][0]['producto_ventas'], 'SKU-FICTICIO')
@@ -127,6 +128,7 @@ class DocumentosApiTests(TestCase):
         resultado = self.client.post(self.envio, {'confirmar': 'true'})
         self.assertEqual(resultado.status_code, 200)
         self.assertEqual(resultado.json()['documento']['atencion'], '123')
+        self.assertEqual(resultado.json()['documento']['tipo_creado'], '771')
         self.assertFalse(resultado.json()['documento']['puede_enviar'])
         documento = self.enviar.call_args.args[0]
         self.assertEqual(documento['Encabezado']['Facturacion']['DocumentoOrigen'], 0)

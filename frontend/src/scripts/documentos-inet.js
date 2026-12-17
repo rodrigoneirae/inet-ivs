@@ -11,6 +11,8 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
   let fechasListas = false;
   let contadorJson = 0;
   let filtrosAplicados = new URLSearchParams();
+  let filtroOperacion = '';
+  let filtroDocumento = '';
   const enviando = new Set();
   const texto = cell => nodo('span', cell.getValue() ?? '');
   const moneda = valor => valor === null || valor === undefined ? '—'
@@ -30,7 +32,41 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
     return elemento;
   }
 
-  function crearPestanas(contenedor, entradas) {
+  function filtroCabeceraOperacion() {
+    const selector = document.createElement('select');
+    selector.className = 'field';
+    selector.setAttribute('aria-label', 'Filtrar operación');
+    for (const [valor, etiqueta] of [['', 'Todas'], ['2', 'Pedidos'], ['0', 'Atenciones']]) {
+      const opcion = document.createElement('option');
+      opcion.value = valor;
+      opcion.textContent = etiqueta;
+      selector.append(opcion);
+    }
+    selector.value = filtroOperacion;
+    selector.addEventListener('change', () => { filtroOperacion = selector.value; cargar(); });
+    for (const evento of ['click', 'keydown', 'pointerdown']) {
+      selector.addEventListener(evento, event => event.stopPropagation());
+    }
+    return selector;
+  }
+
+  function filtroCabeceraDocumento() {
+    const entrada = document.createElement('input');
+    entrada.type = 'number';
+    entrada.min = '1';
+    entrada.max = '999';
+    entrada.className = 'field';
+    entrada.placeholder = 'Todos';
+    entrada.value = filtroDocumento;
+    entrada.setAttribute('aria-label', 'Filtrar código de documento solicitado');
+    entrada.addEventListener('change', () => { filtroDocumento = entrada.value; cargar(); });
+    for (const evento of ['click', 'keydown', 'pointerdown']) {
+      entrada.addEventListener(evento, event => event.stopPropagation());
+    }
+    return entrada;
+  }
+
+  function crearPestanas(contenedor, entradas, inicial = 0) {
     const id = `documentos-tabs-${++contadorJson}`;
     const barra = nodo('div', '', 'documentos-tabs');
     barra.setAttribute('role', 'tablist');
@@ -68,7 +104,7 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
       });
     }
     contenedor.append(barra, ...entradas.map(([, panel]) => panel));
-    seleccionar(0);
+    seleccionar(inicial);
   }
 
   function agregarVisorJson(contenedor, ruta, etiqueta = 'Ver JSON enviado / respuesta') {
@@ -174,7 +210,7 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
     cancelar.focus();
   }
 
-  async function mostrarDetalle(uuid) {
+  async function mostrarDetalle(uuid, pestañaInicial = 0) {
     try {
       const datos = await (await request(`/api/v1/documentos-inet/${uuid}/`)).json();
       const doc = datos.documento;
@@ -261,7 +297,7 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
             ],
           });
         }], ['Historial', actividad],
-      ]);
+      ], pestañaInicial);
       const pie = nodo('footer', '', 'documentos-toolbar border-t border-line');
       pie.append(nodo('p', 'Consulta y trazabilidad del documento', 'text-xs text-ink-muted'));
       if (doc.puede_enviar && !enviando.has(doc.uuid)) pie.append(boton('Enviar a I-NET…', () => confirmarEnvio(doc)));
@@ -275,6 +311,10 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
     const version = ++secuencia;
     const filtros = conservar ? new URLSearchParams(filtrosAplicados)
       : new URLSearchParams(new FormData(el('documentos-filtros')));
+    if (filtroOperacion) filtros.set('origen', filtroOperacion);
+    else filtros.delete('origen');
+    if (filtroDocumento) filtros.set('documento', filtroDocumento);
+    else filtros.delete('documento');
     filtros.set('pagina', String(siguiente));
     el('documentos-tabla').setAttribute('aria-busy', 'true');
     try {
@@ -285,41 +325,61 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
       pagina = datos.pagina;
       paginas = datos.paginas;
       el('documentos-paginacion').textContent = `${datos.total} documentos · Página ${pagina} de ${paginas}`;
-      el('documentos-cola').textContent = datos.cola_habilitada ? 'Cola habilitada' : 'Envíos deshabilitados';
+      const indicadorCola = el('documentos-cola');
+      indicadorCola.textContent = datos.cola_habilitada ? 'Envío automático habilitado' : 'Envío automático deshabilitado';
+      indicadorCola.className = `chip ${datos.cola_habilitada ? 'chip-success' : 'chip-warning'}`;
+      const hayFiltros = [...filtrosAplicados.values()].some(Boolean);
       el('documentos-anterior').disabled = pagina <= 1;
       el('documentos-siguiente').disabled = pagina >= paginas;
       if (tabla) tabla.destroy();
       tabla = new Tabulator('#documentos-tabla', {
         data: datos.resultados, layout: 'fitColumns', responsiveLayout: 'collapse',
-        placeholder: 'No hay documentos que coincidan con los filtros.',
+        placeholder: datos.total === 0 && !hayFiltros
+          ? 'Sin registros recibidos.'
+          : 'No hay documentos que coincidan con los filtros.',
         columnDefaults: { formatter: texto, headerSort: false },
         columns: [
           { title: '', formatter: 'responsiveCollapse', width: 36, minWidth: 36, responsive: 0, resizable: false },
-          { title: 'Operación', field: 'tipo', minWidth: 105 },
-          { title: 'Tipo doc.', field: 'documento', minWidth: 90 },
-          { title: 'Referencia / OC', field: 'referencia', minWidth: 170, formatter: cell => {
+          { title: 'OC / Referencia', field: 'orden_compra', minWidth: 165, formatter: cell => {
             const doc = cell.getRow().getData();
-            const referencia = nodo('div', doc.referencia || '—');
-            if (doc.orden_compra) referencia.append(nodo('div', `OC: ${doc.orden_compra}`, 'text-xs text-ink-muted'));
+            const referencia = nodo('div', doc.orden_compra || doc.referencia || '—');
+            if (doc.orden_compra && doc.referencia) referencia.append(
+              nodo('div', doc.referencia, 'break-words text-xs text-ink-muted'),
+            );
             return referencia;
           } },
           { title: 'Cliente', field: 'cliente', minWidth: 170 },
-          { title: 'Fecha atención', field: 'fecha', minWidth: 125 },
+          { title: 'Fecha', field: 'fecha', minWidth: 125 },
           { title: 'Ítems', field: 'items', minWidth: 70 },
-          { title: 'Total', field: 'total', minWidth: 100, formatter: cell => nodo('span', moneda(cell.getValue())) },
-          { title: 'Estado', field: 'estado_descripcion', minWidth: 135, formatter: cell => {
+          { title: 'Venta', field: 'total', minWidth: 100, formatter: cell => nodo('span', moneda(cell.getValue())) },
+          { title: 'Operación', field: 'tipo', minWidth: 135,
+            headerFilter: filtroCabeceraOperacion, headerFilterFunc: () => true },
+          { title: 'Documento solicitado', field: 'documento', minWidth: 155,
+            headerFilter: filtroCabeceraDocumento, headerFilterFunc: () => true },
+          { title: 'Atención', field: 'atencion', minWidth: 110, formatter: cell =>
+            nodo('span', cell.getValue() || '—') },
+          { title: 'Tipo', field: 'tipo_creado', minWidth: 95, formatter: cell =>
+            nodo('span', cell.getValue() ?? '—') },
+          { title: 'Número I-NET', field: 'numero', minWidth: 120, formatter: cell =>
+            nodo('span', cell.getValue() || '—') },
+          { title: 'I-NET', field: 'estado_descripcion', minWidth: 135, formatter: cell => {
             const doc = cell.getRow().getData();
-            return nodo('span', doc.estado_descripcion, `chip ${doc.estado === 'E' ? 'chip-success' : ['ER', 'RV'].includes(doc.estado) ? 'chip-danger' : 'chip-neutral'}`);
+            const estado = nodo('div', '', 'flex flex-wrap items-center gap-2');
+            estado.append(nodo('span', doc.estado_descripcion,
+              `chip ${doc.estado === 'E' ? 'chip-success' : ['ER', 'RV'].includes(doc.estado) ? 'chip-danger' : 'chip-neutral'}`));
+            if (doc.puede_enviar && !enviando.has(doc.uuid)) estado.append(boton('Enviar a I-NET…', () => confirmarEnvio(doc)));
+            if (doc.puede_reintentar && !enviando.has(doc.uuid)) estado.append(boton('Reintentar…', () => confirmarEnvio(doc, true)));
+            return estado;
           } },
-          { title: 'Atención I-NET', field: 'atencion', minWidth: 130 },
-          { title: 'Número I-NET', field: 'numero', minWidth: 130 },
-          { title: 'Acciones', minWidth: 180, responsive: 0, formatter: cell => {
+          { title: 'Log', minWidth: 105, responsive: 0, formatter: cell => {
             const doc = cell.getRow().getData();
-            const acciones = nodo('div', '', 'flex flex-wrap gap-2');
-            acciones.append(boton('Ver detalle', () => mostrarDetalle(doc.uuid)));
-            if (doc.puede_enviar && !enviando.has(doc.uuid)) acciones.append(boton('Enviar a I-NET…', () => confirmarEnvio(doc)));
-            if (doc.puede_reintentar && !enviando.has(doc.uuid)) acciones.append(boton('Reintentar…', () => confirmarEnvio(doc, true)));
-            return acciones;
+            const ver = boton('Ver log', () => mostrarDetalle(doc.uuid, 2));
+            ver.setAttribute('aria-label', `Ver log I-NET de ${doc.referencia || doc.uuid}`);
+            return ver;
+          } },
+          { title: 'Detalle', minWidth: 105, responsive: 0, formatter: cell => {
+            const doc = cell.getRow().getData();
+            return boton('Ver detalle', () => mostrarDetalle(doc.uuid));
           } },
         ],
       });

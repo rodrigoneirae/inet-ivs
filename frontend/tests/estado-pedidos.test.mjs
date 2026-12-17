@@ -72,6 +72,52 @@ test('fulfillment se muestra sin ningún botón I-NET', async () => {
   });
   assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment']);
   assert.equal(opciones.data[0].documento_solicitado, 'Fulfillment');
+  assert.equal(opciones.data[0].tipo, '—');
+  assert.equal(opciones.data[0].atencion, '—');
+  assert.equal(opciones.data[0].folio_sii, '0');
+  assert.equal(opciones.columns.some(columna => columna.title === 'Estado'), false);
+});
+
+test('el tipo y la atención creada tienen columnas separadas', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
+    origen.indexOf('function openModal('));
+  let opciones;
+  const contexto = {
+    Tabulator: class {
+      constructor(_selector, config) { opciones = config; }
+      destroy() {}
+    },
+    esPedidoCancelado, tipoErrorInet, channel: valor => valor,
+    filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
+    document: { createElement: () => ({ textContent: '' }) },
+    puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
+    canal: '', estado: '',
+  };
+  vm.runInNewContext(`${codigo}\nrenderTable({
+    resultados: [{uuid: 'prueba', numero: 'OC-1', inet_estado: 'creado',
+      inet_tipo_documento: '756', inet_numero: '272', folio_sii: 12}],
+    canales: [], estados: [],
+  });`, contexto);
+  assert.ok(opciones.columns.some(columna => columna.title === 'Tipo'));
+  assert.ok(opciones.columns.some(columna => columna.title === 'Atención'));
+  assert.ok(opciones.columns.some(columna => columna.title === 'Folio SII'));
+  assert.deepEqual(Array.from(opciones.columns, columna => columna.title).filter(
+    titulo => ['Atención', 'Tipo', 'Folio SII'].includes(titulo),
+  ), ['Atención', 'Tipo', 'Folio SII']);
+  assert.equal(opciones.data[0].tipo, '756');
+  assert.equal(opciones.data[0].atencion, '272');
+  assert.equal(opciones.data[0].folio_sii, '12');
+  vm.runInNewContext(`renderTable({
+    resultados: [{uuid: 'prueba', numero: 'OC-1', inet_estado: 'creado', folio_sii: null}],
+    canales: [], estados: [],
+  });`, contexto);
+  assert.equal(opciones.data[0].folio_sii, 'No disponible');
+  vm.runInNewContext(`renderTable({
+    resultados: [{uuid: 'prueba', numero: 'OC-1', inet_estado: 'creado', folio_sii: 0}],
+    canales: [], estados: [],
+  });`, contexto);
+  assert.equal(opciones.data[0].folio_sii, '0');
 });
 
 test('pedido en revisión ofrece conciliación sin llamar al envío comercial', async () => {
