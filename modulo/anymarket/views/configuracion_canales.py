@@ -13,7 +13,7 @@ from ..forms.configuracion_canales import ConfiguracionCanalInetForm
 from ..models import ConfiguracionCanalInet, Pedido
 from ..services.configuracion_canales import parametros_generales
 from ..services.importes_inet import ImportePedidoError
-from ..services.canales import codigo_canal, con_canal
+from ..services.canales import codigo_canal, con_canal, nombre_canal
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,7 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
         'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
         'total': pagina.paginator.count,
         'canales': [canal for canal in canales if isinstance(canal, str) and canal.strip()],
+        'nombres_canales': {canal: nombre_canal(canal) for canal in canales if isinstance(canal, str)},
         'metodos_pago': {canal: sorted(valores.values(), key=str.casefold)
                          for canal, valores in metodos.items()},
         'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,

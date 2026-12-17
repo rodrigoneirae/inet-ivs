@@ -164,6 +164,30 @@ test('la selección del rango y la búsqueda solicitan pedidos automáticamente'
   assert.equal(paths.filter(path => path.startsWith('/api/v1/pedidos/?')).length, 2);
 });
 
+test('filtro I-NET consulta al servidor y se conserva al cambiar de página', async () => {
+  const paths = [];
+  const { context, element } = createContext({
+    FormData: class {
+      constructor() { return new Map([['inet_estado', element('#filtro-inet-estado').value]]); }
+    },
+    fetch: async path => {
+      paths.push(path);
+      return { ok: true, json: async () => ({
+        resultados: [], pagina: path.includes('page=2') ? 2 : 1, paginas: 2,
+        total: 21, canales: [], estados: [], sincronizaciones: {},
+      }) };
+    },
+  });
+  context.Tabulator = class { constructor() {} };
+  await run(context);
+  element('#filtro-inet-estado').value = 'error';
+  await element('#filtro-inet-estado').listeners.change();
+  assert.ok(paths.at(-1).includes('inet_estado=error'));
+  await element('#next').listeners.click();
+  assert.ok(paths.at(-1).includes('inet_estado=error'));
+  assert.ok(paths.at(-1).includes('page=2'));
+});
+
 test('el formulario muestra la sesión tras una respuesta asíncrona', async () => {
   const { context, element } = createContext();
   await run(context);

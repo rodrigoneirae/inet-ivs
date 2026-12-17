@@ -12,9 +12,13 @@
       <p id="canales-catalogos-aviso" class="mt-2 text-sm text-ink-muted" role="status" aria-live="polite"></p>
     </div>
     <div>
-      <label class="field-label" for="canales-canal">Canal o tienda (accountName para Shopify)</label>
-      <input id="canales-canal" name="canal" list="canales-opciones" class="field" maxlength="100" placeholder="Ej.: shopify" required />
-      <datalist id="canales-opciones"></datalist>
+      <label class="field-label" for="canales-canal">Canal o tienda</label>
+      <select id="canales-canal" name="canal" class="field" required aria-describedby="canales-canal-ayuda">
+        <option value="">Cargando canales…</option>
+      </select>
+      <label class="field-label mt-2" for="canales-canal-manual" id="canales-canal-manual-etiqueta" hidden>Código del canal</label>
+      <input id="canales-canal-manual" class="field" maxlength="100" placeholder="Código original de AnyMarket" hidden disabled />
+      <p id="canales-canal-ayuda" class="mt-1 text-xs text-ink-muted">En Shopify se usa el accountName exacto de la tienda. Si aún no aparece, elige «Otro canal» y escribe su código original.</p>
     </div>
     <div>
       <label class="field-label" for="canales-lista">Lista de precios</label>

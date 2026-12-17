@@ -77,7 +77,35 @@ test('pedido en revisión ofrece conciliación sin llamar al envío comercial', 
   });`, contexto);
   const celda = { getRow: () => ({ getData: () => opciones.data[0] }) };
   const contenido = opciones.columns.at(-1).formatter(celda);
-  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['revision', 'Conciliar', 'Historial I-NET']);
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['En revisión', 'Conciliar', 'Historial I-NET']);
   await contenido.children[1].click({ stopPropagation() {} });
   assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-prueba/inet/conciliar/']);
+});
+
+test('el error visible se presenta como texto, sin interpretar HTML', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
+    origen.indexOf('function openModal('));
+  let opciones;
+  const contexto = {
+    Tabulator: class { constructor(_selector, config) { opciones = config; } },
+    esPedidoCancelado, channel: valor => valor,
+    filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
+    document: { createElement: () => ({
+      textContent: '', children: [], append(elemento) { this.children.push(elemento); },
+      addEventListener() {},
+    }) },
+    puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
+    canal: '', estado: '',
+  };
+  vm.runInNewContext(`${codigo}\nrenderTable({
+    resultados: [{uuid: 'prueba', numero: 'OC-1', inet_estado: 'error',
+      inet_error: '<script>Rechazo</script>', estado_anymarket: 'PAID_WAITING_SHIP'}],
+    canales: [], estados: [],
+  });`, contexto);
+  const contenido = opciones.columns.at(-1).formatter({
+    getRow: () => ({ getData: () => opciones.data[0] }),
+  });
+  assert.equal(contenido.children[0].textContent, 'Con error');
+  assert.equal(contenido.children[1].textContent, '<script>Rechazo</script>');
 });

@@ -133,6 +133,7 @@ def pedidos(request: HttpRequest) -> JsonResponse:
         return JsonResponse({'error': 'Los filtros no son válidos.'}, status=400)
     pagina = Paginator(queryset, 20).get_page(request.GET.get('page'))
     results = []
+    puede_ver_error_inet = request.user.has_perm('anymarket.change_pedido')
     canales_boleta = {
         canal.casefold() for canal in ConfiguracionCanalInet.objects.filter(
             activa=True, boleta_si_falta_tipo=True,
@@ -158,7 +159,11 @@ def pedidos(request: HttpRequest) -> JsonResponse:
                                                   else tipo_venta),
                           'documento_por_canal': (datos.get('fulfillment') is not True
                                                    and solicitado is None and tipo_venta == 'boleta'),
-                         'fulfillment': datos.get('fulfillment') is True})
+                          'fulfillment': datos.get('fulfillment') is True,
+                          'inet_error': (
+                              pedido.inet_error if puede_ver_error_inet
+                              and pedido.inet_estado in ('error', 'pendiente') else ''
+                          )})
     canales = list(con_canal(Pedido.objects).exclude(codigo_canal__isnull=True).exclude(codigo_canal='')
                    .values_list('codigo_canal', flat=True).distinct().order_by('codigo_canal')[:200])
     estados = list(Pedido.objects.exclude(datos__marketPlaceStatus__isnull=True)

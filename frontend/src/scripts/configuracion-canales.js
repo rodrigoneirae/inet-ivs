@@ -14,6 +14,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   let facturas = [];
   let bodegas = [];
   let metodosPago = {};
+  let canales = [];
+  let nombresCanales = {};
   let filasPago = [];
   let configActual = null;
   let guardando = false;
@@ -42,6 +44,44 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       campo.append(opcion);
     }
     campo.value = String(valor);
+  }
+
+  function canalActual() {
+    return (el('canales-canal').value === '__manual__'
+      ? el('canales-canal-manual').value : el('canales-canal').value).trim();
+  }
+
+  function mostrarCanalManual() {
+    const manual = el('canales-canal').value === '__manual__';
+    el('canales-canal-manual').hidden = !manual;
+    el('canales-canal-manual').disabled = !manual;
+    el('canales-canal-manual').required = manual;
+    el('canales-canal-manual-etiqueta').hidden = !manual;
+    mostrarMetodos();
+  }
+
+  function opcionesCanal(config) {
+    const select = el('canales-canal');
+    select.replaceChildren();
+    const agregar = (valor, etiqueta) => {
+      const opcion = document.createElement('option');
+      opcion.value = valor;
+      opcion.textContent = etiqueta;
+      select.append(opcion);
+    };
+    agregar('', 'Selecciona un canal observado');
+    for (const canal of canales) {
+      const nombre = nombresCanales[canal] || canal;
+      agregar(canal, nombre.toLowerCase() === canal.toLowerCase() ? canal : `${nombre} · ${canal}`);
+    }
+    const guardado = config?.canal || '';
+    if (guardado && !canales.some(canal => canal.toLowerCase() === guardado.toLowerCase())) {
+      agregar(guardado, `${guardado} · Configurado (sin pedidos recientes)`);
+    }
+    agregar('__manual__', 'Otro canal (escribir código)');
+    select.value = guardado || '';
+    el('canales-canal-manual').value = '';
+    mostrarCanalManual();
   }
 
   function agregarMetodo(metodo = '', codigo = '') {
@@ -88,7 +128,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   function mostrarMetodos() {
     filasPago = [];
     el('canales-metodos').replaceChildren();
-    const canal = el('canales-canal').value.trim().toLowerCase();
+    const canal = canalActual().toLowerCase();
     const pagoUnico = canal === 'mercado_livre';
     el('canales-metodos-seccion').hidden = pagoUnico;
     el('canales-pago-etiqueta').textContent = pagoUnico
@@ -114,8 +154,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   function editar(config = null) {
     editando = config?.uuid || null;
     configActual = config;
-    el('canales-canal').value = config?.canal || '';
-    mostrarMetodos();
+    opcionesCanal(config);
     opciones('canales-lista', listas, config?.lista_precio ?? generales.lista_precio);
     opciones('canales-pago', pagos, config?.forma_pago ?? generales.forma_pago);
     opciones('canales-cupon', [{ codigo: '', nombre: 'Sin configurar' }, ...pagos],
@@ -163,6 +202,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       facturas = datos.documentos_factura || [];
       bodegas = datos.bodegas || [];
       metodosPago = datos.metodos_pago || {};
+      canales = datos.canales || [];
+      nombresCanales = datos.nombres_canales || {};
       el('canales-catalogos-aviso').textContent = datos.aviso_catalogos
         || (!listas.length || !pagos.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
           ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
@@ -172,12 +213,6 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       el('canales-paginacion').textContent = `${datos.total} configuraciones · Página ${pagina} de ${paginas}`;
       el('canales-anterior').disabled = pagina <= 1;
       el('canales-siguiente').disabled = pagina >= paginas;
-      el('canales-opciones').replaceChildren();
-      for (const canal of datos.canales) {
-        const opcion = document.createElement('option');
-        opcion.value = canal;
-        el('canales-opciones').append(opcion);
-      }
       if (tabla) tabla.destroy();
       tabla = new Tabulator(el('canales-tabla'), {
         data: datos.resultados, layout: 'fitColumns', responsiveLayout: 'collapse',
@@ -245,13 +280,19 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     if (!guardando) editar();
   });
   el('canales-bodega').addEventListener('change', () => mostrarSucursal());
-  el('canales-canal').addEventListener('change', mostrarMetodos);
+  el('canales-canal').addEventListener('change', mostrarCanalManual);
+  el('canales-canal-manual').addEventListener('input', mostrarMetodos);
   el('canales-agregar-metodo').addEventListener('click', () => agregarMetodo());
   el('canales-anterior').addEventListener('click', () => cargar(pagina - 1));
   el('canales-siguiente').addEventListener('click', () => cargar(pagina + 1));
   el('canales-editor').addEventListener('submit', async event => {
     event.preventDefault();
     if (guardando) return;
+    if (!canalActual()) {
+      toast('Selecciona un canal o escribe su código original.', 'error');
+      el('canales-canal').focus();
+      return;
+    }
     const formasPago = {};
     for (const { entrada, select } of filasPago) {
       const metodo = entrada.value.trim().toLowerCase();
@@ -263,7 +304,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       formasPago[metodo] = Number(select.value);
     }
     const datos = {
-      canal: el('canales-canal').value,
+      canal: canalActual(),
       lista_precio: el('canales-lista').value,
       forma_pago: el('canales-pago').value,
       formas_pago: JSON.stringify(formasPago),

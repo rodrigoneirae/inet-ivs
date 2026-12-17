@@ -247,6 +247,40 @@ class PedidosVistaTests(TestCase):
         fila = self.client.get(self.url).json()['resultados'][0]
         self.assertEqual(fila['estado_anymarket'], 'CANCELED')
 
+    def test_filtro_inet_y_detalle_error_respetan_permiso(self) -> None:
+        self.usuario.user_permissions.add(
+            Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'),
+        )
+        self.client.force_login(self.usuario)
+        for numero, estado_inet in enumerate(('pendiente', 'creado', 'error', 'revision'), start=1):
+            Pedido.objects.create(
+                anymarket_id=numero, creado_en=datetime(2026, 10, 27, tzinfo=dt_timezone.utc),
+                estado='PAID_WAITING_SHIP', datos={'marketPlaceNumber': f'OC-{numero}'},
+                inet_estado=estado_inet, inet_error='Error interno de prueba',
+            )
+        for estado_inet, numero in (('pendiente', 1), ('creado', 2), ('error', 3), ('revision', 4)):
+            with self.subTest(estado=estado_inet):
+                respuesta = self.client.get(self.url, {'inet_estado': estado_inet})
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.json()['total'], 1)
+                fila = respuesta.json()['resultados'][0]
+                self.assertEqual(fila['numero'], f'OC-{numero}')
+                self.assertEqual(fila['inet_error'], '')
+        self.assertEqual(self.client.get(self.url, {'inet_estado': 'invalido'}).status_code, 400)
+        self.assertEqual(self.client.get(reverse('anymarket:exportar_pedidos'),
+                                         {'inet_estado': 'invalido'}).status_code, 400)
+        self.usuario.user_permissions.add(
+            Permission.objects.get(codename='change_pedido', content_type__app_label='anymarket'),
+        )
+        self.client.force_login(get_user_model().objects.get(pk=self.usuario.pk))
+        self.assertEqual(self.client.get(self.url, {'inet_estado': 'error'}).json()
+                         ['resultados'][0]['inet_error'], 'Error interno de prueba')
+        self.assertEqual(self.client.get(self.url, {'inet_estado': 'creado'}).json()
+                         ['resultados'][0]['inet_error'], '')
+        exportacion = self.client.get(reverse('anymarket:exportar_pedidos'), {'inet_estado': 'error'})
+        libro = load_workbook(BytesIO(b''.join(exportacion.streaming_content)), read_only=True)
+        self.assertEqual(len(list(libro.active.values)), 2)
+
     def test_fulfillment_muestra_no_aplica_y_no_es_documento_por_confirmar(self) -> None:
         self.usuario.user_permissions.add(Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'))
         self.client.force_login(self.usuario)

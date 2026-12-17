@@ -77,10 +77,12 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
         precio = (bruto / item['cantidad']).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
         if (precio * item['cantidad']).quantize(Decimal('1'), rounding=ROUND_HALF_UP) != bruto:
             raise ImportePedidoError('No se puede representar el precio bruto de una línea.')
-        precio_neto, neto_linea, iva_linea = _neto_e_iva_linea(bruto, item['cantidad'], precio)
+        precio_neto, _, iva_linea = _neto_e_iva_linea(bruto, item['cantidad'], precio)
         # I-NET suma los netos de las líneas antes de redondear los
         # conceptos del documento a pesos.
-        neto_total += neto_linea
+        # I-NET suma el neto unitario a cuatro decimales por cantidad antes
+        # de redondear el concepto 100 a pesos; no suma netos por línea a centavos.
+        neto_total += precio_neto * item['cantidad']
         lineas.append({'NroLinea': numero, 'ProductoVentas': item['producto'],
                        'Cantidad': float(item['cantidad']), 'PrecioLista': float(precio),
                        'PrecioBruto': float(precio), 'PrecioNeto': float(precio_neto),
@@ -105,7 +107,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     detalle_pago = [
         {'RDCodigo': codigo, 'RDReferencia': '' if plataforma == 'shopify' and metodo == 'tr'
          else referencia_pago, 'RDMoneda': 1, 'RDMonedaTasa': 1,
-         'RDMonto': format(monto, '.2f'), 'RecaudacionDet_extension': []}
+         'RDMonto': format(monto, '.2f'), 'RDCuotas': 1, 'RecaudacionDet_extension': []}
         for codigo, monto, metodo in pagos
     ]
     if importes.get('cupon'):
@@ -116,7 +118,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
         detalle_pago.append({
             'RDCodigo': parametros.forma_pago_cupon, 'RDReferencia': '', 'RDMoneda': 1,
             'RDMonedaTasa': 1, 'RDMonto': format(importes['cupon'], '.2f'),
-            'RecaudacionDet_extension': [],
+            'RDCuotas': 1, 'RecaudacionDet_extension': [],
         })
     return {'Encabezado': {
         'Referencias': {**referencias_pedido(pedido),

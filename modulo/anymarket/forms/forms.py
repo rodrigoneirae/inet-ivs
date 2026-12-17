@@ -14,6 +14,11 @@ class FiltrosPedidosForm(forms.Form):
         choices=[('', 'Todos'), ('factura', 'Factura'), ('boleta', 'Boleta'),
                  ('por_confirmar', 'Por confirmar'), ('no_aplica', 'No aplica (Fulfillment)')],
     )
+    inet_estado = forms.ChoiceField(
+        required=False,
+        choices=[('', 'Todos'), ('pendiente', 'Pendiente'), ('creado', 'Creado'),
+                 ('error', 'Con error'), ('enviando', 'Enviando'), ('revision', 'En revisión')],
+    )
 
     def clean(self) -> dict:
         datos = super().clean()

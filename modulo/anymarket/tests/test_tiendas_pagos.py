@@ -53,6 +53,30 @@ class TiendasYPagosTests(TestCase):
                          Decimal(str(linea['Iva'])))
         self.assertEqual(documento['Recaudacion']['Encabezado']['RETotalRecaudacion'], '137250.00')
 
+    def test_yaku_2619_suma_netos_sin_redondear_lineas_a_centavos(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='c52434-09', lista_precio=1, forma_pago=0,
+            formas_pago={'mercado pago tarjetas': 22},
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlaceNumber': '2619',
+            'items': [
+                {'sku': {'partnerId': f'producto-{indice}'}, 'amount': 1, 'total': bruto}
+                for indice, bruto in enumerate((8990, 9990, 9990, 9990), start=1)
+            ],
+            'total': 38960, 'payments': [{'method': 'Mercado Pago Tarjetas', 'value': 38960}],
+        }
+        documento = preparar_venta(self.pedido)
+        lineas = documento['Detalle']['LineasDetalle']
+        neto = sum(Decimal(str(linea['PrecioNeto'])) * Decimal(str(linea['Cantidad']))
+                   for linea in lineas)
+        self.assertEqual(neto, Decimal('32739.4958'))
+        self.assertEqual(sum(Decimal(str(linea['Iva'])) for linea in lineas), Decimal('6220.50'))
+        totales = {concepto['ConceptoCodigo']: concepto['ConceptoValor']
+                   for concepto in documento['Totales']['ConceptosTotales']}
+        self.assertEqual((totales[100], totales[160], totales[170], totales[200]),
+                         (32739, 32739, 6221, 38960))
+
     def test_tiendas_separadas_y_filtro_de_pedidos(self) -> None:
         self.assertEqual(codigo_canal(self.datos), 'c52434-09')
         Pedido.objects.create(
@@ -203,6 +227,7 @@ class TiendasYPagosTests(TestCase):
         }
         venta = preparar_venta(self.pedido)
         detalles = venta['Recaudacion']['Detalle']
+        self.assertTrue(all(detalle['RDCuotas'] == 1 for detalle in detalles))
         referencias = venta['Encabezado']['Referencias']
         self.assertEqual(referencias['NroOrdenCompra'], '000020225023064')
         self.assertTrue(referencias['ObservacionUno'].startswith('OC: 2000020225023064'))
@@ -228,6 +253,7 @@ class TiendasYPagosTests(TestCase):
             {'method': 'TR', 'value': 690},
         ]
         detalles = preparar_venta(self.pedido)['Recaudacion']['Detalle']
+        self.assertEqual([detalle['RDCuotas'] for detalle in detalles], [1, 1])
         self.assertEqual([(item['RDCodigo'], item['RDReferencia']) for item in detalles],
                          [(22, '2569'), (32, '')])
         self.pedido.datos['marketPlaceNumber'] = ''

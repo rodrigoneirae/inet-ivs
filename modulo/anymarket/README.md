@@ -121,9 +121,10 @@ Si I-NET rechaza el documento, se conserva el error para revisión y reintento
 manual. No se reenvía por sí solo.
 En documentos de precio bruto, las líneas informan precio bruto, precio neto e
 IVA con la precisión requerida por WSComercial. Para los conceptos de totales
-100 y 160 se suman primero los netos de las líneas y se redondea una sola vez
-a pesos; el IVA 170 es el total bruto menos ese neto. Redondear antes cada
-línea puede producir diferencias de un peso que I-NET rechaza. I-NET valida
+100 y 160 se suman los precios netos unitarios a cuatro decimales multiplicados
+por sus cantidades y se redondea una sola vez a pesos; el IVA 170 es el total
+bruto menos ese neto. Redondear antes cada línea a centavos puede producir
+diferencias de un peso que I-NET rechaza. I-NET valida
 el precio neto unitario desde el precio bruto a cuatro decimales y calcula
 el IVA de la línea desde ese neto y la cantidad; esos redondeos independientes
 pueden diferir en un centavo de `TotalLinea`. Si la diferencia supera un

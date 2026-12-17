@@ -462,7 +462,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 <div id="sync-status" class="flex flex-wrap gap-2" aria-live="polite"></div>
               </div>
 
-              <form id="filters" class="card mt-6 grid items-end gap-4 p-4 md:p-5 xl:grid-cols-[minmax(16rem,1fr)_minmax(18rem,1fr)_minmax(max-content,1fr)]">
+              <form id="filters" class="card mt-6 grid items-end gap-4 p-4 md:p-5 xl:grid-cols-[minmax(14rem,1fr)_minmax(14rem,1fr)_minmax(10rem,12rem)_max-content]">
                 <div class="min-w-0">
                   <div id="rango-fechas" hidden>
                     <label class="field-label" for="filtro-rango">Rango de fechas</label>
@@ -481,6 +481,17 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   <label class="field-label" for="filtro-busqueda">Buscar</label>
                   <input id="filtro-busqueda" name="busqueda" maxlength="100" class="field min-w-0" placeholder="Número de pedido o cliente" />
                 </div>
+                <div class="min-w-0">
+                  <label class="field-label" for="filtro-inet-estado">Estado I-NET</label>
+                  <select id="filtro-inet-estado" name="inet_estado" class="field">
+                    <option value="">Todos</option>
+                    <option value="pendiente">Pendientes</option>
+                    <option value="creado">Creados</option>
+                    <option value="error">Con error</option>
+                    <option value="enviando">Enviando</option>
+                    <option value="revision">En revisión</option>
+                  </select>
+                </div>
                 <div class="flex flex-wrap items-center gap-2 xl:justify-end">
                   <button type="button" id="sync" class="btn btn-danger" hidden>Ejecutar tarea</button>
                   <button type="button" id="export" class="btn btn-success">
@@ -494,7 +505,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
                   <div>
                     <h3 class="card-title">Resultados</h3>
-                    <p class="card-subtitle">Pulsa una cabecera para ordenar y usa los filtros de canal y estado.</p>
+                    <p class="card-subtitle">Pulsa una cabecera para ordenar y usa los filtros de canal, status y estado I-NET.</p>
                   </div>
                   <span id="pagination" class="chip chip-neutral">Cargando…</span>
                 </div>

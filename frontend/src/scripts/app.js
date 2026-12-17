@@ -346,6 +346,7 @@ function renderTable(data) {
       estado_anymarket: row.estado_anymarket,
       fulfillment: row.fulfillment ? 'Fulfillment' : '',
       uuid: row.uuid, inet_estado: row.inet_estado, inet_numero: row.inet_numero,
+      inet_error: row.inet_error,
       inet_tipo_documento: row.inet_tipo_documento,
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
         : row.documento_solicitado === 'boleta'
@@ -389,9 +390,18 @@ function renderTable(data) {
         const row = cell.getRow().getData();
         const container = document.createElement('div');
         const status = document.createElement('span');
+        status.className = row.inet_estado === 'error' ? 'chip chip-danger'
+          : row.inet_estado === 'creado' ? 'chip chip-success' : 'chip chip-neutral';
         status.textContent = row.inet_estado === 'creado' ? 'Creado'
-          : row.fulfillment ? 'No aplica · Fulfillment' : (row.inet_estado || 'pendiente');
+          : row.fulfillment ? 'No aplica · Fulfillment'
+            : ({ error: 'Con error', revision: 'En revisión', enviando: 'Enviando', pendiente: 'Pendiente' }[row.inet_estado] || row.inet_estado || 'Pendiente');
         container.append(status);
+        if (puedeCrearInet && row.inet_error && ['error', 'pendiente'].includes(row.inet_estado)) {
+          const detail = document.createElement('p');
+          detail.className = 'mt-2 max-w-sm whitespace-pre-wrap break-words text-xs leading-relaxed text-danger-ink';
+          detail.textContent = row.inet_error;
+          container.append(detail);
+        }
         if (puedeCrearInet && !row.fulfillment && !esPedidoCancelado(row.estado_anymarket)
             && ['pendiente', 'error'].includes(row.inet_estado)) {
           const button = document.createElement('button');
@@ -1363,6 +1373,7 @@ document.addEventListener('keydown', event => {
 });
 if (window.addEventListener) window.addEventListener('resize', syncBodyScroll);
 form.addEventListener('submit', event => { event.preventDefault(); loadOrders(); });
+$('#filtro-inet-estado').addEventListener('change', () => loadOrders());
 $('#filtro-busqueda').addEventListener('input', () => {
   ordersRequest++;
   window.clearTimeout(searchTimer);

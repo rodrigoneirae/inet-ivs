@@ -261,6 +261,7 @@ class ConfiguracionCanalesTests(TestCase):
         datos = self.client.get(self.url + '?pagina=2').json()
         self.assertEqual((datos['pagina'], datos['paginas'], len(datos['resultados'])), (2, 2, 1))
         self.assertEqual(datos['canales'], ['c52434-09'])
+        self.assertEqual(datos['nombres_canales'], {'c52434-09': 'YAKU'})
 
 
 @override_settings(INET_PEDIDO_LISTA='1', INET_RECAUDACION_FORMA_PAGO='0',

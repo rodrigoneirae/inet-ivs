@@ -35,6 +35,7 @@ async function iniciar(opciones = {}) {
     documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
     bodegas: [{ codigo: 5, nombre: 'Tienda Huechuraba', sucursal: 2 }],
     canales: ['c52434-09', 'www-wens-cl', 'portomenaje'],
+    nombres_canales: { 'c52434-09': 'YAKU', 'www-wens-cl': 'WENS', portomenaje: 'PORTOMENAJE' },
     metodos_pago: { 'c52434-09': ['Mercado Pago Tarjetas', 'Mercado Pago Checkout Pro'],
       'www-wens-cl': ['Checkout Mercado Pago'], portomenaje: ['VentiPay'] },
     pagina: 1, paginas: 2, total: 51 };
@@ -73,6 +74,7 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   assert.equal(app.el('canales-lista').value, '1');
   assert.equal(app.el('canales-pago').value, '0');
   assert.equal(app.el('canales-cupon').value, '');
+  assert.equal(app.el('canales-canal').children[1].textContent, 'YAKU · c52434-09');
   assert.equal(app.tablas[0].configuracion.responsiveLayout, 'collapse');
   assert.equal(app.tablas[0].configuracion.columnDefaults.formatter({ getValue: () => app.fila.canal }).textContent,
     '<script>canal</script>');
@@ -104,10 +106,15 @@ test('editar usa UUID y desactivar envía valores generales sin llamar a creaci�
 test('crear configuración y cancelar edición usan formulario y endpoint de colección', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
-  app.el('canales-canal').value = 'shopify';
+  app.el('canales-canal').value = '__manual__';
+  app.el('canales-canal').listeners.change();
+  assert.equal(app.el('canales-canal-manual').hidden, false);
+  app.el('canales-canal-manual').value = 'shopify';
+  app.el('canales-canal-manual').listeners.input();
   app.el('canales-pago').value = '4';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios[0].ruta, '/api/v1/configuracion/canales-inet/');
+  assert.equal(app.envios[0].datos.canal, 'shopify');
   assert.equal(app.envios[0].datos.forma_pago, '4');
   assert.equal(app.el('canales-cancelar').hidden, true);
 });
@@ -154,6 +161,7 @@ test('Shopify presenta TR como transferencia y los demás métodos como TC', asy
 test('envía despacho y modalidad de cliente elegidos por canal', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-canal').value = 'c52434-09';
   app.el('canales-producto-despacho').value = '8030001';
   app.el('canales-modo-cliente').value = 'api';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
@@ -165,13 +173,13 @@ test('doble guardado no duplica operaciones y fallo conserva formulario con toas
   let rechazar;
   const app = await iniciar({ post: () => new Promise((_r, reject) => { rechazar = reject; }) });
   await app.el('config-canales-abrir').listeners.click();
-  app.el('canales-canal').value = 'shopify';
+  app.el('canales-canal').value = 'c52434-09';
   const primero = app.el('canales-editor').listeners.submit({ preventDefault() {} });
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios.length, 1);
   rechazar(new Error('Sin permiso para guardar.'));
   await primero;
-  assert.equal(app.el('canales-canal').value, 'shopify');
+  assert.equal(app.el('canales-canal').value, 'c52434-09');
   assert.equal(app.el('canales-guardar').disabled, false);
   assert.equal(app.avisos[0].tipo, 'error');
 });
@@ -236,6 +244,7 @@ test('edición conserva vendedor fuera de catálogo y cancelar vuelve al general
 test('elegir bodega muestra su sucursal y envía solo el código de bodega', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
+  app.el('canales-canal').value = 'c52434-09';
   assert.match(app.el('canales-bodega-sucursal').textContent, /atención: 1/);
   assert.match(app.el('canales-bodega').children[1].textContent, /5 · Tienda Huechuraba · Sucursal 2/);
   app.el('canales-bodega').value = '5';

@@ -96,6 +96,8 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
             queryset = queryset.filter(codigo_canal=datos['canal'])
         if datos['estado']:
             queryset = queryset.filter(datos__marketPlaceStatus=datos['estado'])
+        if datos['inet_estado']:
+            queryset = queryset.filter(inet_estado=datos['inet_estado'])
         if datos['documento_solicitado']:
             if datos['documento_solicitado'] == 'no_aplica':
                 queryset = queryset.filter(datos__fulfillment=True)
