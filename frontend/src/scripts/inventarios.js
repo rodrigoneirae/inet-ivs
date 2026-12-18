@@ -492,7 +492,6 @@ async function init() {
   $('#nav-stock').hidden = !session.puede_ver_stock;
   $('#nav-documentos-inet').hidden = !session.puede_ver_documentos_inet;
   $('#nav-catalogo').hidden = !session.puede_ver_catalogo_web;
-  $('#nav-users').hidden = !session.puede_configurar_usuarios;
   $('#nav-configuracion').hidden = !(session.puede_configurar_usuarios
     || session.puede_administrar_token || session.puede_configurar_canales_inet);
 

@@ -189,7 +189,7 @@ function initials(name) {
 }
 
 function setCurrentNav(current) {
-  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-users', '#nav-configuracion', '#nav-documentos-inet', '#nav-shopify']) {
+  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet', '#nav-shopify']) {
     const element = $(selector);
     if (!element) continue;
     if (selector === current) element.setAttribute('aria-current', 'page');
@@ -218,7 +218,6 @@ function displaySession(data) {
     $('#nav-stock').hidden = !data.puede_ver_stock;
     $('#nav-inventarios').hidden = !data.puede_supervisar_inventario;
     $('#nav-catalogo').hidden = !data.puede_ver_catalogo_web;
-    $('#nav-users').hidden = !data.puede_configurar_usuarios;
     const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token || data.puede_configurar_canales_inet);
     $('#nav-configuracion').hidden = !puedeConfigurar;
     $('#config-informat').hidden = !data.puede_administrar_token;
@@ -254,7 +253,6 @@ function displaySession(data) {
       $('#user-profiles').hidden = false;
       $('#configuracion').hidden = true;
       $('#page-title').textContent = 'Perfiles de usuario';
-      setCurrentNav('#nav-users');
       selectUsersTab('usuarios');
       loadUserProfiles(1, $('#perfiles-filtro').value.trim());
     } else if (rutaActual.startsWith('/catalogo/') && data.puede_ver_catalogo_web) {
@@ -735,6 +733,26 @@ for (const [selector, nombre] of [['#tab-usuarios', 'usuarios'], ['#tab-perfiles
   });
 }
 
+function crearOpcionPerfil(perfilDisponible, marcado) {
+  const etiqueta = catalogoElemento('label', 'perfil-opcion');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.name = 'perfiles';
+  checkbox.value = perfilDisponible.clave;
+  checkbox.checked = marcado;
+  const marca = catalogoElemento('span', 'perfil-opcion-marca');
+  marca.setAttribute('aria-hidden', 'true');
+  etiqueta.append(checkbox, marca, catalogoElemento('span', '', perfilDisponible.nombre));
+  return etiqueta;
+}
+
+function estadoSeleccionPerfiles(formulario) {
+  return [...formulario.querySelectorAll('input[name="perfiles"]:checked')]
+    .map(input => input.value)
+    .sort()
+    .join('|');
+}
+
 async function loadUserProfiles(pagina = 1, busqueda = '') {
   const solicitud = ++perfilesRequest;
   $('#perfiles-estado').textContent = 'Cargando usuarios…';
@@ -768,14 +786,21 @@ async function loadUserProfiles(pagina = 1, busqueda = '') {
     for (const usuario of datos.usuarios) {
       const fila = catalogoElemento('tr', 'align-middle');
       fila.append(catalogoElemento('th', 'px-4 py-3 font-medium text-ink', usuario.username));
-      fila.append(catalogoElemento('td', 'px-4 py-3 text-ink-muted', usuario.activo ? 'Activo' : 'Inactivo'));
+      const estado = catalogoElemento('td', 'px-4 py-3');
+      const chipEstado = catalogoElemento('span', `chip ${usuario.activo ? 'chip-success' : 'chip-neutral'}`, usuario.activo ? 'Activo' : 'Inactivo');
+      const puntoEstado = catalogoElemento('span', 'size-1.5 rounded-full bg-current');
+      puntoEstado.setAttribute('aria-hidden', 'true');
+      chipEstado.prepend(puntoEstado);
+      estado.append(chipEstado);
+      fila.append(estado);
       const perfil = catalogoElemento('td', 'px-4 py-3');
       if (usuario.superusuario) {
-        perfil.append(catalogoElemento('span', 'chip chip-neutral', 'Superusuario · acceso total'));
+        perfil.append(catalogoElemento('span', 'chip chip-primary', 'Superusuario · acceso total'));
       } else {
-        const formulario = catalogoElemento('form', 'flex flex-wrap gap-2');
+        const formulario = catalogoElemento('form', 'flex flex-wrap items-center gap-1.5');
         formulario.dataset.perfilUsuario = 'true';
         formulario.id = `perfil-usuario-form-${indiceFila}`;
+        formulario.setAttribute('aria-label', `Perfiles de ${usuario.username}`);
         const nombre = document.createElement('input');
         nombre.type = 'hidden';
         nombre.name = 'username';
@@ -783,16 +808,12 @@ async function loadUserProfiles(pagina = 1, busqueda = '') {
         formulario.append(nombre);
         const gruposAsignados = new Set(usuario.perfiles);
         for (const perfilDisponible of perfilesDisponibles) {
-          const label = catalogoElemento('label', 'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs text-ink hover:bg-surface-muted');
-          const checkbox = document.createElement('input');
-          checkbox.type = 'checkbox';
-          checkbox.name = 'perfiles';
-          checkbox.value = perfilDisponible.clave;
-          checkbox.checked = gruposAsignados.has(perfilDisponible.clave);
-          checkbox.className = 'size-3.5 rounded accent-primary';
-          label.append(checkbox, document.createTextNode(perfilDisponible.nombre));
-          formulario.append(label);
+          formulario.append(crearOpcionPerfil(perfilDisponible, gruposAsignados.has(perfilDisponible.clave)));
         }
+        if (!perfilesDisponibles.length) {
+          formulario.append(catalogoElemento('span', 'text-xs text-ink-muted', 'Sin perfiles disponibles'));
+        }
+        formulario.dataset.estadoInicial = estadoSeleccionPerfiles(formulario);
         perfil.append(formulario);
       }
       fila.append(perfil);
@@ -800,7 +821,8 @@ async function loadUserProfiles(pagina = 1, busqueda = '') {
       if (!usuario.superusuario) {
         const guardar = catalogoElemento('button', 'btn btn-secondary btn-sm', 'Guardar');
         guardar.type = 'submit';
-        guardar.disabled = !perfilesDisponibles.length;
+        guardar.disabled = true;
+        guardar.setAttribute('aria-label', `Guardar perfiles de ${usuario.username}`);
         guardar.setAttribute('form', `perfil-usuario-form-${indiceFila}`);
         indiceFila += 1;
         accion.append(guardar);
@@ -809,7 +831,7 @@ async function loadUserProfiles(pagina = 1, busqueda = '') {
       filas.append(fila);
     }
     $('#perfiles-estado').textContent = datos.usuarios.length
-      ? 'Solo los superusuarios pueden cambiar este perfil. Los cambios se aplican inmediatamente.'
+      ? 'Los superusuarios tienen acceso total y no requieren perfiles. Los cambios se aplican al guardar.'
       : '';
     $('#perfiles-pagina').textContent = `Página ${datos.pagina} de ${datos.paginas}`;
     $('#perfiles-anterior').disabled = !datos.hay_anterior;
@@ -824,6 +846,16 @@ async function loadUserProfiles(pagina = 1, busqueda = '') {
 $('#perfiles-busqueda').addEventListener('submit', event => {
   event.preventDefault();
   loadUserProfiles(1, $('#perfiles-filtro').value.trim());
+});
+$('#perfiles-usuarios').addEventListener('change', event => {
+  const formulario = event.target.closest('form[data-perfil-usuario]');
+  if (!formulario) return;
+  const guardar = document.querySelector(`button[form="${formulario.id}"]`);
+  if (!guardar) return;
+  const cambios = estadoSeleccionPerfiles(formulario) !== formulario.dataset.estadoInicial;
+  guardar.disabled = !cambios;
+  guardar.classList.toggle('btn-primary', cambios);
+  guardar.classList.toggle('btn-secondary', !cambios);
 });
 $('#perfiles-usuarios').addEventListener('submit', async event => {
   const formulario = event.target.closest('form[data-perfil-usuario]');

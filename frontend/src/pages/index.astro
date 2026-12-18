@@ -343,7 +343,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               <div id="catalogo-web-detalle" class="mx-auto w-full max-w-[1600px]" hidden></div>
             </section>
 
-            <section id="user-profiles" class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-10" hidden>
+            <section id="user-profiles" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
               <div class="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-wider text-primary">Seguridad</p>
@@ -408,7 +408,8 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               </form>
               <p id="perfiles-estado" class="mt-4 text-sm text-ink-muted" role="status" aria-live="polite"></p>
               <div class="mt-3 overflow-x-auto rounded-xl border border-line bg-surface">
-                <table class="w-full min-w-[40rem] text-left text-sm">
+                <table class="w-full min-w-[48rem] text-left text-sm">
+                  <caption class="sr-only">Asignación de perfiles por usuario</caption>
                   <thead class="bg-surface-muted text-xs uppercase tracking-wide text-ink-muted">
                     <tr><th scope="col" class="px-4 py-3">Usuario</th><th scope="col" class="px-4 py-3">Estado</th><th scope="col" class="px-4 py-3">Perfiles asignados</th><th scope="col" class="px-4 py-3 text-right">Acción</th></tr>
                   </thead>

@@ -348,6 +348,52 @@
     @apply rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-muted;
   }
 
+  .perfil-opcion {
+    @apply relative inline-flex cursor-pointer select-none items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-muted hover:text-ink;
+  }
+
+  .perfil-opcion input {
+    @apply sr-only;
+  }
+
+  .perfil-opcion-marca {
+    @apply flex size-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-primary-contrast transition-colors;
+  }
+
+  .perfil-opcion-marca::after {
+    content: '';
+    width: 0.3rem;
+    height: 0.55rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    opacity: 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  .perfil-opcion:has(input:checked) {
+    @apply border-primary bg-primary-soft text-primary-ink;
+  }
+
+  .perfil-opcion:has(input:checked) .perfil-opcion-marca {
+    @apply border-primary bg-primary;
+  }
+
+  .perfil-opcion:has(input:checked) .perfil-opcion-marca::after {
+    opacity: 1;
+  }
+
+  .perfil-opcion:has(input:focus-visible) {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+
+  .perfil-opcion:hover {
+    @apply border-line-strong;
+  }
+
+  .perfil-opcion:has(input:checked):hover {
+    @apply border-primary;
+  }
+
   .nav-link {
     @apply flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
   }
