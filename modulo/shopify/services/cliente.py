@@ -134,6 +134,15 @@ class ShopifyClient:
         except requests.RequestException as exc:
             raise ShopifyError('No se pudo conectar con Shopify.') from exc
         if not 200 <= response.status_code < 300:
+            if ruta == '/admin/oauth/access_token' and response.status_code in (400, 401):
+                raise ShopifyError(
+                    f'Shopify rechazó el Client ID o el Client secret (HTTP {response.status_code}). '
+                    'Si utilizas un token de Admin API, deja Client ID vacío.'
+                )
+            if ruta.endswith('/graphql.json') and response.status_code == 401:
+                raise ShopifyError('Shopify rechazó el token de Admin API (HTTP 401). Revisa el token y el dominio de la tienda.')
+            if ruta.endswith('/graphql.json') and response.status_code == 403:
+                raise ShopifyError('Shopify rechazó la consulta (HTTP 403). Revisa los permisos de la app instalada.')
             raise ShopifyError(f'Shopify respondió HTTP {response.status_code}. Revisa credenciales y permisos de la tienda.')
         try:
             data = response.json()
@@ -143,7 +152,7 @@ class ShopifyClient:
             raise ShopifyError('Respuesta inesperada de Shopify.')
         return data
 
-    def graphql(self, query: str, **variables: object) -> dict:
+    def graphql(self, documento: str, **variables: object) -> dict:
         if not self.token:
             auth = self._post('/admin/oauth/access_token', data={
                 'grant_type': 'client_credentials', 'client_id': self.tienda.client_id,
@@ -154,7 +163,7 @@ class ShopifyClient:
                 raise ShopifyError('Shopify no devolvió un token de acceso.')
         respuesta = self._post(f'/admin/api/{VERSION}/graphql.json',
                               headers={'X-Shopify-Access-Token': self.token},
-                              json={'query': query, 'variables': variables})
+                              json={'query': documento, 'variables': variables})
         errors = respuesta.get('errors') or []
         if errors:
             if any('shippingAddress' in e.get('path', []) or 'billingAddress' in e.get('path', []) for e in errors):

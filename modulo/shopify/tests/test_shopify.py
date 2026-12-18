@@ -41,6 +41,33 @@ class ShopifyTests(SimpleTestCase):
         self.assertFalse(sesion.post.call_args.kwargs['allow_redirects'])
         self.assertNotIn('token-secreto', str(sesion.post.call_args.args[0]))
 
+    def test_listado_usa_query_como_variable_graphql_sin_colisionar_con_documento(self) -> None:
+        sesion = Mock()
+        sesion.post.return_value = Mock(
+            status_code=200,
+            json=Mock(return_value={'data': {'orders': {
+                'nodes': [], 'pageInfo': {'hasNextPage': False},
+            }}}),
+        )
+        pagina = ShopifyClient(self.tienda, sesion).listado(
+            after=None, before=None, busqueda='name:"#1024"',
+        )
+        self.assertEqual(pagina['nodes'], [])
+        peticion = sesion.post.call_args.kwargs['json']
+        self.assertIn('orders(', peticion['query'])
+        self.assertEqual(peticion['variables']['query'], 'name:"#1024"')
+
+    def test_mensaje_de_autenticacion_distingue_client_secret_y_token(self) -> None:
+        sesion = Mock()
+        sesion.post.return_value = Mock(status_code=400)
+        self.tienda.client_id = 'a' * 32
+        with self.assertRaisesMessage(ShopifyError, 'deja Client ID vacío'):
+            ShopifyClient(self.tienda, sesion).listado(after=None, before=None, busqueda='')
+        sesion.post.return_value = Mock(status_code=401)
+        self.tienda.client_id = ''
+        with self.assertRaisesMessage(ShopifyError, 'rechazó el token de Admin API'):
+            ShopifyClient(self.tienda, sesion).listado(after=None, before=None, busqueda='')
+
     def test_anonimo_y_permiso_denegado_antes_de_consultar_tienda(self) -> None:
         request = self.factory.get('/api/v1/shopify/tiendas/')
         request.user = AnonymousUser()
