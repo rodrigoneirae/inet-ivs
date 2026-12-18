@@ -136,7 +136,7 @@ export function crearPanelShopify() {
     else await listado();
   }
 
-  async function listado(cursor = '', direccion = 'after') {
+  async function listado(cursor = '', direccion = 'after', refrescar = false) {
     if (!tienda) return;
     $('#shopify-listado').hidden = false;
     $('#shopify-detalle').hidden = true;
@@ -145,9 +145,13 @@ export function crearPanelShopify() {
       ? new URLSearchParams(filtrosAplicados)
       : new URLSearchParams(new FormData($('#shopify-filtros')));
     if (cursor) parametros.set(direccion, cursor);
+    if (refrescar) parametros.set('refrescar', '1');
     try {
       const datos = await solicitar(`${ruta()}?${parametros}`);
-      if (!cursor) filtrosAplicados = new URLSearchParams(parametros);
+      if (!cursor) {
+        filtrosAplicados = new URLSearchParams(parametros);
+        filtrosAplicados.delete('refrescar');
+      }
       pagina = datos.paginacion;
       $('#shopify-anterior').disabled = !pagina.hasPreviousPage;
       $('#shopify-siguiente').disabled = !pagina.hasNextPage;
@@ -391,11 +395,11 @@ export function crearPanelShopify() {
       if (!iniciado) {
         iniciado = true;
         configurarRango();
-        $('#shopify-filtros').addEventListener('submit', (e) => { e.preventDefault(); listado(); });
+        $('#shopify-filtros').addEventListener('submit', (e) => { e.preventDefault(); listado('', 'after', true); });
         $('#shopify-tienda').addEventListener('change', (e) => { tienda = e.target.value; filtrosAplicados = null; listado(); });
         $('#shopify-anterior').addEventListener('click', () => listado(pagina.startCursor, 'before'));
         $('#shopify-siguiente').addEventListener('click', () => listado(pagina.endCursor));
-        $('#shopify-volver').addEventListener('click', () => listado());
+        $('#shopify-volver').addEventListener('click', () => listado('', 'after', true));
         $('#shopify-cancelar').addEventListener('click', () => $('#shopify-dialogo').close());
         $('#shopify-accion-form').addEventListener('submit', enviar);
       }

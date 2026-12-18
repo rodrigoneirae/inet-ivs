@@ -1,6 +1,7 @@
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
 import { crearPanelDocumentos } from './documentos-inet.js';
 import { crearConfiguracionCanales } from './configuracion-canales.js';
+import { crearConfiguracionShopify } from './configuracion-shopify.js';
 import { aplicarRangoInicial } from './rango-pedidos.js';
 import { esPedidoCancelado } from './estado-pedidos.js';
 import { tipoErrorInet } from './tipo-error-inet.js';
@@ -213,7 +214,6 @@ function displaySession(data) {
     $('#nav-orders').hidden = !data.puede_ver_pedidos;
     $('#nav-shopify').hidden = !data.puede_ver_shopify;
     $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify);
-    $('#shopify-admin').hidden = !data.puede_configurar_usuarios;
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-stock').hidden = !data.puede_ver_stock;
     $('#nav-inventarios').hidden = !data.puede_supervisar_inventario;
@@ -223,6 +223,7 @@ function displaySession(data) {
     $('#nav-configuracion').hidden = !puedeConfigurar;
     $('#config-informat').hidden = !data.puede_administrar_token;
     $('#config-acceso').hidden = !data.puede_configurar_usuarios;
+    $('#config-shopify').hidden = !data.puede_configurar_usuarios;
     $('#config-canales-inet').hidden = !data.puede_configurar_canales_inet;
     const hero = $('#hero-orders');
     if (hero) hero.hidden = !data.puede_ver_pedidos;
@@ -243,6 +244,8 @@ function displaySession(data) {
       $('#configuracion').hidden = false;
       $('#page-title').textContent = 'Configuración';
       setCurrentNav('#nav-configuracion');
+      if (data.puede_configurar_usuarios
+          && new URLSearchParams(window.location.search).get('seccion') === 'shopify') configShopify.abrir();
     } else if (rutaActual === '/usuarios/' && data.puede_configurar_usuarios) {
       $('#home').hidden = true;
       $('#stock').hidden = true;
@@ -1481,4 +1484,5 @@ if (window.Litepicker) {
 }
 const documentosPanel = crearPanelDocumentos({ request, post, toast, openModal });
 crearConfiguracionCanales({ request, post, toast });
+const configShopify = crearConfiguracionShopify({ request, post, toast });
 request('/api/v1/sesion/').then(response => response.json()).then(displaySession).catch(error => toast(error.message, 'error'));

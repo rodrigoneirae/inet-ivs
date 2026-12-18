@@ -4,6 +4,8 @@ import Modal from '../components/Modal.astro';
 import DocumentosInet from '../components/DocumentosInet.astro';
 import ConfiguracionCanales from '../components/ConfiguracionCanales.astro';
 import ConfiguracionCanalesDetalle from '../components/ConfiguracionCanalesDetalle.astro';
+import ConfiguracionShopify from '../components/ConfiguracionShopify.astro';
+import ConfiguracionShopifyDetalle from '../components/ConfiguracionShopifyDetalle.astro';
 import GlobalSidebar from '../components/GlobalSidebar.astro';
 import ShopifyPedidos from '../components/ShopifyPedidos.astro';
 
@@ -186,6 +188,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 <p class="text-sm text-ink-muted">Ajustes de integraciones y administración de la plataforma.</p>
                 <div class="mt-6 grid gap-3 [grid-template-columns:minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-3">
                   <ConfiguracionCanales />
+                  <ConfiguracionShopify />
                   <article id="config-informat" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Integración</p>
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -209,6 +212,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 </div>
               </div>
               <ConfiguracionCanalesDetalle />
+              <ConfiguracionShopifyDetalle />
               <section id="configuracion-informat-detalle" class="card min-w-0 p-4 sm:p-5" hidden>
                 <button id="config-informat-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
                 <h2 class="mt-5 text-xl font-semibold text-ink">Informat</h2>

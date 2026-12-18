@@ -1,0 +1,37 @@
+<section id="configuracion-shopify-detalle" class="min-w-0 space-y-5" hidden>
+  <button id="config-shopify-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-ink">Tiendas Shopify</h2>
+      <p class="mt-1 text-sm text-ink-muted">Asigna perfiles de consulta y operación por tienda. Los permisos del perfil también deben habilitar Shopify.</p>
+    </div>
+    <button id="config-shopify-nueva" class="btn btn-primary btn-sm" type="button">Agregar tienda</button>
+  </div>
+  <div class="card min-w-0 p-4 sm:p-5">
+    <div id="config-shopify-tabla" aria-label="Tiendas Shopify"></div>
+  </div>
+  <form id="config-shopify-form" class="card min-w-0 space-y-5 p-4 sm:p-5" autocomplete="off" hidden>
+    <h3 id="config-shopify-editor-titulo" class="text-lg font-semibold text-ink"></h3>
+    <p class="text-sm text-ink-muted">Con Client ID se usa Client secret; sin Client ID se usa token de Admin API. El secreto guardado nunca se muestra.</p>
+    <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+      <div class="min-w-0"><label class="field-label" for="config-shopify-nombre">Nombre</label><input id="config-shopify-nombre" class="field" name="nombre" maxlength="80" required /></div>
+      <div class="min-w-0"><label class="field-label" for="config-shopify-dominio">Dominio de Shopify</label><input id="config-shopify-dominio" class="field" name="dominio" maxlength="90" placeholder="tienda.myshopify.com" required /></div>
+      <div class="min-w-0"><label class="field-label" for="config-shopify-namespace">Namespace de entrega</label><input id="config-shopify-namespace" class="field" name="namespace_entrega" maxlength="40" pattern="[a-zA-Z0-9_-]+" required aria-describedby="config-shopify-namespace-ayuda" /><p id="config-shopify-namespace-ayuda" class="mt-1 text-xs text-ink-muted">No se puede cambiar después de crear la tienda: los registros anteriores dejarían de ser visibles.</p></div>
+      <div class="min-w-0"><label class="field-label" for="config-shopify-client-id">Client ID (opcional)</label><input id="config-shopify-client-id" class="field" name="client_id" maxlength="32" pattern="[0-9a-fA-F]{32}" placeholder="Deja vacío para token de Admin API" /></div>
+      <div class="min-w-0 sm:col-span-2"><label class="field-label" for="config-shopify-credencial">Token de Admin API o Client secret</label><input id="config-shopify-credencial" class="field" type="password" name="credencial" maxlength="512" autocomplete="new-password" aria-describedby="config-shopify-secreto-ayuda" /><p id="config-shopify-secreto-ayuda" class="mt-1 text-xs text-ink-muted">Al editar, deja vacío para conservar la credencial actual.</p></div>
+      <fieldset class="min-w-0 rounded-lg border border-line p-3">
+        <legend class="px-1 text-sm font-semibold text-ink">Perfiles que pueden consultar</legend>
+        <div id="config-shopify-grupos-consulta" class="max-h-48 space-y-2 overflow-y-auto"></div>
+      </fieldset>
+      <fieldset class="min-w-0 rounded-lg border border-line p-3">
+        <legend class="px-1 text-sm font-semibold text-ink">Perfiles que pueden operar</legend>
+        <div id="config-shopify-grupos-operacion" class="max-h-48 space-y-2 overflow-y-auto"></div>
+      </fieldset>
+    </div>
+    <label class="flex cursor-pointer items-center gap-2 text-sm text-ink"><input id="config-shopify-activa" name="activa" type="checkbox" class="accent-primary" checked /> Tienda activa</label>
+    <div class="flex flex-wrap gap-2">
+      <button id="config-shopify-guardar" class="btn btn-primary" type="submit">Guardar tienda</button>
+      <button id="config-shopify-cancelar" class="btn btn-secondary" type="button">Cancelar</button>
+    </div>
+  </form>
+</section>

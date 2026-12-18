@@ -5,6 +5,8 @@ import test from 'node:test';
 const panel = readFileSync(new URL('../src/components/ShopifyPedidos.astro', import.meta.url), 'utf8');
 
 test('filtros Shopify usan barra horizontal en escritorio y se adaptan a pantallas pequeñas', () => {
+  assert.equal(panel.includes('shopify-configurar'), false);
+  assert.equal(panel.includes('Administrar tiendas'), false);
   assert.match(panel, /id="shopify-tienda"[^>]*required/);
   assert.match(panel, /id="shopify-filtros" role="search"/);
   assert.match(panel, /id="shopify-rango"[^>]*readonly/);

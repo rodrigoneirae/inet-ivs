@@ -192,6 +192,7 @@ test('Shopify inicia con siete días y conserva el rango aplicado al paginar', a
   elemento('#shopify-pago').value = 'paid';
   elemento('#shopify-filtros').listeners.submit({ preventDefault() {} });
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(new URL(peticiones.at(-1), 'http://localhost').searchParams.get('refrescar'), '1');
   elemento('#shopify-desde').value = '2026-11-05';
   elemento('#shopify-siguiente').listeners.click();
   await new Promise(resolve => setImmediate(resolve));
@@ -200,4 +201,5 @@ test('Shopify inicia con siete días y conserva el rango aplicado al paginar', a
   assert.equal(siguiente.get('hasta'), '2026-11-30');
   assert.equal(siguiente.get('pago'), 'paid');
   assert.equal(siguiente.get('after'), 'cursor');
+  assert.equal(siguiente.has('refrescar'), false);
 });

@@ -35,3 +35,41 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
 
         self.assertEqual(grupo.permissions.count(), 13)
+
+
+class PerfilesEcommerceTests(TestCase):
+    def test_crea_tres_perfiles_con_permisos_acotados(self) -> None:
+        call_command('configurar_perfiles')
+
+        esperados = {
+            'Ecommerce Supervisor': {
+                ('anymarket', 'view_pedido'),
+                ('anymarket', 'change_pedido'),
+                ('anymarket', 'administrar_canales_inet'),
+                ('shopify', 'consultar_shopify'),
+                ('shopify', 'operar_shopify'),
+            },
+            'Ecommerce Operador': {
+                ('anymarket', 'view_pedido'),
+                ('anymarket', 'change_pedido'),
+                ('shopify', 'consultar_shopify'),
+                ('shopify', 'operar_shopify'),
+            },
+            'Ecommerce Logístico': {
+                ('shopify', 'consultar_shopify'),
+                ('shopify', 'operar_shopify'),
+            },
+        }
+        for nombre, esperado in esperados.items():
+            with self.subTest(perfil=nombre):
+                grupo = Group.objects.get(name=f'Perfil: {nombre}')
+                self.assertEqual(set(grupo.permissions.values_list(
+                    'content_type__app_label', 'codename',
+                )), esperado)
+        self.assertFalse(Group.objects.filter(name='Perfil: Ecommerce').exists())
+
+    def test_actualiza_perfiles_ecommerce_sin_duplicarlos(self) -> None:
+        call_command('configurar_perfiles')
+        call_command('configurar_perfiles')
+
+        self.assertEqual(Group.objects.filter(name__startswith='Perfil: Ecommerce').count(), 3)

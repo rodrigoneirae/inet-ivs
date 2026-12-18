@@ -14,6 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from modulo.shopify.models import ReferenciaPedido, Tienda
+from modulo.shopify.services import cache_pedidos
 from modulo.shopify.services.cliente import ORDER, ShopifyClient, ShopifyError, validar_gid
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ class FiltrosForm(forms.Form):
     entrega = forms.ChoiceField(required=False, choices=[('', 'Todas'), ('pick-up', 'Retiro'), ('shipping', 'Despacho')])
     after = forms.CharField(required=False, max_length=2048)
     before = forms.CharField(required=False, max_length=2048)
+    refrescar = forms.BooleanField(required=False)
 
     def clean(self) -> dict:
         data = super().clean()
@@ -148,17 +150,24 @@ def pedidos(request: HttpRequest, tienda_uuid: UUID) -> JsonResponse:
     if datos['entrega']:
         terminos.append('(delivery_method:shipping OR delivery_method:local)' if datos['entrega'] == 'shipping'
                         else 'delivery_method:pick-up')
+    busqueda = ' AND '.join(terminos)
+    after, before = datos['after'] or None, datos['before'] or None
+    if not datos['refrescar']:
+        guardado = cache_pedidos.obtener(tienda.uuid, request.user.pk, busqueda, after, before)
+        if guardado is not None:
+            return JsonResponse(guardado)
     try:
         with _cliente(tienda) as client:
-            pagina = client.listado(after=datos['after'] or None, before=datos['before'] or None,
-                                    busqueda=' AND '.join(terminos))
+            pagina = client.listado(after=after, before=before, busqueda=busqueda)
         filas = []
         for pedido in pagina['nodes']:
             ref = _referencia(tienda, pedido.pop('id'))
             filas.append({'uuid': str(ref.uuid), **pedido})
     except (ShopifyError, KeyError, TypeError) as exc:
         return _error(exc if isinstance(exc, ShopifyError) else ShopifyError('Respuesta incompleta de Shopify.'))
-    return JsonResponse({'pedidos': filas, 'paginacion': pagina['pageInfo'], 'aviso': pagina.get('aviso', '')})
+    resultado = {'pedidos': filas, 'paginacion': pagina['pageInfo'], 'aviso': pagina.get('aviso', '')}
+    cache_pedidos.guardar(tienda.uuid, request.user.pk, busqueda, after, before, resultado)
+    return JsonResponse(resultado)
 
 
 def _pedido_autorizado(request: HttpRequest, tienda_uuid: UUID, pedido_uuid: UUID, *, operar: bool = False):
@@ -229,6 +238,7 @@ def editar_direccion(request: HttpRequest, tienda_uuid: UUID, pedido_uuid: UUID)
             client.actualizar_direccion(pedido, {k: form.cleaned_data[k] for k in ('address1', 'address2', 'city')})
     except ShopifyError as exc:
         return _error(exc)
+    cache_pedidos.invalidar(tienda.uuid)
     logger.info('Dirección Shopify actualizada: tienda %s, pedido %s, usuario %s.',
                 tienda.uuid, referencia.uuid, request.user.pk)
     return JsonResponse({'mensaje': 'Dirección actualizada en Shopify.'})
@@ -268,6 +278,7 @@ def entrega(request: HttpRequest, tienda_uuid: UUID, pedido_uuid: UUID) -> JsonR
                 })
     except ShopifyError as exc:
         return _error(exc)
+    cache_pedidos.invalidar(tienda.uuid)
     logger.info('Acción de entrega Shopify %s: tienda %s, pedido %s, usuario %s.',
                 data['accion'], tienda.uuid, referencia.uuid, request.user.pk)
     return JsonResponse({'mensaje': 'Entrega actualizada en Shopify.'})

@@ -18,26 +18,57 @@ PERMISOS_ADMINISTRADOR = (
     ('shopify', 'operar_shopify'),
 )
 
+PERFILES_ECOMERCE: dict[str, tuple[tuple[str, str], ...]] = {
+    'Ecommerce Supervisor': (
+        ('anymarket', 'view_pedido'),
+        ('anymarket', 'change_pedido'),
+        ('anymarket', 'administrar_canales_inet'),
+        ('shopify', 'consultar_shopify'),
+        ('shopify', 'operar_shopify'),
+    ),
+    'Ecommerce Operador': (
+        ('anymarket', 'view_pedido'),
+        ('anymarket', 'change_pedido'),
+        ('shopify', 'consultar_shopify'),
+        ('shopify', 'operar_shopify'),
+    ),
+    'Ecommerce Logístico': (
+        ('shopify', 'consultar_shopify'),
+        ('shopify', 'operar_shopify'),
+    ),
+}
+
+
+def _permisos(definicion: tuple[tuple[str, str], ...]) -> list[Permission]:
+    permisos: list[Permission] = []
+    for app_label, codename in definicion:
+        try:
+            permisos.append(Permission.objects.get(
+                content_type__app_label=app_label,
+                codename=codename,
+            ))
+        except Permission.DoesNotExist as exc:
+            raise CommandError(
+                f'No existe el permiso {app_label}.{codename}; ejecuta primero las migraciones.'
+            ) from exc
+    return permisos
+
 
 class Command(BaseCommand):
-    help = 'Crea o actualiza el grupo Administrador con todos los permisos operativos.'
+    help = 'Crea o actualiza el grupo Administrador y los perfiles de ecommerce.'
 
     def handle(self, *args: object, **options: object) -> None:
-        permisos: list[Permission] = []
-        for app_label, codename in PERMISOS_ADMINISTRADOR:
-            try:
-                permisos.append(Permission.objects.get(
-                    content_type__app_label=app_label,
-                    codename=codename,
-                ))
-            except Permission.DoesNotExist as exc:
-                raise CommandError(
-                    f'No existe el permiso {app_label}.{codename}; ejecuta primero las migraciones.'
-                ) from exc
-
+        permisos = _permisos(PERMISOS_ADMINISTRADOR)
         grupo, creado = Group.objects.get_or_create(name='Administrador')
         grupo.permissions.set(permisos)
         accion = 'Creado' if creado else 'Actualizado'
         self.stdout.write(self.style.SUCCESS(
             f'{accion} el grupo Administrador con {len(permisos)} permisos operativos.'
         ))
+        for nombre, definicion in PERFILES_ECOMERCE.items():
+            grupo, creado = Group.objects.get_or_create(name=f'Perfil: {nombre}')
+            grupo.permissions.set(_permisos(definicion))
+            accion = 'Creado' if creado else 'Actualizado'
+            self.stdout.write(self.style.SUCCESS(
+                f'{accion} el perfil {nombre} con {len(definicion)} permisos.'
+            ))

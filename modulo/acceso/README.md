@@ -9,7 +9,11 @@ Para crear el grupo inicial de administradores, después de aplicar migraciones:
 python manage.py configurar_perfiles
 ```
 
-El grupo `Administrador` recibe todos los permisos operativos disponibles.
+El grupo `Administrador` recibe todos los permisos operativos disponibles y el
+comando crea o actualiza los perfiles de ecommerce: **Ecommerce Supervisor**
+(administra canales I-NET y pedidos), **Ecommerce Operador** (gestiona pedidos y
+entregas) y **Ecommerce Logístico** (solo entregas Shopify). Al asignar una tienda
+Shopify, recuerda habilitar el grupo en sus listas de consulta u operación.
 Desde `/usuarios/`, los superusuarios pueden crear perfiles personalizados
 seleccionando permisos concretos, editarlos, eliminarlos si no están asignados,
 y asignar varios perfiles a una cuenta. El módulo y cada endpoint verifican

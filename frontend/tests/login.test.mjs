@@ -79,6 +79,7 @@ function createContext(opciones = {}) {
     aplicarRangoInicial,
     esPedidoCancelado,
     crearPanelShopify: () => ({ abrir() {} }),
+    crearConfiguracionShopify: () => ({ abrir() {} }),
     URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
     btoa: data => Buffer.from(data, 'binary').toString('base64'),
     fetch: async path => ({ ok: true, json: async () => (path.includes('ingresar') ? loggedIn : session) }),
@@ -110,6 +111,7 @@ async function run(context) {
     .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
     .replace("import { crearPanelDocumentos } from './documentos-inet.js';", '')
     .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '')
+    .replace("import { crearConfiguracionShopify } from './configuracion-shopify.js';", '')
     .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '')
     .replace("import { esPedidoCancelado } from './estado-pedidos.js';", '');
   const codigo = script.replace("import { tipoErrorInet } from './tipo-error-inet.js';", '')
@@ -236,6 +238,25 @@ test('Ecommerce permanece oculto sin permisos de pedidos', async () => {
   context.window.location = { pathname: '/', hash: '' };
   await run(context);
   assert.equal(element('#nav-ecommerce').hidden, true);
+});
+
+test('un superusuario abre Tiendas Shopify desde Configuración', async () => {
+  let aperturas = 0;
+  const { context, element } = createContext({
+    crearConfiguracionShopify: () => ({ abrir: () => { aperturas += 1; } }),
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        csrf: 'token', usuario: 'admin', puede_configurar_usuarios: true,
+        puede_ver_shopify: true,
+      }),
+    }),
+  });
+  context.window.location = { pathname: '/configuracion/', search: '?seccion=shopify', hash: '' };
+  await run(context);
+  assert.equal(element('#config-shopify').hidden, false);
+  assert.equal(element('#nav-configuracion').hidden, false);
+  assert.equal(aperturas, 1);
 });
 
 test('el tema se alterna y queda guardado en el navegador', async () => {

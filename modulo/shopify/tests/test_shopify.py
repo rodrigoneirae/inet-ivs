@@ -7,9 +7,12 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group, Permission
 from django.core import signing
+from django.core.cache import caches
+from django.http import JsonResponse
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
 
 from modulo.shopify.models import Tienda
+from modulo.shopify.services import cache_pedidos
 from modulo.shopify.services.cliente import ShopifyClient, ShopifyError, validar_gid
 from modulo.shopify.views import api
 
@@ -176,6 +179,99 @@ class ShopifyTests(SimpleTestCase):
 
 
 @override_settings(SHOPIFY_CREDENTIAL_KEY='AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
+class CacheListadoTests(SimpleTestCase):
+    def setUp(self) -> None:
+        caches['default'].clear()
+        self.factory = RequestFactory()
+        self.tienda = Tienda(uuid=uuid4(), nombre='Yaku', dominio='yaku.myshopify.com',
+                             namespace_entrega='shopify_yaku')
+        self.usuario = Mock(pk=42, is_authenticated=True, has_perm=Mock(return_value=True))
+
+    def tearDown(self) -> None:
+        caches['default'].clear()
+
+    def listar(self, **filtros: str) -> JsonResponse:
+        request = self.factory.get('/api/v1/shopify/tiendas/', filtros)
+        request.user = self.usuario
+        return api.pedidos(request, self.tienda.uuid)
+
+    def test_cache_aisla_usuario_tienda_filtros_y_cursor_sin_saltar_permisos(self) -> None:
+        referencia = SimpleNamespace(uuid=uuid4())
+        with patch.object(api, '_tienda', return_value=self.tienda) as tienda_autorizada, \
+             patch.object(api, '_cliente') as cliente, \
+             patch.object(api, '_referencia', return_value=referencia) as referencias:
+            listado = cliente.return_value.__enter__.return_value.listado
+            listado.side_effect = lambda **_: {
+                'nodes': [{'id': 'gid://shopify/Order/123', 'name': '#123',
+                           'billingAddress': {'name': 'Cliente privado'}}],
+                'pageInfo': {'hasNextPage': False},
+            }
+            primera = self.listar(q='123').content
+            self.assertEqual(self.listar(q='123').content, primera)
+            self.assertEqual(listado.call_count, 1)
+            self.assertEqual(referencias.call_count, 1)
+            self.assertEqual(tienda_autorizada.call_count, 2)
+            self.assertNotIn('Cliente privado', str(caches['default']._cache.keys()))
+
+            self.listar(q='124')
+            self.listar(q='123', after='cursor')
+            self.usuario.pk = 43
+            self.listar(q='123')
+            self.usuario.pk = 42
+            self.tienda.uuid = uuid4()
+            self.listar(q='123')
+            self.assertEqual(listado.call_count, 5)
+
+            self.usuario.has_perm.return_value = False
+            self.assertEqual(self.listar(q='123').status_code, 403)
+            self.assertEqual(listado.call_count, 5)
+
+    def test_buscar_fuerza_actualizacion_y_accion_invalida_paginas_cacheadas(self) -> None:
+        with patch.object(api, '_tienda', return_value=self.tienda), \
+             patch.object(api, '_cliente') as cliente:
+            shopify = cliente.return_value.__enter__.return_value
+            shopify.listado.side_effect = lambda **_: {'nodes': [], 'pageInfo': {}}
+            self.assertEqual(self.listar().status_code, 200)
+            self.listar()
+            self.assertEqual(shopify.listado.call_count, 1)
+            self.listar(refrescar='1')
+            self.assertEqual(shopify.listado.call_count, 2)
+
+            pedido_uuid = uuid4()
+            destino = signing.dumps('gid://shopify/FulfillmentOrder/2',
+                                    salt=f'shopify:{self.tienda.uuid}:{pedido_uuid}')
+            request = self.factory.post('/api/v1/shopify/entrega/', {
+                'accion': 'retiro_listo', 'destino': destino, 'confirmar': 'on',
+            })
+            request.user = self.usuario
+            referencia = SimpleNamespace(uuid=pedido_uuid, gid='gid://shopify/Order/123')
+            with patch.object(api, '_pedido_autorizado', return_value=(self.tienda, referencia)):
+                self.assertEqual(api.entrega(request, self.tienda.uuid, pedido_uuid).status_code, 200)
+            self.assertEqual(shopify.cambiar_entrega.call_count, 1)
+            self.listar()
+            self.assertEqual(shopify.listado.call_count, 3)
+
+            direccion = self.factory.post('/api/v1/shopify/direccion/', {
+                'address1': 'Calle 123', 'city': 'Santiago', 'version': 'v1',
+            })
+            direccion.user = self.usuario
+            shopify.direccion.return_value = {'updatedAt': 'v1'}
+            with patch.object(api, '_pedido_autorizado', return_value=(self.tienda, referencia)):
+                self.assertEqual(api.editar_direccion(direccion, self.tienda.uuid, pedido_uuid).status_code, 200)
+            self.listar()
+            self.assertEqual(shopify.listado.call_count, 4)
+
+    def test_error_de_shopify_no_se_guarda_en_cache(self) -> None:
+        with patch.object(api, '_tienda', return_value=self.tienda), \
+             patch.object(api, '_cliente') as cliente:
+            listado = cliente.return_value.__enter__.return_value.listado
+            listado.side_effect = [ShopifyError('No disponible'), {'nodes': [], 'pageInfo': {}}]
+            self.assertEqual(self.listar().status_code, 502)
+            self.assertEqual(self.listar().status_code, 200)
+            self.assertEqual(listado.call_count, 2)
+
+
+@override_settings(SHOPIFY_CREDENTIAL_KEY='AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
 class AccesoTiendasTests(TestCase):
     def setUp(self) -> None:
         self.usuario = get_user_model().objects.create_user(username='shopify_operador', password='prueba-segura')
@@ -243,3 +339,93 @@ class AdminTiendaTests(TestCase):
         self.assertEqual(tienda.secreto(), 'token-prueba')
         self.assertEqual(self.client.get(f'/admin/shopify/tienda/{tienda.uuid}/change/').status_code, 200)
         self.assertNotContains(self.client.get(f'/admin/shopify/tienda/{tienda.uuid}/change/'), 'token-prueba')
+
+
+@override_settings(SHOPIFY_CREDENTIAL_KEY='AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
+class ConfiguracionTiendaTests(TestCase):
+    def setUp(self) -> None:
+        self.usuario = get_user_model().objects.create_superuser(
+            username='config_shopify', password='clave-de-prueba',
+        )
+        self.operador = get_user_model().objects.create_user(
+            username='operador_shopify', password='clave-de-prueba',
+        )
+        self.consulta = Group.objects.create(name='Perfil: Consulta tienda')
+        self.operacion = Group.objects.create(name='Perfil: Operar tienda')
+        self.ruta = '/api/v1/shopify/configuracion/tiendas/'
+        self.datos = {
+            'nombre': 'Yaku', 'dominio': 'yaku.myshopify.com',
+            'namespace_entrega': 'shopify_yaku', 'client_id': '',
+            'credencial': 'secreto-de-prueba', 'activa': 'on',
+            'grupos_consulta': [self.consulta.name],
+            'grupos_operacion': [self.operacion.name],
+        }
+        self.client.force_login(self.usuario)
+
+    def test_crea_y_edita_sin_exponer_credencial_ni_ids_de_grupo(self) -> None:
+        response = self.client.post(self.ruta + 'nueva/', self.datos)
+        self.assertEqual(response.status_code, 200)
+        tienda = Tienda.objects.get(dominio=self.datos['dominio'])
+        self.assertEqual(tienda.secreto(), 'secreto-de-prueba')
+        self.assertEqual(list(tienda.grupos_consulta.values_list('name', flat=True)), [self.consulta.name])
+        self.assertEqual(list(tienda.grupos_operacion.values_list('name', flat=True)), [self.operacion.name])
+        self.assertNotIn(b'secreto-de-prueba', response.content)
+        self.assertNotIn(b'secreto_cifrado', response.content)
+        self.assertNotIn(b'"id"', response.content)
+        listado = self.client.get(self.ruta).json()
+        self.assertEqual(listado['tiendas'][0]['uuid'], str(tienda.uuid))
+        self.assertIn(self.consulta.name, listado['grupos'])
+        self.assertNotIn('credencial', str(listado))
+
+        datos = {**self.datos, 'nombre': 'Yaku actualizada', 'credencial': '', 'activa': ''}
+        response = self.client.post(f'{self.ruta}{tienda.uuid}/', datos)
+        self.assertEqual(response.status_code, 200)
+        tienda.refresh_from_db()
+        self.assertEqual(tienda.nombre, 'Yaku actualizada')
+        self.assertFalse(tienda.activa)
+        self.assertEqual(tienda.secreto(), 'secreto-de-prueba')
+        self.assertNotIn(b'secreto-de-prueba', response.content)
+
+    def test_valida_namespace_dominio_grupos_y_credencial(self) -> None:
+        for cambios in (
+            {'credencial': ''},
+            {'dominio': 'https://yaku.myshopify.com'},
+            {'grupos_consulta': ['grupo-que-no-existe']},
+            {'client_id': 'invalido'},
+        ):
+            with self.subTest(cambios=cambios):
+                response = self.client.post(self.ruta + 'nueva/', {**self.datos, **cambios})
+                self.assertEqual(response.status_code, 400)
+                self.assertNotIn(b'secreto-de-prueba', response.content)
+        tienda = Tienda.objects.create(
+            nombre='Wens', dominio='wens.myshopify.com',
+            namespace_entrega='shopify_wens', secreto_cifrado='cifrado',
+        )
+        response = self.client.post(f'{self.ruta}{tienda.uuid}/', {
+            **self.datos, 'dominio': tienda.dominio, 'namespace_entrega': 'otro_namespace',
+        })
+        self.assertEqual(response.status_code, 400)
+        tienda.refresh_from_db()
+        self.assertEqual(tienda.namespace_entrega, 'shopify_wens')
+        response = self.client.post(f'{self.ruta}{tienda.uuid}/', {
+            **self.datos, 'dominio': tienda.dominio, 'namespace_entrega': tienda.namespace_entrega,
+            'client_id': 'a' * 32, 'credencial': '',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('credencial', response.json()['campos'])
+
+    def test_deniega_anonimos_no_superusuarios_y_uuid_ajeno(self) -> None:
+        self.client.logout()
+        self.assertEqual(self.client.get(self.ruta).status_code, 401)
+        self.assertEqual(self.client.post(self.ruta + 'nueva/', self.datos).status_code, 401)
+        self.client.force_login(self.operador)
+        self.assertEqual(self.client.get(self.ruta).status_code, 403)
+        self.assertEqual(self.client.post(self.ruta + 'nueva/', self.datos).status_code, 403)
+        self.assertEqual(self.client.post(f'{self.ruta}{uuid4()}/', self.datos).status_code, 403)
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.client.post(f'{self.ruta}{uuid4()}/', self.datos).status_code, 404)
+
+    def test_mutaciones_exigen_csrf(self) -> None:
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.usuario)
+        self.assertEqual(cliente.post(self.ruta + 'nueva/', self.datos).status_code, 403)
