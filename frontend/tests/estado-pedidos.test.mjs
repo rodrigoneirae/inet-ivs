@@ -47,21 +47,27 @@ test('tabla destaca fila cancelada y no ofrece crear documento', async () => {
   assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Pendiente']);
 });
 
-test('fulfillment se muestra sin ningún botón I-NET', async () => {
+test('fulfillment muestra Ver log sin ofrecer creación ni conciliación', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
     origen.indexOf('function openModal('));
   let opciones;
+  const llamadas = [];
   const contexto = {
     Tabulator: class { constructor(_selector, config) { opciones = config; } },
     esPedidoCancelado, tipoErrorInet, channel: valor => valor,
     filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
     document: { createElement: () => ({
       textContent: '', children: [], append(elemento) { this.children.push(elemento); },
-      addEventListener() {},
+      setAttribute() {}, addEventListener(_evento, callback) { this.click = callback; },
     }) },
     puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
     canal: '', estado: '',
+    request: async ruta => {
+      llamadas.push(ruta);
+      return { json: async () => ({ intentos: [] }) };
+    },
+    showInetHistory: () => { llamadas.push('modal'); },
   };
   vm.runInNewContext(`${codigo}\nrenderTable({
     resultados: [{uuid: 'prueba', numero: 'OC-1', fulfillment: true, documento_solicitado: 'no_aplica',
@@ -70,7 +76,17 @@ test('fulfillment se muestra sin ningún botón I-NET', async () => {
   const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
-  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment']);
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment', 'Ver log']);
+  await contenido.children[1].click({ stopPropagation() {} });
+  assert.deepEqual(llamadas, ['/api/v1/pedidos/prueba/inet/errores/', 'modal']);
+  const columnaLog = opciones.columns.find(columna => columna.title === 'Log');
+  assert.equal(columnaLog.formatter({
+    getRow: () => ({ getData: () => opciones.data[0] }),
+  }).textContent, '');
+  contexto.puedeCrearInet = false;
+  assert.deepEqual(opciones.columns.find(columna => columna.title === 'I-NET').formatter({
+    getRow: () => ({ getData: () => opciones.data[0] }),
+  }).children.map(hijo => hijo.textContent), ['Fulfillment']);
   assert.equal(opciones.data[0].documento_solicitado, 'Fulfillment');
   assert.equal(opciones.data[0].tipo, '—');
   assert.equal(opciones.data[0].atencion, '—');

@@ -105,6 +105,21 @@ class ClienteDocumentoTests(SimpleTestCase):
         self.datos['billingAddress']['neighborhood'] = '  San   Pedro '
         self.assertEqual(preparar_cliente(self.datos)['ClienteComuna'], 'San Pedro')
 
+    def test_giro_largo_se_abrevia_para_factura_sin_cambiar_el_original(self) -> None:
+        original = '  Comercio   mayorista y minorista de artículos para el hogar  ' * 2
+        self.datos['metadata']['giro'] = original
+        for tipo in ('factura', 'boleta', 'pedido'):
+            with self.subTest(tipo=tipo):
+                giro = preparar_cliente(self.datos, tipo=tipo)['ClienteGiro']
+                self.assertLessEqual(len(giro), 80)
+                self.assertTrue(giro.endswith('...'))
+                self.assertNotIn('  ', giro)
+                self.assertEqual(self.datos['metadata']['giro'], original)
+
+    def test_giro_en_limite_no_se_abrevia(self) -> None:
+        self.datos['metadata']['giro'] = 'G' * 80
+        self.assertEqual(preparar_cliente(self.datos, tipo='factura')['ClienteGiro'], 'G' * 80)
+
     def test_observaciones_resumen_datos_del_comprador_y_respetan_limites(self) -> None:
         cliente = preparar_cliente(self.datos)
         original = cliente.copy()

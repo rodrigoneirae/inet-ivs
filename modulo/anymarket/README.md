@@ -107,8 +107,10 @@ Según *Documentos Comerciales*, página 8 (§4.1.1):
 
 Los datos descriptivos disponibles ahora se incluyen también en boletas y pedidos.
 Si falta por completo `billingAddress`, boletas/pedidos pueden usar `shippingAddress`.
-En facturas se exigen nombre/razón social, giro y dirección completos, además del
-formato de RUT. No se inventan datos ni se truncan nombres o direcciones excedidos.
+En facturas se exigen nombre/razón social, giro y dirección, además del
+formato de RUT. Si el giro excede 80 caracteres, se normalizan los espacios y
+se abrevia con `...` para I-NET; el valor original permanece en `Pedido.datos`.
+No se inventan datos ni se truncan los nombres excedidos.
 En boletas con opción Actual o Genérico, se comprueba que el cliente genérico
 exista antes de contactar WSComercial. En opción API no hay comprobación previa.
 La recaudación conserva el mismo código y secuencia de cliente del documento.

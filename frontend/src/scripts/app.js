@@ -334,6 +334,19 @@ function filtroDocumentoSolicitado() {
 }
 
 function renderTable(data) {
+  function botonLog(row) {
+    const history = document.createElement('button');
+    history.type = 'button'; history.className = 'btn btn-secondary btn-sm'; history.textContent = 'Ver log';
+    history.setAttribute('aria-label', `Ver log I-NET del pedido ${row.pedido}`);
+    history.addEventListener('click', async event => {
+      event.stopPropagation();
+      try {
+        const data = await (await request(`/api/v1/pedidos/${row.uuid}/inet/errores/`)).json();
+        showInetHistory(data.intentos, row.pedido, row.uuid);
+      } catch (error) { showInetModal(error.message, row.pedido); }
+    });
+    return history;
+  }
   const columns = [
     ['Canal', 'canal', 140], ['OC', 'pedido', 120], ['Cliente', 'cliente', 170], ['Fecha', 'fecha', 140],
     ['Ítems', 'items', 80], ['Venta', 'total', 110], ['Status', 'estado', 110],
@@ -397,6 +410,7 @@ function renderTable(data) {
           status.className = 'chip chip-neutral';
           status.textContent = 'Fulfillment';
           container.append(status);
+          if (puedeCrearInet) container.append(botonLog(row));
           return container;
         }
         status.textContent = row.inet_estado === 'creado' ? 'Creado'
@@ -454,18 +468,8 @@ function renderTable(data) {
       responsive: 0,
       formatter: cell => {
         const row = cell.getRow().getData();
-        if (!puedeCrearInet) return document.createElement('span');
-        const history = document.createElement('button');
-        history.type = 'button'; history.className = 'btn btn-secondary btn-sm'; history.textContent = 'Ver log';
-        history.setAttribute('aria-label', `Ver log I-NET del pedido ${row.pedido}`);
-        history.addEventListener('click', async event => {
-          event.stopPropagation();
-          try {
-            const data = await (await request(`/api/v1/pedidos/${row.uuid}/inet/errores/`)).json();
-            showInetHistory(data.intentos, row.pedido, row.uuid);
-          } catch (error) { showInetModal(error.message, row.pedido); }
-        });
-        return history;
+        if (!puedeCrearInet || row.fulfillment) return document.createElement('span');
+        return botonLog(row);
       },
     }],
   });
