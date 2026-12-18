@@ -135,3 +135,33 @@ class AccesoTiendasTests(TestCase):
         cliente.force_login(self.usuario)
         ruta = f'/api/v1/shopify/tiendas/{self.tiendas[0].uuid}/pedidos/{uuid4()}/direccion/'
         self.assertEqual(cliente.post(ruta).status_code, 403)
+
+
+class AdminTiendaTests(TestCase):
+    def setUp(self) -> None:
+        self.usuario = get_user_model().objects.create_superuser(
+            username='admin_shopify', password='prueba-segura',
+        )
+        self.client.force_login(self.usuario)
+        self.ruta = '/admin/shopify/tienda/add/'
+        self.datos = {
+            'nombre': 'Nueva tienda', 'dominio': 'nueva.myshopify.com',
+            'namespace_entrega': 'shopify_nueva', 'client_id': '',
+            'credencial': 'token-prueba', 'activa': 'on',
+        }
+
+    @override_settings(SHOPIFY_CREDENTIAL_KEY='')
+    def test_falta_clave_muestra_error_y_no_persiste_token(self) -> None:
+        response = self.client.post(self.ruta, self.datos)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Configura SHOPIFY_CREDENTIAL_KEY')
+        self.assertFalse(Tienda.objects.filter(dominio='nueva.myshopify.com').exists())
+
+    @override_settings(SHOPIFY_CREDENTIAL_KEY='AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=')
+    def test_guarda_tienda_y_abre_edicion_con_uuid(self) -> None:
+        response = self.client.post(self.ruta, self.datos)
+        self.assertEqual(response.status_code, 302)
+        tienda = Tienda.objects.get(dominio='nueva.myshopify.com')
+        self.assertEqual(tienda.secreto(), 'token-prueba')
+        self.assertEqual(self.client.get(f'/admin/shopify/tienda/{tienda.uuid}/change/').status_code, 200)
+        self.assertNotContains(self.client.get(f'/admin/shopify/tienda/{tienda.uuid}/change/'), 'token-prueba')

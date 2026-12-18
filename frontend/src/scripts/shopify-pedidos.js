@@ -42,6 +42,14 @@ export function crearPanelShopify() {
   async function solicitar(url, opciones = {}) {
     const respuesta = await fetch(url, { credentials: apiBase ? 'include' : 'same-origin', cache: 'no-store',
       ...opciones, headers: { 'X-CSRFToken': csrf, ...(opciones.headers || {}) } });
+    const tipo = respuesta.headers.get('content-type') || '';
+    if (!tipo.toLowerCase().includes('application/json')) {
+      const rutaSolicitada = url.split('?')[0];
+      const motivo = respuesta.redirected
+        ? 'La sesión pudo vencer o la solicitud se redirigió. Inicia sesión de nuevo.'
+        : 'Comprueba que el frontend y el proxy dirijan /api/ a Django.';
+      throw new Error(`La API Shopify devolvió HTML en ${rutaSolicitada} (HTTP ${respuesta.status}). ${motivo}`);
+    }
     const datos = await respuesta.json();
     if (!respuesta.ok) throw new Error(datos.error || 'No se pudo consultar Shopify.');
     return datos;

@@ -22,3 +22,9 @@ caducan tras una hora. Las credenciales solo se usan desde el servidor.
 No se configuran tiendas automáticamente ni se copian secretos de `apps_api`.
 Las rutas antiguas `/shopify-yaku/pedidos/` y `/shopify-wens/pedidos/` redirigen
 al listado nuevo cuando la tienda correspondiente está configurada y autorizada.
+
+Si el Admin no permite guardar una tienda, verifica que el contenedor `web`
+reciba `SHOPIFY_CREDENTIAL_KEY` desde el `.env` privado de producción. No
+imprimas la clave ni el token en logs o capturas. Si la clave se pierde después
+de registrar tiendas, sus credenciales cifradas no se podrán recuperar: hay
+que volver a ingresarlas con una nueva clave.

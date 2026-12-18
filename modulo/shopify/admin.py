@@ -1,8 +1,12 @@
+import uuid
+
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 
 from .models import Tienda
+from .models.tienda import _cipher
 
 
 class TiendaForm(forms.ModelForm):
@@ -20,6 +24,10 @@ class TiendaForm(forms.ModelForm):
         datos = super().clean()
         if not datos.get('credencial') and not self.instance.secreto_cifrado:
             self.add_error('credencial', 'La credencial es obligatoria para una tienda nueva.')
+        try:
+            _cipher()
+        except ImproperlyConfigured as exc:
+            self.add_error(None, str(exc))
         return datos
 
     def clean_namespace_entrega(self) -> str:
