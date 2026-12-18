@@ -110,6 +110,7 @@ def pagos_pedido(datos: dict[str, object], parametros: ParametrosCanalInet) -> l
     if not isinstance(pagos, list) or not pagos:
         raise ImportePedidoError('La OC no informa formas de pago; no se enviará a I-NET.')
     detalles: list[tuple[int, Decimal, str]] = []
+    mercado_libre = str(datos.get('marketPlace') or '').strip().casefold() == 'mercado_livre'
     for pago in pagos:
         if not isinstance(pago, dict):
             raise ImportePedidoError('La OC contiene una forma de pago inválida.')
@@ -141,6 +142,11 @@ def pagos_pedido(datos: dict[str, object], parametros: ParametrosCanalInet) -> l
         raise ImportePedidoError('El total de la OC es inválido.') from exc
     if not total.is_finite() or sum((monto for _, monto, _ in detalles), Decimal('0')) != total:
         raise ImportePedidoError('Los pagos de la OC no coinciden con el total del pedido.')
+    if mercado_libre and detalles:
+        codigos = {codigo for codigo, _, _ in detalles}
+        if len(codigos) != 1:
+            raise ImportePedidoError('Todos los métodos de Mercado Libre deben tener el mismo código I-NET.')
+        detalles = [(codigos.pop(), total, '')]
     if any(codigo == 1 and monto % 10 != 0 for codigo, monto, _ in detalles):
         raise ImportePedidoError(
             'El pago configurado como Efectivo (código 1) no es divisible por 10; '

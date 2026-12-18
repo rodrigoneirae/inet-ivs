@@ -98,8 +98,10 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     entrada.readOnly = Boolean(metodo);
     etiqueta.append(entrada);
     const pagoEtiqueta = document.createElement('label');
-    pagoEtiqueta.className = 'field-label mt-2';
+    const mercadoLibre = canalActual().toLowerCase() === 'mercado_livre';
+    pagoEtiqueta.className = mercadoLibre ? 'hidden' : 'field-label mt-2';
     pagoEtiqueta.textContent = 'Código de forma de pago I-NET';
+    pagoEtiqueta.hidden = mercadoLibre;
     const select = document.createElement('select');
     select.className = 'field';
     const vacio = document.createElement('option');
@@ -129,10 +131,12 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     filasPago = [];
     el('canales-metodos').replaceChildren();
     const canal = canalActual().toLowerCase();
+    const mercadoLibre = canal === 'mercado_livre';
+    el('canales-pago-comun-contenedor').hidden = !mercadoLibre;
     el('canales-metodos-ayuda').textContent = canal === 'falabella'
       ? 'Configura el pago como TC. La referencia enviada a I-NET será la OC de Falabella (1 a 16 dígitos); CUPÓN usa una línea separada.'
-      : canal === 'mercado_livre'
-        ? 'Configura cada método observado en Mercado Libre. La referencia de cada pago es la OC (1 a 16 dígitos); CUPÓN usa una línea separada.'
+      : mercadoLibre
+        ? 'Todos los métodos observados en Mercado Libre usan el mismo código I-NET. La referencia de cada pago es la OC (1 a 16 dígitos).'
       : 'Configura cada método con su código I-NET. En Shopify solo TR es transferencia y no usa referencia; los demás se tratan como TC con la OC como referencia (1 a 16 dígitos).';
     const guardadas = configActual?.canal.toLowerCase() === canal ? configActual.formas_pago || {} : {};
     const observadas = metodosPago[canal] || [];
@@ -142,6 +146,11 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     }
     for (const [clave, metodo] of metodos) agregarMetodo(metodo, guardadas[clave] ?? '');
     if (!metodos.size) el('canales-metodos').textContent = 'Aún no hay métodos observados para este canal.';
+    if (mercadoLibre) {
+      const codigos = new Set(filasPago.map(({ select }) => select.value));
+      const comun = codigos.size === 1 && !codigos.has('') ? [...codigos][0] : '';
+      opciones('canales-pago-comun', [{ codigo: '', nombre: 'Selecciona un código para todos los métodos' }, ...pagos], comun);
+    }
   }
 
   function editar(config = null) {
@@ -312,15 +321,25 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       el('canales-canal').focus();
       return;
     }
+    const codigoComun = canalActual().toLowerCase() === 'mercado_livre'
+      ? el('canales-pago-comun').value : null;
+    if (codigoComun !== null) {
+      if (!codigoComun || !filasPago.length) {
+        toast('Selecciona un código I-NET y al menos un método de Mercado Libre.', 'error');
+        el('canales-pago-comun').focus();
+        return;
+      }
+    }
     const formasPago = {};
     for (const { entrada, select } of filasPago) {
       const metodo = entrada.value.trim().toLowerCase();
-      if (!metodo || !select.value) continue;
+      const codigo = codigoComun ?? select.value;
+      if (!metodo || !codigo) continue;
       if (Object.hasOwn(formasPago, metodo)) {
         toast(`Método de pago duplicado: ${metodo}`, 'error');
         return;
       }
-      formasPago[metodo] = Number(select.value);
+      formasPago[metodo] = Number(codigo);
     }
     const datos = {
       canal: canalActual(),

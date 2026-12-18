@@ -169,10 +169,13 @@ de forma automática. Aplicar la migración aditiva `0015` tras `0013` y
 `0014`; los pedidos pendientes con correspondencias ausentes se registran
 como error y pueden reintentarse manualmente tras configurar el canal.
 
-**Mercado Libre:** cada método confirmado usa su correspondencia en
-`formas_pago` y genera su propia línea de recaudación. Los descuentos
+**Mercado Libre:** cada método confirmado exige su correspondencia en
+`formas_pago`; todos deben compartir el mismo código I-NET. Sus importes
+se concilian y agrupan en una sola línea de recaudación. Los descuentos
 siguen siendo una línea adicional con `forma_pago_cupon`, igual que en
-Falabella. Las configuraciones existentes deben completar los métodos
+Falabella. La interfaz ofrece un único selector que asigna el código a
+todos los métodos observados al guardar; no se infiere automáticamente
+del campo heredado `forma_pago`. Las configuraciones existentes deben completar los métodos
 observados antes de reanudar los envíos. Con el código 1 (Efectivo) I-NET exige importes divisibles por
 10: la integración bloquea antes del WS las OC incompatibles, sin redondear
 ni alterar pagos o descuentos. Una configuración de CUPÓN como Cheque,

@@ -24,12 +24,12 @@ async function iniciar(opciones = {}) {
     return elementos.get(id);
   };
   const fila = { uuid: '11111111-1111-4111-8111-111111111111', canal: '<script>canal</script>',
-    lista_precio: 1, forma_pago: 7, forma_pago_cupon: 8,
+    lista_precio: 1, forma_pago: 7, forma_pago_cupon: 8, formas_pago: {},
     boleta_si_falta_tipo: true, activa: true };
   const datos = { generales: { lista_precio: 1, forma_pago: 0, vendedor: 12345678, bodega: 10, sucursal: 1 }, resultados: [fila],
     listas_precio: [{ codigo: 1, nombre: 'General' }, { codigo: 60, nombre: '<b>Web</b>' }],
     formas_pago: [{ codigo: 0, nombre: 'Efectivo' }, { codigo: 7, nombre: 'Transferencia' },
-      { codigo: 8, nombre: 'Cupón de prueba' }],
+      { codigo: 8, nombre: 'Cupón de prueba' }, { codigo: 53, nombre: 'Mercado Pago' }],
     vendedores: [{ codigo: 87654321, nombre: 'Vendedor prueba' }],
     documentos_boleta: [{ codigo: 720, nombre: 'Boleta tienda' }],
     documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
@@ -37,7 +37,8 @@ async function iniciar(opciones = {}) {
     canales: ['c52434-09', 'www-wens-cl', 'portomenaje'],
     nombres_canales: { 'c52434-09': 'YAKU', 'www-wens-cl': 'WENS', portomenaje: 'PORTOMENAJE' },
     metodos_pago: { 'c52434-09': ['Mercado Pago Tarjetas', 'Mercado Pago Checkout Pro'],
-      'www-wens-cl': ['Checkout Mercado Pago'], portomenaje: ['VentiPay'] },
+      'www-wens-cl': ['Checkout Mercado Pago'], portomenaje: ['VentiPay'],
+      mercado_livre: ['account_money', 'debvisa'] },
     pagina: 1, paginas: 2, total: 51 };
   const contexto = {
     document: { getElementById: el, createElement: nodo },
@@ -172,16 +173,31 @@ test('Mercado Libre configura cada método observado y el cupón aparte', async 
   app.el('canales-canal').value = 'MERCADO_LIVRE';
   app.el('canales-canal').listeners.change();
   assert.notEqual(app.el('canales-metodos-seccion').hidden, true);
-  assert.match(app.el('canales-metodos-ayuda').textContent, /cada método observado/);
-  app.el('canales-agregar-metodo').listeners.click();
-  const fila = app.el('canales-metodos').children[0];
-  fila.children[0].children[0].value = 'account_money';
-  fila.children[1].children[0].value = '7';
+  assert.equal(app.el('canales-pago-comun-contenedor').hidden, false);
+  assert.equal(app.el('canales-metodos').children.length, 2);
+  assert.equal(app.el('canales-metodos').children[0].children[1].hidden, true);
   app.el('canales-cupon').value = '9';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.equal(app.envios.length, 0);
+  assert.equal(app.el('canales-pago-comun').focused, true);
+  app.el('canales-pago-comun').value = '7';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(Object.hasOwn(app.envios[0].datos, 'forma_pago'), false);
   assert.equal(app.envios[0].datos.forma_pago_cupon, '9');
-  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), { account_money: 7 });
+  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), { account_money: 7, debvisa: 7 });
+});
+
+test('Mercado Libre exige elegir código común cuando la configuración anterior está incompleta', async () => {
+  const app = await iniciar();
+  app.fila.canal = 'mercado_livre';
+  app.fila.formas_pago = { account_money: 53 };
+  await app.el('config-canales-abrir').listeners.click();
+  app.tablas[0].configuracion.columns.find(c => c.title === 'Acciones')
+    .formatter({ getRow: () => ({ getData: () => app.fila }) }).listeners.click();
+  assert.equal(app.el('canales-pago-comun').value, '');
+  app.el('canales-pago-comun').value = '53';
+  await app.el('canales-editor').listeners.submit({ preventDefault() {} });
+  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), { account_money: 53, debvisa: 53 });
 });
 
 test('Shopify presenta TR como transferencia y los demás métodos como TC', async () => {
@@ -190,6 +206,7 @@ test('Shopify presenta TR como transferencia y los demás métodos como TC', asy
   app.el('canales-canal').value = 'c52434-09';
   app.el('canales-canal').listeners.change();
   assert.match(app.el('canales-metodos-ayuda').textContent, /solo TR es transferencia/);
+  assert.equal(app.el('canales-pago-comun-contenedor').hidden, true);
   assert.notEqual(app.el('canales-metodos-seccion').hidden, true);
 });
 

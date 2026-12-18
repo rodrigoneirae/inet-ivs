@@ -184,7 +184,7 @@ class TiendasYPagosTests(TestCase):
     def test_mercado_libre_configura_cada_pago_y_mantiene_cupon_separado(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='mercado_livre', lista_precio=1, forma_pago=1, forma_pago_cupon=9,
-            formas_pago={'account_money': 22, 'debvisa': 23},
+            formas_pago={'account_money': 22, 'debvisa': 22},
         )
         self.pedido.datos = {
             **self.datos, 'marketPlace': 'MERCADO_LIVRE',
@@ -199,7 +199,28 @@ class TiendasYPagosTests(TestCase):
         recaudacion = preparar_venta(self.pedido)['Recaudacion']
         self.assertEqual(recaudacion['Encabezado']['RETotalRecaudacion'], '20000.00')
         self.assertEqual([(item['RDCodigo'], item['RDMonto']) for item in recaudacion['Detalle']],
-                         [(22, '9000.00'), (23, '9000.00'), (9, '2000.00')])
+                         [(22, '18000.00'), (9, '2000.00')])
+
+    def test_mercado_libre_rechaza_codigos_distintos_incluso_en_configuraciones_antiguas(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=22,
+            formas_pago={'account_money': 22, 'debvisa': 23},
+        )
+        self.pedido.datos = {
+            **self.datos, 'marketPlace': 'MERCADO_LIVRE',
+            'payments': [
+                {'method': 'account_money', 'status': 'approved', 'value': 500},
+                {'method': 'debvisa', 'status': 'approved', 'value': 690},
+            ],
+        }
+        with self.assertRaisesMessage(ImportePedidoError, 'mismo código I-NET'):
+            preparar_venta(self.pedido)
+        formulario = ConfiguracionCanalInetForm({
+            'canal': 'mercado_livre', 'lista_precio': '1',
+            'formas_pago': '{"account_money": 22, "debvisa": 23}',
+        })
+        self.assertFalse(formulario.is_valid())
+        self.assertIn('formas_pago', formulario.errors)
 
     def test_mercado_libre_no_usa_forma_pago_heredada_si_falta_metodo(self) -> None:
         ConfiguracionCanalInet.objects.create(

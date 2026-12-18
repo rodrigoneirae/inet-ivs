@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 from io import BytesIO
 from threading import Event, Thread
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -117,6 +118,53 @@ class ImportacionTests(TestCase):
         self.assertEqual(consulta.call_args_list[0].args[0]['createdAfter'], cursor.isoformat())
         control.refresh_from_db()
         self.assertEqual(control.actualizado_hasta, ahora)
+
+    def test_error_http_conserva_codigo_y_no_expone_detalles_externos(self) -> None:
+        ahora = datetime(2026, 12, 18, tzinfo=dt_timezone.utc)
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.build_opener'
+        ) as opener, patch('modulo.anymarket.services.sincronizacion_pedidos.reloj.sleep') as espera:
+            opener.return_value.open.side_effect = HTTPError('https://secreto.invalid', 429, 'privado', {}, None)
+            with self.assertRaisesMessage(AnyMarketError, 'AnyMarket respondió HTTP 429.'):
+                reconciliar()
+        self.assertEqual(opener.return_value.open.call_count, 3)
+        self.assertEqual([call.args[0] for call in espera.call_args_list], [1, 2])
+        control = Sincronizacion.objects.get(clave='reconciliacion')
+        self.assertEqual(control.ultimo_error, 'AnyMarket respondió HTTP 429.')
+        self.assertEqual(control.ultimo_error_en, ahora)
+
+    @override_settings(ANYMARKET_TOKEN='test', ANYMARKET_PLATFORM='INET', ANYMARKET_ENVIRONMENT='sandbox')
+    def test_error_de_red_transitorio_reintenta_misma_pagina(self) -> None:
+        pagina = {'content': [pedido(1, 'PAID_WAITING_SHIP')], 'links': []}
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.build_opener') as opener, patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.reloj.sleep'
+        ) as espera:
+            opener.return_value.open.side_effect = [URLError('fallo temporal'), BytesIO(json.dumps(pagina).encode())]
+            self.assertEqual(len(list(consultar_pedidos({}))), 1)
+        espera.assert_called_once_with(1)
+        self.assertEqual(opener.return_value.open.call_count, 2)
+
+    @override_settings(ANYMARKET_TOKEN='test', ANYMARKET_PLATFORM='INET', ANYMARKET_ENVIRONMENT='sandbox')
+    def test_error_de_autorizacion_no_reintenta(self) -> None:
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.build_opener') as opener, patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.reloj.sleep'
+        ) as espera:
+            opener.return_value.open.side_effect = HTTPError('https://secreto.invalid', 401, 'privado', {}, None)
+            with self.assertRaisesMessage(AnyMarketError, 'AnyMarket respondió HTTP 401.'):
+                list(consultar_pedidos({}))
+        opener.return_value.open.assert_called_once()
+        espera.assert_not_called()
+
+    def test_error_inesperado_no_expone_detalle_en_estado_ni_log(self) -> None:
+        ahora = datetime(2026, 12, 18, tzinfo=dt_timezone.utc)
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos',
+            side_effect=RuntimeError('dato privado'),
+        ), patch('modulo.anymarket.services.sincronizacion_pedidos.logger.error') as registrar:
+            with self.assertRaises(RuntimeError):
+                reconciliar()
+        self.assertNotIn('dato privado', Sincronizacion.objects.get(clave='reconciliacion').ultimo_error)
+        self.assertNotIn('dato privado', str(registrar.call_args))
 
     @override_settings(ANYMARKET_TOKEN='test', ANYMARKET_PLATFORM='INET', ANYMARKET_ENVIRONMENT='sandbox')
     def test_paginacion_y_cabeceras(self) -> None:

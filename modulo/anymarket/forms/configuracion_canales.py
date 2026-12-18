@@ -75,6 +75,9 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
 
     def clean(self) -> dict[str, object]:
         datos = super().clean()
+        if (datos.get('canal') == 'mercado_livre'
+                and len(set((datos.get('formas_pago') or {}).values())) > 1):
+            self.add_error('formas_pago', 'Todos los métodos de Mercado Libre deben usar el mismo código I-NET.')
         if (datos.get('forma_pago_cupon') is not None
                 and datos.get('forma_pago_cupon') in (datos.get('formas_pago') or {}).values()):
             self.add_error('forma_pago_cupon', 'La forma de pago CUPÓN debe ser distinta de los pagos de la OC.')

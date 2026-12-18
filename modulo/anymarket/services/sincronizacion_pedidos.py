@@ -1,5 +1,6 @@
 import json
 import logging
+import time as reloj
 from datetime import datetime, time, timedelta
 from typing import Any, Iterator
 from urllib.error import HTTPError, URLError
@@ -24,6 +25,7 @@ URLS = {
     'sandbox': 'https://sandbox-api.anymarket.com.br/v2',
     'production': 'https://api.anymarket.com.br/v2',
 }
+HTTP_REINTENTABLES = {429, 500, 502, 503, 504}
 
 
 class AnyMarketError(Exception):
@@ -49,13 +51,23 @@ def consultar_pedidos(filtros: dict[str, str]) -> Iterator[dict[str, Any]]:
             headers={'gumgaToken': settings.ANYMARKET_TOKEN, 'platform': settings.ANYMARKET_PLATFORM,
                      'Accept': 'application/json'},
         )
-        try:
-            with build_opener(NoRedirect()).open(request, timeout=30) as response:
-                data = json.load(response)
-        except HTTPError as exc:
-            raise AnyMarketError(f'AnyMarket respondió HTTP {exc.code}.') from exc
-        except (URLError, TimeoutError, ValueError) as exc:
-            raise AnyMarketError('No se pudo consultar AnyMarket.') from exc
+        for intento in range(3):
+            try:
+                with build_opener(NoRedirect()).open(request, timeout=30) as response:
+                    data = json.load(response)
+                break
+            except HTTPError as exc:
+                if exc.code in HTTP_REINTENTABLES and intento < 2:
+                    reloj.sleep(2 ** intento)
+                    continue
+                raise AnyMarketError(f'AnyMarket respondió HTTP {exc.code}.') from exc
+            except (URLError, TimeoutError) as exc:
+                if intento < 2:
+                    reloj.sleep(2 ** intento)
+                    continue
+                raise AnyMarketError('No se pudo consultar AnyMarket (red o tiempo de espera).') from exc
+            except ValueError as exc:
+                raise AnyMarketError('Respuesta JSON de AnyMarket inválida.') from exc
         if not isinstance(data, dict) or not isinstance(data.get('content'), list):
             raise AnyMarketError('Respuesta de pedidos inválida.')
         content = data['content']
@@ -196,9 +208,17 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
             logger.info('Proceso AnyMarket %s completado.', clave)
         except Exception as exc:
             control.ultimo_error_en = timezone.now()
-            control.ultimo_error = 'No se pudo completar la consulta o el procesamiento de AnyMarket.'
+            # Solo se publican mensajes construidos por este servicio: una excepción
+            # externa podría incluir URL, credenciales o datos personales.
+            control.ultimo_error = (
+                str(exc) if isinstance(exc, AnyMarketError)
+                else 'No se pudo completar la consulta o el procesamiento de AnyMarket.'
+            )
             control.save(update_fields=['ultimo_error_en', 'ultimo_error'])
-            logger.error('Falló el proceso AnyMarket %s (%s).', clave, type(exc).__name__)
+            logger.error('Falló el proceso AnyMarket %s (%s): %s; intervalo=%s..%s.',
+                         clave, type(exc).__name__, control.ultimo_error,
+                         cursor.isoformat() if 'cursor' in locals() else 'sin iniciar',
+                         fin.isoformat() if 'fin' in locals() else 'sin iniciar')
             raise
     finally:
         with connection.cursor() as db:
