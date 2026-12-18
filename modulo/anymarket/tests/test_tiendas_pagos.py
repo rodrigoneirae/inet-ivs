@@ -160,6 +160,12 @@ class TiendasYPagosTests(TestCase):
         })
         self.assertTrue(formulario.is_valid(), formulario.errors)
         self.assertEqual(formulario.save().formas_pago, {'mercado pago tarjetas': 7})
+        sin_heredado = ConfiguracionCanalInetForm({
+            'canal': 'www-wens-cl', 'lista_precio': '1',
+            'formas_pago': '{"checkout mercado pago": 53}',
+        })
+        self.assertTrue(sin_heredado.is_valid(), sin_heredado.errors)
+        self.assertEqual(sin_heredado.save().forma_pago, 0)
         cupon = ConfiguracionCanalInetForm({
             'canal': 'portomenaje', 'lista_precio': '1', 'forma_pago': '0',
             'forma_pago_cupon': '7', 'formas_pago': '{"Mercado Pago Tarjetas": 7}',
@@ -175,9 +181,10 @@ class TiendasYPagosTests(TestCase):
                 })
                 self.assertFalse(formulario.is_valid())
 
-    def test_mercado_libre_agrupa_pagos_y_mantiene_cupon_separado(self) -> None:
+    def test_mercado_libre_configura_cada_pago_y_mantiene_cupon_separado(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='mercado_livre', lista_precio=1, forma_pago=1, forma_pago_cupon=9,
+            formas_pago={'account_money': 22, 'debvisa': 23},
         )
         self.pedido.datos = {
             **self.datos, 'marketPlace': 'MERCADO_LIVRE',
@@ -192,11 +199,25 @@ class TiendasYPagosTests(TestCase):
         recaudacion = preparar_venta(self.pedido)['Recaudacion']
         self.assertEqual(recaudacion['Encabezado']['RETotalRecaudacion'], '20000.00')
         self.assertEqual([(item['RDCodigo'], item['RDMonto']) for item in recaudacion['Detalle']],
-                         [(1, '18000.00'), (9, '2000.00')])
+                         [(22, '9000.00'), (23, '9000.00'), (9, '2000.00')])
+
+    def test_mercado_libre_no_usa_forma_pago_heredada_si_falta_metodo(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=22,
+            formas_pago={'account_money': 22},
+        )
+        self.pedido.datos = {**self.datos, 'marketPlace': 'MERCADO_LIVRE',
+                             'payments': [{'method': 'debvisa', 'status': 'approved', 'value': 1190}]}
+        with self.assertRaisesMessage(ImportePedidoError, 'debvisa'):
+            preparar_venta(self.pedido)
+        with patch('modulo.anymarket.services.inet.crear_documento') as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        enviar.assert_not_called()
 
     def test_mercado_libre_efectivo_no_redondea_una_oc_incompatible(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='mercado_livre', lista_precio=1, forma_pago=1, forma_pago_cupon=9,
+            formas_pago={'account_money': 1},
         )
         self.pedido.datos = {
             **self.datos, 'marketPlace': 'MERCADO_LIVRE',
@@ -216,6 +237,7 @@ class TiendasYPagosTests(TestCase):
     def test_mercado_libre_usa_oc_en_referencia_tc_sin_aplicarla_al_cupon(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='mercado_livre', lista_precio=1, forma_pago=22, forma_pago_cupon=9,
+            formas_pago={'account_money': 22},
         )
         self.pedido.datos = {
             **self.datos, 'marketPlace': 'MERCADO_LIVRE',

@@ -129,18 +129,11 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     filasPago = [];
     el('canales-metodos').replaceChildren();
     const canal = canalActual().toLowerCase();
-    const pagoUnico = canal === 'mercado_livre';
-    el('canales-metodos-seccion').hidden = pagoUnico;
-    el('canales-pago-etiqueta').textContent = pagoUnico
-      ? 'Pago principal de Mercado Libre (código I-NET)'
-      : 'Forma de pago anterior (referencia)';
-    el('canales-pago-ayuda').textContent = pagoUnico
-      ? 'Para tarjeta de crédito (TC), la referencia enviada a I-NET es el número de OC de Mercado Libre (1 a 16 dígitos). Efectivo (código 1) sigue exigiendo importes divisibles por 10.'
-      : '';
     el('canales-metodos-ayuda').textContent = canal === 'falabella'
       ? 'Configura el pago como TC. La referencia enviada a I-NET será la OC de Falabella (1 a 16 dígitos); CUPÓN usa una línea separada.'
+      : canal === 'mercado_livre'
+        ? 'Configura cada método observado en Mercado Libre. La referencia de cada pago es la OC (1 a 16 dígitos); CUPÓN usa una línea separada.'
       : 'Configura cada método con su código I-NET. En Shopify solo TR es transferencia y no usa referencia; los demás se tratan como TC con la OC como referencia (1 a 16 dígitos).';
-    if (pagoUnico) return;
     const guardadas = configActual?.canal.toLowerCase() === canal ? configActual.formas_pago || {} : {};
     const observadas = metodosPago[canal] || [];
     const metodos = new Map();
@@ -156,7 +149,6 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     configActual = config;
     opcionesCanal(config);
     opciones('canales-lista', listas, config?.lista_precio ?? generales.lista_precio);
-    opciones('canales-pago', pagos, config?.forma_pago ?? generales.forma_pago);
     opciones('canales-cupon', [{ codigo: '', nombre: 'Sin configurar' }, ...pagos],
       config?.forma_pago_cupon ?? '');
     opciones('canales-vendedor', [
@@ -209,7 +201,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
       pagina = datos.pagina;
       paginas = datos.paginas;
-      el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · forma de pago ${generales.forma_pago} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
+      el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
       el('canales-paginacion').textContent = `${datos.total} configuraciones · Página ${pagina} de ${paginas}`;
       el('canales-anterior').disabled = pagina <= 1;
       el('canales-siguiente').disabled = pagina >= paginas;
@@ -222,10 +214,37 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: '', formatter: 'responsiveCollapse', width: 36, minWidth: 36, responsive: 0, headerSort: false },
           { title: 'Canal', field: 'canal', minWidth: 120 },
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
-          { title: 'Forma de pago', field: 'forma_pago', minWidth: 105 },
-          { title: 'Métodos OC', field: 'formas_pago', minWidth: 110,
-            formatter: cell => texto(cell.getRow().getData().canal?.toLowerCase() === 'mercado_livre'
-              ? 'Pago único' : Object.keys(cell.getValue() || {}).length) },
+          { title: 'Métodos OC', field: 'formas_pago', minWidth: 220, variableHeight: true,
+            formatter: cell => {
+              const metodos = Object.entries(cell.getValue() || {});
+              if (!metodos.length) return texto('Sin configurar');
+              const grupos = new Map();
+              for (const [metodo, codigo] of metodos) {
+                const clave = String(codigo);
+                if (!grupos.has(clave)) grupos.set(clave, []);
+                grupos.get(clave).push(metodo);
+              }
+              const lista = document.createElement('div');
+              lista.className = 'flex flex-col gap-1.5 whitespace-normal';
+              for (const [codigo, nombres] of grupos) {
+                const fila = document.createElement('div');
+                fila.className = 'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2';
+                const sonMercadoPago = nombres.length > 1
+                  && nombres.every(metodo => /mercado pago/i.test(metodo));
+                const etiqueta = sonMercadoPago
+                  ? `Mercado Pago (${nombres.map(metodo => metodo.replace(/mercado pago/gi, '').trim()).join(' / ')})`
+                  : nombres.map(metodo => metodo.trim().toLowerCase() === 'mercado pago checkout pro'
+                    ? 'mercadopago' : metodo).join(' / ');
+                const nombre = texto(etiqueta);
+                nombre.className = 'min-w-0 break-words leading-snug';
+                if (etiqueta !== nombres.join(' / ')) nombre.title = nombres.join(' / ');
+                const valor = texto(codigo);
+                valor.className = 'rounded-md bg-surface-muted px-1.5 py-0.5 text-xs font-semibold text-ink';
+                fila.append(nombre, valor);
+                lista.append(fila);
+              }
+              return lista;
+            } },
           { title: 'Pago CUPÓN', field: 'forma_pago_cupon', minWidth: 105,
             formatter: cell => texto(cell.getValue() ?? 'Sin configurar') },
           { title: 'Vendedor', field: 'vendedor', minWidth: 120,
@@ -306,7 +325,6 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     const datos = {
       canal: canalActual(),
       lista_precio: el('canales-lista').value,
-      forma_pago: el('canales-pago').value,
       formas_pago: JSON.stringify(formasPago),
       forma_pago_cupon: el('canales-cupon').value,
       vendedor: el('canales-vendedor').value,

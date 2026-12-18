@@ -72,7 +72,8 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   await app.el('config-canales-abrir').listeners.click();
   assert.match(app.el('canales-generales').textContent, /lista de precios 1/);
   assert.equal(app.el('canales-lista').value, '1');
-  assert.equal(app.el('canales-pago').value, '0');
+  assert.equal(app.tablas.length, 1);
+  assert.equal(app.tablas[0].configuracion.columns.some(c => c.title === 'Forma de pago'), false);
   assert.equal(app.el('canales-cupon').value, '');
   assert.equal(app.el('canales-canal').children[1].textContent, 'YAKU · c52434-09');
   assert.equal(app.tablas[0].configuracion.responsiveLayout, 'collapse');
@@ -83,13 +84,45 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   assert.equal(app.envios.length, 0);
 });
 
+test('muestra los métodos OC y sus códigos sin contar el cupón ni interpretar HTML', async () => {
+  const app = await iniciar();
+  await app.el('config-canales-abrir').listeners.click();
+  const columna = app.tablas[0].configuracion.columns.find(c => c.title === 'Métodos OC');
+  const mostrar = (canal, formas_pago) => columna.formatter({
+    getValue: () => formas_pago,
+    getRow: () => ({ getData: () => ({ canal, forma_pago: 53, forma_pago_cupon: 900 }) }),
+  });
+  assert.deepEqual(mostrar('falabella', { ecommpay: 54 }).children[0].children
+    .map(item => item.textContent), ['ecommpay', '54']);
+  assert.deepEqual(mostrar('falabella', { ecommpay: 54, otro: 55 }).children
+    .map(fila => fila.children.map(item => item.textContent)),
+  [['ecommpay', '54'], ['otro', '55']]);
+  assert.deepEqual(mostrar('portomenaje', {
+    manual: 19, ventipay: 60, 'checkout mercado pago': 53, 'mercado pago tarjetas': 53,
+  }).children.map(fila => fila.children.map(item => item.textContent)),
+  [['manual', '19'], ['ventipay', '60'], ['Mercado Pago (checkout / tarjetas)', '53']]);
+  assert.deepEqual(mostrar('c52434-09', {
+    'mercado pago tarjetas': 22, 'mercado pago checkout pro': 53,
+  }).children.map(fila => fila.children.map(item => item.textContent)),
+  [['mercado pago tarjetas', '22'], ['mercadopago', '53']]);
+  assert.equal(mostrar('c52434-09', { 'mercado pago checkout pro': 53 })
+    .children[0].children[0].title, 'mercado pago checkout pro');
+  assert.equal(mostrar('falabella', {}).textContent, 'Sin configurar');
+  assert.equal(mostrar('mercado_livre', {}).textContent, 'Sin configurar');
+  assert.deepEqual(mostrar('mercado_livre', { account_money: 53 }).children[0].children
+    .map(item => item.textContent), ['account_money', '53']);
+  assert.equal(mostrar('c52434-09', { '<b>tarjeta</b>': 53 }).children[0].children[0].textContent,
+    '<b>tarjeta</b>');
+  assert.equal(columna.variableHeight, true);
+});
+
 test('editar usa UUID y desactivar envía valores generales sin llamar a creación de documentos', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
   const editar = app.tablas[0].configuracion.columns.find(c => c.title === 'Acciones')
     .formatter({ getRow: () => ({ getData: () => app.fila }) });
   editar.listeners.click();
-  assert.equal(app.el('canales-pago').value, '7');
+  assert.equal(app.el('canales-lista').value, '1');
   assert.equal(app.el('canales-cupon').value, '8');
   assert.equal(app.el('canales-boleta-si-falta-tipo').checked, true);
   assert.equal(app.el('canales-canal').focused, true);
@@ -111,11 +144,10 @@ test('crear configuración y cancelar edición usan formulario y endpoint de col
   assert.equal(app.el('canales-canal-manual').hidden, false);
   app.el('canales-canal-manual').value = 'shopify';
   app.el('canales-canal-manual').listeners.input();
-  app.el('canales-pago').value = '4';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios[0].ruta, '/api/v1/configuracion/canales-inet/');
   assert.equal(app.envios[0].datos.canal, 'shopify');
-  assert.equal(app.envios[0].datos.forma_pago, '4');
+  assert.equal(Object.hasOwn(app.envios[0].datos, 'forma_pago'), false);
   assert.equal(app.el('canales-cancelar').hidden, true);
 });
 
@@ -134,19 +166,22 @@ test('tiendas Shopify muestran sus métodos y guardan códigos distintos por OC'
     { 'mercado pago tarjetas': 7, 'mercado pago checkout pro': 8 });
 });
 
-test('Mercado Libre configura un único pago principal y el cupón aparte', async () => {
+test('Mercado Libre configura cada método observado y el cupón aparte', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
   app.el('canales-canal').value = 'MERCADO_LIVRE';
   app.el('canales-canal').listeners.change();
-  assert.equal(app.el('canales-metodos-seccion').hidden, true);
-  assert.match(app.el('canales-pago-etiqueta').textContent, /Pago principal/);
-  app.el('canales-pago').value = '1';
+  assert.notEqual(app.el('canales-metodos-seccion').hidden, true);
+  assert.match(app.el('canales-metodos-ayuda').textContent, /cada método observado/);
+  app.el('canales-agregar-metodo').listeners.click();
+  const fila = app.el('canales-metodos').children[0];
+  fila.children[0].children[0].value = 'account_money';
+  fila.children[1].children[0].value = '7';
   app.el('canales-cupon').value = '9';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
-  assert.equal(app.envios[0].datos.forma_pago, '1');
+  assert.equal(Object.hasOwn(app.envios[0].datos, 'forma_pago'), false);
   assert.equal(app.envios[0].datos.forma_pago_cupon, '9');
-  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), {});
+  assert.deepEqual(JSON.parse(app.envios[0].datos.formas_pago), { account_money: 7 });
 });
 
 test('Shopify presenta TR como transferencia y los demás métodos como TC', async () => {
@@ -155,7 +190,7 @@ test('Shopify presenta TR como transferencia y los demás métodos como TC', asy
   app.el('canales-canal').value = 'c52434-09';
   app.el('canales-canal').listeners.change();
   assert.match(app.el('canales-metodos-ayuda').textContent, /solo TR es transferencia/);
-  assert.equal(app.el('canales-metodos-seccion').hidden, false);
+  assert.notEqual(app.el('canales-metodos-seccion').hidden, true);
 });
 
 test('envía despacho y modalidad de cliente elegidos por canal', async () => {
@@ -197,7 +232,6 @@ test('selectores muestran código y nombre literal y permiten elegir ambos maest
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
   assert.equal(app.el('canales-lista').children[1].textContent, '60 · <b>Web</b>');
-  assert.equal(app.el('canales-pago').children[0].textContent, '0 · Efectivo');
   assert.equal(app.el('canales-cupon').children[3].textContent, '8 · Cupón de prueba');
   assert.equal(app.el('canales-vendedor').value, '');
   assert.match(app.el('canales-vendedor').children[0].textContent, /Usar vendedor general \(12345678\)/);
@@ -206,7 +240,6 @@ test('selectores muestran código y nombre literal y permiten elegir ambos maest
   assert.equal(app.el('canales-documento-factura').children[1].textContent, '775 · Factura ecommerce');
   app.el('canales-canal').value = 'shopify';
   app.el('canales-lista').value = '60';
-  app.el('canales-pago').value = '7';
   app.el('canales-cupon').value = '8';
   app.el('canales-boleta-si-falta-tipo').checked = true;
   app.el('canales-vendedor').value = '87654321';
@@ -214,7 +247,7 @@ test('selectores muestran código y nombre literal y permiten elegir ambos maest
   app.el('canales-documento-factura').value = '775';
   await app.el('canales-editor').listeners.submit({ preventDefault() {} });
   assert.equal(app.envios[0].datos.lista_precio, '60');
-  assert.equal(app.envios[0].datos.forma_pago, '7');
+  assert.equal(Object.hasOwn(app.envios[0].datos, 'forma_pago'), false);
   assert.equal(app.envios[0].datos.forma_pago_cupon, '8');
   assert.equal(app.envios[0].datos.boleta_si_falta_tipo, 'true');
   assert.equal(app.envios[0].datos.vendedor, '87654321');
@@ -263,11 +296,9 @@ test('fallo de maestros informa y conserva códigos generales y de edición ause
   }) }) });
   await app.el('config-canales-abrir').listeners.click();
   assert.equal(app.el('canales-catalogos-aviso').textContent, 'Maestros no disponibles.');
-  assert.equal(app.el('canales-pago').value, '0');
   assert.match(app.el('canales-lista').children[0].textContent, /no disponible/);
   const editar = app.tablas[0].configuracion.columns.find(c => c.title === 'Acciones')
     .formatter({ getRow: () => ({ getData: () => app.fila }) });
   editar.listeners.click();
-  assert.equal(app.el('canales-pago').value, '7');
-  assert.equal(app.el('canales-pago').children[0].value, '7');
+  assert.equal(app.el('canales-lista').value, '1');
 });

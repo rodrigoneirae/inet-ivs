@@ -9,6 +9,8 @@ from ..models import ConfiguracionCanalInet
 class ConfiguracionCanalInetForm(forms.ModelForm):
     bodega = forms.IntegerField(required=False, min_value=1, max_value=99999)
     formas_pago = forms.JSONField(required=False)
+    # Se conserva para clientes antiguos de la API; los documentos usan solo formas_pago.
+    forma_pago = forms.IntegerField(required=False, min_value=0, max_value=9999)
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         if args and args[0] is not None:
@@ -64,6 +66,12 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
                 raise forms.ValidationError('Hay métodos de pago duplicados.')
             resultado[clave] = codigo
         return resultado
+
+    def clean_forma_pago(self) -> int:
+        codigo = self.cleaned_data['forma_pago']
+        if codigo is not None:
+            return codigo
+        return self.instance.forma_pago if self.instance.forma_pago is not None else 0
 
     def clean(self) -> dict[str, object]:
         datos = super().clean()

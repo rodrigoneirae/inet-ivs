@@ -224,14 +224,14 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
           </header>
 
           <main id="contenido" class="flex-1">
-            <section id="configuracion" class="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-10" hidden>
+            <section id="configuracion" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
               <div id="configuracion-inicio">
                 <p class="text-sm text-ink-muted">Ajustes de integraciones y administración de la plataforma.</p>
-                <div class="mt-6 grid max-w-4xl gap-3 sm:grid-cols-2">
+                <div class="mt-6 grid gap-3 [grid-template-columns:minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-3">
                   <ConfiguracionCanales />
                   <article id="config-informat" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Integración</p>
-                    <div class="mt-2 flex items-center justify-between gap-3">
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
                       <div class="min-w-0">
                         <h2 class="font-semibold text-ink">Informat</h2>
                         <p class="mt-1 text-sm text-ink-muted">Token de acceso compartido.</p>
@@ -241,7 +241,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   </article>
                   <article id="config-acceso" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Administración</p>
-                    <div class="mt-2 flex items-center justify-between gap-3">
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
                       <div class="min-w-0">
                         <h2 class="font-semibold text-ink">Usuarios y perfiles</h2>
                         <p class="mt-1 text-sm text-ink-muted">Usuarios, perfiles y permisos.</p>
@@ -252,11 +252,11 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 </div>
               </div>
               <ConfiguracionCanalesDetalle />
-              <section id="configuracion-informat-detalle" class="card max-w-2xl p-5" hidden>
+              <section id="configuracion-informat-detalle" class="card min-w-0 p-4 sm:p-5" hidden>
                 <button id="config-informat-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
                 <h2 class="mt-5 text-xl font-semibold text-ink">Informat</h2>
                 <p class="mt-1 text-sm text-ink-muted">Actualiza el token compartido utilizado por los servicios de Informat.</p>
-                <form id="token-informat-form" class="mt-5 grid gap-4 sm:grid-cols-[1fr_12rem]" autocomplete="off">
+                <form id="token-informat-form" class="mt-5 grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]" autocomplete="off">
                   <div class="sm:col-span-2"><label class="field-label" for="token-valor">Token de Informat</label><input id="token-valor" name="token" type="password" class="field" maxlength="512" autocomplete="off" required /></div>
                   <div><label class="field-label" for="token-minutos">Vigencia restante (minutos)</label><input id="token-minutos" name="minutos_vigencia" type="number" class="field" min="1" max="1440" required /></div>
                   <button class="btn btn-primary self-end" type="submit">Actualizar token</button>

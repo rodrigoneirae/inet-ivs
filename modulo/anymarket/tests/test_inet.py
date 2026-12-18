@@ -267,18 +267,20 @@ class CrearPedidoInetTests(TestCase):
             with self.subTest(canal=canal):
                 ConfiguracionCanalInet.objects.create(
                     canal=canal, lista_precio=1, forma_pago=7, forma_pago_cupon=8,
+                    formas_pago={'tarjeta': 7},
                 )
                 ReglaDocumentoInet.objects.create(
                     tipo='boleta', canal=canal, codigo=756, descripcion='Boleta',
                 )
                 self.pedido.datos = {
                     'marketPlace': canal, 'metadata': {'invoiceRequired': 'boleta'},
+                    'marketPlaceNumber': '123456',
                     'items': [{'sku': {'partnerId': 'SKU-PRUEBA'}, 'amount': 1,
                                'gross': bruto, 'discount': descuento if canal == 'FALABELLA' else 0,
                                'total': pagado if canal == 'FALABELLA' else bruto}],
                     'discount': descuento if canal == 'MERCADO_LIVRE' else 0,
                     'freight': 0, 'total': pagado,
-                    'payments': [{'status': 'Pago' if canal == 'FALABELLA' else 'approved',
+                    'payments': [{'method': 'tarjeta', 'status': 'Pago' if canal == 'FALABELLA' else 'approved',
                                   'value': pagado}],
                 }
                 documento = preparar_venta(self.pedido)

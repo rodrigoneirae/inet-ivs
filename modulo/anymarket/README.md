@@ -142,9 +142,8 @@ ni RUT del comprador no se agregan observaciones. Las observaciones no alteran `
 no se recalculan intentos anteriores ni se reenvían pedidos automáticamente.
 
 La configuración activa del canal define la lista de precios y las formas
-de pago. Los valores generales `INET_PEDIDO_LISTA` y
-`INET_RECAUDACION_FORMA_PAGO` siguen disponibles como referencia en la
-pantalla, pero **no autorizan envíos de pedidos sin canal y método
+de pago. El valor general `INET_PEDIDO_LISTA` sigue disponible como
+referencia en la pantalla, pero **no autoriza envíos de pedidos sin canal y método
 configurados**. No se crean reglas por canal automáticamente ni se deducen
 códigos de I-NET del texto recibido en la OC. La lista se aplica al
 encabezado comercial y los métodos a los detalles `RDCodigo` de la
@@ -157,8 +156,9 @@ en otros marketplaces se conserva `marketPlace`. Los filtros y exportaciones
 de pedidos usan esa misma clave. Para cualquier envío nuevo a I-NET, tanto
 pedido comercial como boleta/factura, se requiere una configuración activa
 de la tienda y un código I-NET en `formas_pago` para **cada** método
-`payments[].method` vigente en la OC, salvo la excepción de Mercado Libre
-detallada abajo. `INET_RECAUDACION_FORMA_PAGO` no sustituye métodos sin
+`payments[].method` vigente en la OC, incluido Mercado Libre.
+`INET_RECAUDACION_FORMA_PAGO` y el antiguo campo `forma_pago` del canal
+se conservan por compatibilidad, pero no sustituyen métodos sin
 correspondencia.
 Los pagos deben sumar `total`; pagos rechazados/cancelados no se envían y
 estados no confirmados bloquean el envío. Una venta con varios pagos genera
@@ -169,11 +169,11 @@ de forma automática. Aplicar la migración aditiva `0015` tras `0013` y
 `0014`; los pedidos pendientes con correspondencias ausentes se registran
 como error y pueden reintentarse manualmente tras configurar el canal.
 
-**Excepción Mercado Libre:** todos los métodos de pago de sus OC usan la
-única `forma_pago` principal configurada para el canal; los importes aprobados
-se concilian y agrupan en una sola línea de recaudación. Los descuentos
-siguen siendo una segunda línea con `forma_pago_cupon`, igual que en
-Falabella. Con el código 1 (Efectivo) I-NET exige importes divisibles por
+**Mercado Libre:** cada método confirmado usa su correspondencia en
+`formas_pago` y genera su propia línea de recaudación. Los descuentos
+siguen siendo una línea adicional con `forma_pago_cupon`, igual que en
+Falabella. Las configuraciones existentes deben completar los métodos
+observados antes de reanudar los envíos. Con el código 1 (Efectivo) I-NET exige importes divisibles por
 10: la integración bloquea antes del WS las OC incompatibles, sin redondear
 ni alterar pagos o descuentos. Una configuración de CUPÓN como Cheque,
 Redondeo o Transferencia no transforma el descuento en ese medio de pago;

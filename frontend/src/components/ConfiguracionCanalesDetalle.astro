@@ -1,14 +1,14 @@
-<section id="configuracion-canales-detalle" class="space-y-5" hidden>
+<section id="configuracion-canales-detalle" class="min-w-0 space-y-5" hidden>
   <div>
     <button id="config-canales-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
     <h2 class="mt-5 text-xl font-semibold text-ink">Canales AnyMarket → I-NET</h2>
     <p class="mt-1 text-sm text-ink-muted">Cada tienda Shopify se configura por separado. Los pagos de cada OC deben tener un código I-NET configurado; si falta uno, no se envía el pedido ni la atención.</p>
     <p id="canales-generales" class="mt-3 rounded-xl border border-line bg-surface-muted p-4 text-sm text-ink" role="status" aria-live="polite"></p>
   </div>
-  <form id="canales-editor" class="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+  <form id="canales-editor" class="card grid min-w-0 gap-4 p-4 [grid-template-columns:minmax(0,1fr)] [&>div]:min-w-0 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
     <div class="sm:col-span-2 lg:col-span-3">
       <h3 id="canales-editor-titulo" class="card-title">Agregar configuración</h3>
-      <p class="mt-1 text-xs text-ink-muted">Selecciona código y nombre desde los maestros de I-NET. Guardar no comprueba su vigencia ni envía documentos. Algunas formas de pago requieren datos adicionales que esta integración no envía.</p>
+      <p class="mt-1 text-xs text-ink-muted">Selecciona código y nombre desde los maestros de I-NET. Configura cada método de pago de la OC antes de enviar documentos. Guardar no comprueba su vigencia ni envía documentos.</p>
       <p id="canales-catalogos-aviso" class="mt-2 text-sm text-ink-muted" role="status" aria-live="polite"></p>
     </div>
     <div>
@@ -26,16 +26,9 @@
         <option value="">Cargando listas de precios…</option>
       </select>
     </div>
-    <div>
-      <label id="canales-pago-etiqueta" class="field-label" for="canales-pago">Forma de pago anterior (referencia)</label>
-      <select id="canales-pago" name="forma_pago" class="field" required>
-        <option value="">Cargando formas de pago…</option>
-      </select>
-      <p id="canales-pago-ayuda" class="mt-1 text-xs text-ink-muted"></p>
-    </div>
-    <div id="canales-metodos-seccion" class="sm:col-span-2 lg:col-span-3">
+    <div id="canales-metodos-seccion" class="min-w-0 sm:col-span-2 lg:col-span-3">
       <h4 class="font-semibold text-ink">Formas de pago de las OC</h4>
-      <p id="canales-metodos-ayuda" class="mt-1 text-xs text-ink-muted">Asigna el código de I-NET a cada método recibido en las OC del canal. Los métodos nuevos o sin código bloquean el envío. La forma de pago anterior no sustituye ninguna correspondencia faltante.</p>
+      <p id="canales-metodos-ayuda" class="mt-1 text-xs text-ink-muted">Asigna el código de I-NET a cada método recibido en las OC del canal. Los métodos nuevos o sin código bloquean el envío.</p>
       <div id="canales-metodos" class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
       <button id="canales-agregar-metodo" class="btn btn-secondary btn-sm mt-3" type="button">Agregar método manualmente</button>
     </div>
