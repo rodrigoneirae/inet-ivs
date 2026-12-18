@@ -43,3 +43,15 @@ test('inventarios y el panel comparten navegación y controles compactos', () =>
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] > div:first-child\s*\{[^}]*flex-direction: column/);
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] \.nav-label\s*\{[^}]*clip:/);
 });
+
+test('Ecommerce agrupa ambos pedidos con desplegable accesible incluso en menú compacto', () => {
+  const grupo = menu.split('<details id="nav-ecommerce"')[1].split('</details>')[0];
+  assert.match(grupo, /<summary[^>]*title="Ecommerce"/);
+  assert.match(grupo, /role="group" aria-label="Pedidos de ecommerce"/);
+  assert.match(grupo, /id="nav-orders"/);
+  assert.match(grupo, /id="nav-shopify"/);
+  assert.ok(grupo.indexOf('id="nav-orders"') < grupo.indexOf('id="nav-shopify"'));
+  assert.match(styles, /\.sidebar\[data-collapsed='true'\] \.ecommerce-submenu/);
+  assert.match(inventariosJs, /\$\('#nav-shopify'\)\.hidden = !session\.puede_ver_shopify/);
+  assert.match(inventariosJs, /\$\('#nav-ecommerce'\)\.hidden = !\(session\.puede_ver_pedidos \|\| session\.puede_ver_shopify\)/);
+});

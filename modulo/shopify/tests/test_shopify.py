@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -97,6 +98,56 @@ class ShopifyTests(SimpleTestCase):
             response = api.pedidos(request, self.tienda.uuid)
         fila = json.loads(response.content)['pedidos'][0]
         self.assertEqual(fila, {'uuid': str(referencia.uuid), 'name': '#123'})
+
+    @patch('modulo.shopify.views.api.timezone.localdate', return_value=date(2026, 12, 18))
+    def test_listado_por_defecto_filtra_ultimos_siete_dias(self, localdate: Mock) -> None:
+        request = self.factory.get(f'/api/v1/shopify/tiendas/{self.tienda.uuid}/pedidos/')
+        request.user = Mock(is_authenticated=True, has_perm=Mock(return_value=True))
+        with patch.object(api, '_tienda', return_value=self.tienda), \
+             patch.object(api, '_cliente') as cliente:
+            cliente.return_value.__enter__.return_value.listado.return_value = {
+                'nodes': [], 'pageInfo': {'hasNextPage': False},
+            }
+            response = api.pedidos(request, self.tienda.uuid)
+            busqueda = cliente.return_value.__enter__.return_value.listado.call_args.kwargs['busqueda']
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(busqueda, 'created_at:>=2026-12-12 AND created_at:<2026-12-19')
+
+    def test_rango_se_combina_con_otros_filtros_y_rechaza_fechas_invalidas(self) -> None:
+        form = api.FiltrosForm({
+            'desde': '2026-11-01', 'hasta': '2026-11-30', 'pago': 'paid',
+            'after': 'cursor',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        request = self.factory.get(f'/api/v1/shopify/tiendas/{self.tienda.uuid}/pedidos/', {
+            'desde': '2026-11-01', 'hasta': '2026-11-30', 'pago': 'paid', 'after': 'cursor',
+        })
+        request.user = Mock(is_authenticated=True, has_perm=Mock(return_value=True))
+        with patch.object(api, '_tienda', return_value=self.tienda), \
+             patch.object(api, '_cliente') as cliente:
+            cliente.return_value.__enter__.return_value.listado.return_value = {
+                'nodes': [], 'pageInfo': {'hasNextPage': False},
+            }
+            self.assertEqual(api.pedidos(request, self.tienda.uuid).status_code, 200)
+            cliente.return_value.__enter__.return_value.listado.assert_called_once_with(
+                after='cursor', before=None,
+                busqueda='created_at:>=2026-11-01 AND created_at:<2026-12-01 AND financial_status:paid',
+            )
+        for valores in (
+            {'desde': '2026-11-20'},
+            {'desde': '2026-12-01', 'hasta': '2026-11-01'},
+            {'desde': 'fecha', 'hasta': '2026-11-30'},
+            {'desde': '2026-11-01', 'hasta': '2026-02-30'},
+            {'desde': '2026-11-01', 'hasta': '9999-12-31'},
+            {'desde': '2026-11-01', 'hasta': '2026-11-30', 'before': 'prev', 'after': 'next'},
+        ):
+            with self.subTest(valores=valores):
+                request = self.factory.get('/api/v1/shopify/tiendas/', valores)
+                request.user = Mock(is_authenticated=True, has_perm=Mock(return_value=True))
+                with patch.object(api, '_tienda', return_value=self.tienda), \
+                     patch.object(api, '_cliente') as cliente:
+                    self.assertEqual(api.pedidos(request, self.tienda.uuid).status_code, 400)
+                    cliente.assert_not_called()
 
     def test_token_de_entrega_vinculado_a_tienda_y_pedido(self) -> None:
         destino = 'gid://shopify/Fulfillment/123'

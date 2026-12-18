@@ -5,15 +5,31 @@
       <p class="mt-1 text-sm text-ink-muted">Consulta y gestiona pedidos directamente en cada tienda.</p></div>
     <a id="shopify-admin" href="/admin/shopify/tienda/" class="btn btn-secondary btn-sm" hidden>Administrar tiendas</a>
   </div>
-  <div class="card mt-6 p-4 sm:p-5">
-    <form id="shopify-filtros" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div><label class="field-label" for="shopify-tienda">Tienda</label><select id="shopify-tienda" class="field" required></select></div>
-      <div><label class="field-label" for="shopify-q">Número de pedido</label><input id="shopify-q" class="field" name="q" maxlength="31" placeholder="#1024" /></div>
-      <div><label class="field-label" for="shopify-pago">Pago</label><select id="shopify-pago" class="field" name="pago"><option value="">Todos</option><option value="paid">Pagado</option><option value="pending">Pendiente</option><option value="authorized">Autorizado</option><option value="partially_paid">Pago parcial</option><option value="refunded">Reembolsado</option><option value="partially_refunded">Reembolso parcial</option><option value="voided">Anulado</option><option value="expired">Vencido</option></select></div>
-      <div><label class="field-label" for="shopify-preparacion">Preparación</label><select id="shopify-preparacion" class="field" name="preparacion"><option value="">Todas</option><option value="unfulfilled">No preparado</option><option value="fulfilled">Preparado</option><option value="partial">Parcial</option><option value="on_hold">En espera</option><option value="scheduled">Programado</option><option value="request_declined">Rechazado</option></select></div>
-      <div><label class="field-label" for="shopify-estado">Estado</label><select id="shopify-estado" class="field" name="estado"><option value="">Todos</option><option value="open">Abierto</option><option value="closed">Cerrado</option><option value="cancelled">Cancelado</option></select></div>
-      <div><label class="field-label" for="shopify-entrega">Entrega</label><select id="shopify-entrega" class="field" name="entrega"><option value="">Todas</option><option value="pick-up">Retiro</option><option value="shipping">Despacho</option></select></div>
-      <button class="btn btn-primary self-end" type="submit">Buscar</button>
+  <div class="card mt-6 min-w-0 p-4 sm:p-5">
+    <form id="shopify-filtros" role="search">
+      <div class="mb-4 grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,18rem)_minmax(0,25rem)]">
+        <div class="min-w-0">
+          <label class="field-label" for="shopify-tienda">Tienda</label>
+          <select id="shopify-tienda" class="field" required></select>
+        </div>
+        <div class="min-w-0">
+          <label class="field-label" for="shopify-rango">Rango de fechas</label>
+          <input id="shopify-rango" type="text" readonly class="field" placeholder="Seleccionar período" aria-describedby="shopify-ayuda-rango" hidden />
+          <span id="shopify-ayuda-rango" class="sr-only">Selecciona una fecha de inicio y una fecha final.</span>
+          <div id="shopify-fechas-alternativas" class="grid grid-cols-2 gap-2">
+            <div class="min-w-0"><label class="sr-only" for="shopify-desde">Desde</label><input id="shopify-desde" type="date" name="desde" class="field" aria-label="Desde" required /></div>
+            <div class="min-w-0"><label class="sr-only" for="shopify-hasta">Hasta</label><input id="shopify-hasta" type="date" name="hasta" class="field" aria-label="Hasta" required /></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(14rem,1.6fr)_repeat(4,minmax(9rem,1fr))_auto]">
+        <div class="min-w-0"><label class="sr-only" for="shopify-q">Número de pedido</label><input id="shopify-q" class="field" type="search" name="q" maxlength="31" placeholder="Buscar por número de pedido" /></div>
+        <div class="min-w-0"><label class="sr-only" for="shopify-pago">Estado de pago</label><select id="shopify-pago" class="field" name="pago"><option value="">Estado de pago: todos</option><option value="paid">Pagado</option><option value="pending">Pendiente</option><option value="authorized">Autorizado</option><option value="partially_paid">Pago parcial</option><option value="refunded">Reembolsado</option><option value="partially_refunded">Reembolso parcial</option><option value="voided">Anulado</option><option value="expired">Vencido</option></select></div>
+        <div class="min-w-0"><label class="sr-only" for="shopify-preparacion">Estado de preparación</label><select id="shopify-preparacion" class="field" name="preparacion"><option value="">Estado de preparación: todos</option><option value="unfulfilled">No preparado</option><option value="fulfilled">Preparado</option><option value="partial">Parcial</option><option value="on_hold">En espera</option><option value="scheduled">Programado</option><option value="request_declined">Rechazado</option></select></div>
+        <div class="min-w-0"><label class="sr-only" for="shopify-estado">Estado del pedido</label><select id="shopify-estado" class="field" name="estado"><option value="">Estado del pedido: todos</option><option value="open">Abierto</option><option value="closed">Cerrado</option><option value="cancelled">Cancelado</option></select></div>
+        <div class="min-w-0"><label class="sr-only" for="shopify-entrega">Forma de entrega</label><select id="shopify-entrega" class="field" name="entrega"><option value="">Forma de entrega: todos</option><option value="pick-up">Retiro en tienda</option><option value="shipping">Despacho a domicilio</option></select></div>
+        <button class="btn btn-primary w-full 2xl:w-auto" type="submit">Buscar</button>
+      </div>
     </form>
   </div>
   <p id="shopify-estado-carga" class="mt-4 text-sm text-ink-muted" role="status" aria-live="polite"></p>
@@ -26,6 +42,7 @@
   </div>
   <div id="shopify-detalle" class="mt-5" hidden>
     <button id="shopify-volver" class="btn btn-secondary btn-sm" type="button">← Volver a pedidos</button>
+    <header id="shopify-detalle-cabecera" class="mt-4"></header>
     <div id="shopify-detalle-contenido" class="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]"></div>
   </div>
   <dialog id="shopify-dialogo" class="m-auto w-[min(94vw,36rem)] rounded-xl border border-line bg-surface p-5 text-ink shadow-elevated">

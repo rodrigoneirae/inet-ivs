@@ -487,6 +487,8 @@ async function init() {
   $('#username').textContent = session.usuario || '';
   $('#user-initials').textContent = (session.usuario || '?').slice(0, 2).toUpperCase();
   $('#nav-orders').hidden = !session.puede_ver_pedidos;
+  $('#nav-shopify').hidden = !session.puede_ver_shopify;
+  $('#nav-ecommerce').hidden = !(session.puede_ver_pedidos || session.puede_ver_shopify);
   $('#nav-stock').hidden = !session.puede_ver_stock;
   $('#nav-documentos-inet').hidden = !session.puede_ver_documentos_inet;
   $('#nav-catalogo').hidden = !session.puede_ver_catalogo_web;

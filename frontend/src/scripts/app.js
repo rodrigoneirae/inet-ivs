@@ -194,6 +194,8 @@ function setCurrentNav(current) {
     if (selector === current) element.setAttribute('aria-current', 'page');
     else element.removeAttribute('aria-current');
   }
+  const grupoEcommerce = $('#nav-ecommerce');
+  if (grupoEcommerce) grupoEcommerce.open = current === '#nav-orders' || current === '#nav-shopify';
 }
 
 function displaySession(data) {
@@ -210,6 +212,7 @@ function displaySession(data) {
   $('#greeting').textContent = `Hola, ${data.usuario}`;
     $('#nav-orders').hidden = !data.puede_ver_pedidos;
     $('#nav-shopify').hidden = !data.puede_ver_shopify;
+    $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify);
     $('#shopify-admin').hidden = !data.puede_configurar_usuarios;
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-stock').hidden = !data.puede_ver_stock;

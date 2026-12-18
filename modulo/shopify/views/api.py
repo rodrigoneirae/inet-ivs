@@ -1,5 +1,6 @@
 import logging
 from contextlib import contextmanager
+from datetime import date, timedelta
 from typing import Iterator
 from uuid import UUID
 
@@ -22,6 +23,8 @@ PREPARACION = ('unfulfilled', 'fulfilled', 'partial', 'on_hold', 'scheduled', 'r
 
 class FiltrosForm(forms.Form):
     q = forms.RegexField(regex=r'#?[A-Za-z0-9][A-Za-z0-9_-]{0,29}', required=False, max_length=31)
+    desde = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
+    hasta = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
     pago = forms.ChoiceField(required=False, choices=[('', 'Todos'), *((x, x) for x in PAGOS)])
     preparacion = forms.ChoiceField(required=False, choices=[('', 'Todos'), *((x, x) for x in PREPARACION)])
     estado = forms.ChoiceField(required=False, choices=[('', 'Todos'), *((x, x) for x in ('open', 'closed', 'cancelled'))])
@@ -33,6 +36,19 @@ class FiltrosForm(forms.Form):
         data = super().clean()
         if data.get('after') and data.get('before'):
             raise forms.ValidationError('Selecciona solo una dirección de paginación.')
+        if 'desde' not in data or 'hasta' not in data:
+            return data
+        desde, hasta = data['desde'], data['hasta']
+        if not desde and not hasta:
+            hasta = timezone.localdate()
+            desde = hasta - timedelta(days=6)
+        elif not desde or not hasta:
+            raise forms.ValidationError('Indica ambas fechas del rango.')
+        if desde > hasta:
+            raise forms.ValidationError('La fecha inicial no puede ser posterior a la fecha final.')
+        if hasta == date.max:
+            raise forms.ValidationError('La fecha final está fuera del rango admitido.')
+        data['desde'], data['hasta'] = desde, hasta
         return data
 
 
@@ -122,6 +138,10 @@ def pedidos(request: HttpRequest, tienda_uuid: UUID) -> JsonResponse:
         return JsonResponse({'error': 'Filtros o paginación inválidos.'}, status=400)
     datos = form.cleaned_data
     terminos = [f'name:"{datos["q"]}"'] if datos['q'] else []
+    terminos.extend((
+        f'created_at:>={datos["desde"].isoformat()}',
+        f'created_at:<{(datos["hasta"] + timedelta(days=1)).isoformat()}',
+    ))
     for campo, shopify in (('pago', 'financial_status'), ('preparacion', 'fulfillment_status'), ('estado', 'status')):
         if datos[campo]:
             terminos.append(f'{shopify}:{datos[campo]}')

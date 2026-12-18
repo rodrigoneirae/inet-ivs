@@ -208,6 +208,36 @@ test('el formulario muestra la sesión tras una respuesta asíncrona', async () 
   assert.equal(element('#nav-orders').wasClicked, true);
 });
 
+test('Ecommerce muestra solo pedidos permitidos y abre el grupo en Shopify', async () => {
+  const { context, element } = createContext({
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        csrf: 'token', usuario: 'operador', puede_ver_shopify: true, puede_ver_pedidos: false,
+      }),
+    }),
+  });
+  context.window.location = { pathname: '/shopify/pedidos/', hash: '' };
+  await run(context);
+  assert.equal(element('#nav-ecommerce').hidden, false);
+  assert.equal(element('#nav-shopify').hidden, false);
+  assert.equal(element('#nav-orders').hidden, true);
+  assert.equal(element('#nav-ecommerce').open, true);
+  assert.equal(element('#nav-shopify').attributes['aria-current'], 'page');
+});
+
+test('Ecommerce permanece oculto sin permisos de pedidos', async () => {
+  const { context, element } = createContext({
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({ csrf: 'token', usuario: 'operador', puede_ver_shopify: false, puede_ver_pedidos: false }),
+    }),
+  });
+  context.window.location = { pathname: '/', hash: '' };
+  await run(context);
+  assert.equal(element('#nav-ecommerce').hidden, true);
+});
+
 test('el tema se alterna y queda guardado en el navegador', async () => {
   const { context, element, storage } = createContext();
   await run(context);

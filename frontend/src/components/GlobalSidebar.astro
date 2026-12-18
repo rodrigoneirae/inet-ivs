@@ -25,12 +25,32 @@ const { inventarios = false } = Astro.props;
         <span class="nav-label">Inicio</span>
       </button>
     )}
+    <details id="nav-ecommerce" class="ecommerce-group" hidden>
+      <summary class="nav-link" title="Ecommerce">
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+        <span class="nav-label min-w-0 flex-1">Ecommerce</span>
+        <svg class="ecommerce-chevron size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </summary>
+      <div class="ecommerce-submenu" role="group" aria-label="Pedidos de ecommerce">
+        {inventarios ? (
+          <a id="nav-orders" class="nav-link" href="/pedidos/" title="Pedidos AnyMarket" hidden>
+            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <span class="nav-label">Pedidos AnyMarket</span>
+          </a>
+        ) : (
+          <button id="nav-orders" class="nav-link" type="button" title="Pedidos AnyMarket" hidden>
+            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <span class="nav-label">Pedidos AnyMarket</span>
+          </button>
+        )}
+        <a id="nav-shopify" class="nav-link" href="/shopify/pedidos/" title="Pedidos Shopify" hidden>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+          <span class="nav-label">Pedidos Shopify</span>
+        </a>
+      </div>
+    </details>
     {inventarios ? (
       <>
-        <a id="nav-orders" class="nav-link" href="/pedidos/" title="Pedidos AnyMarket" hidden>
-          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
-          <span class="nav-label">Pedidos AnyMarket</span>
-        </a>
         <a id="nav-stock" class="nav-link" href="/stock/" title="Stock Informat" hidden>
           <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
           <span class="nav-label">Stock Informat</span>
@@ -38,10 +58,6 @@ const { inventarios = false } = Astro.props;
       </>
     ) : (
       <>
-        <button id="nav-orders" class="nav-link" type="button" title="Pedidos AnyMarket" hidden>
-          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
-          <span class="nav-label">Pedidos AnyMarket</span>
-        </button>
         <button id="nav-stock" class="nav-link" type="button" title="Stock Informat" hidden>
           <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
           <span class="nav-label">Stock Informat</span>
@@ -51,10 +67,6 @@ const { inventarios = false } = Astro.props;
     <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" title="Pedidos y atenciones" hidden>
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
       <span class="nav-label">Pedidos y atenciones</span>
-    </a>
-    <a id="nav-shopify" class="nav-link" href="/shopify/pedidos/" title="Pedidos Shopify" hidden>
-      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
-      <span class="nav-label">Pedidos Shopify</span>
     </a>
     <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios ? 'page' : undefined} hidden={!inventarios}>
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
