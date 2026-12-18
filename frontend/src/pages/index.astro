@@ -28,6 +28,18 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
       <symbol id="icon-pedidos" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
       </symbol>
+      <symbol id="icon-stock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.75 4.5v15m16.5-15v15M3.75 12h16.5M3.75 19.5h16.5M6.75 6h4.5v6h-4.5V6zm6 0h4.5v6h-4.5V6zm-4.5 9h6v4.5h-6V15z" />
+      </symbol>
+      <symbol id="icon-documentos" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3.75h8.25L19.5 9v11.25H6a1.5 1.5 0 01-1.5-1.5V5.25A1.5 1.5 0 016 3.75zM14.25 3.75V9h5.25M8.25 13.5h7.5m-7.5 3h7.5" />
+      </symbol>
+      <symbol id="icon-inventario" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.75 7.5L12 4.5l8.25 3L12 10.5l-8.25-3zM3.75 7.5v9L12 19.5l8.25-3v-9M12 10.5v9" />
+      </symbol>
+      <symbol id="icon-catalogo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 5.25A2.25 2.25 0 016.75 3h12.75v16.5H6.75a2.25 2.25 0 000 4.5H19.5M4.5 5.25v16.5M8.25 8.25h7.5m-7.5 3h5.25" />
+      </symbol>
       <symbol id="icon-sincronizar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
       </symbol>
@@ -152,28 +164,28 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
           <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Secciones">
             <p class="sidebar-meta px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Navegación</p>
-            <button id="nav-home" class="nav-link" type="button" aria-current="page">
+            <button id="nav-home" class="nav-link" type="button" aria-current="page" title="Inicio">
               <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inicio"></use></svg>
               <span class="nav-label">Inicio</span>
             </button>
-            <button id="nav-orders" class="nav-link" type="button" hidden>
+            <button id="nav-orders" class="nav-link" type="button" title="Pedidos AnyMarket" hidden>
               <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
               <span class="nav-label">Pedidos AnyMarket</span>
             </button>
-            <button id="nav-stock" class="nav-link" type="button" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <button id="nav-stock" class="nav-link" type="button" title="Stock Informat" hidden>
+              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
               <span class="nav-label">Stock Informat</span>
             </button>
-            <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" title="Pedidos y atenciones" hidden>
+              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
               <span class="nav-label">Pedidos y atenciones</span>
             </a>
-            <a id="nav-inventarios" class="nav-link" href="/inventarios/" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" hidden>
+              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
               <span class="nav-label">Inventarios</span>
             </a>
-            <button id="nav-catalogo" class="nav-link" type="button" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+            <button id="nav-catalogo" class="nav-link" type="button" title="Catálogo" hidden>
+              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>
               <span class="nav-label">Catálogo</span>
             </button>
           </nav>

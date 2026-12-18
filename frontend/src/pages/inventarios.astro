@@ -28,6 +28,12 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
       <symbol id="icon-capturador" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10.5 3.75h3A1.5 1.5 0 0115 5.25v.75H9v-.75A1.5 1.5 0 0110.5 3.75zM5.25 6h13.5A1.5 1.5 0 0120.25 7.5v11.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5V7.5A1.5 1.5 0 015.25 6zM9 12.75h6" />
       </symbol>
+      <symbol id="icon-catalogo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 5.25A2.25 2.25 0 016.75 3h12.75v16.5H6.75a2.25 2.25 0 000 4.5H19.5M4.5 5.25v16.5M8.25 8.25h7.5m-7.5 3h5.25" />
+      </symbol>
+      <symbol id="icon-usuarios" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15.75 7.5a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25v-1.5a7.5 7.5 0 0115 0v1.5H4.5z" />
+      </symbol>
       <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
       </symbol>
@@ -88,20 +94,20 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
         <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Secciones">
           <p class="sidebar-meta px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Navegación</p>
-          <a class="nav-link" href="/">
+          <a class="nav-link" href="/" title="Panel principal">
             <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inicio"></use></svg>
             <span class="nav-label">Panel principal</span>
           </a>
-          <a class="nav-link" href="/inventarios/" aria-current="page">
+          <a class="nav-link" href="/inventarios/" aria-current="page" title="Inventarios">
             <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
             <span class="nav-label">Inventarios</span>
           </a>
-          <a class="nav-link" href="/catalogo/">
-            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-capturador"></use></svg>
+          <a class="nav-link" href="/catalogo/" title="Catálogo">
+            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>
             <span class="nav-label">Catálogo</span>
           </a>
-          <a class="nav-link" href="/usuarios/">
-            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-capturador"></use></svg>
+          <a class="nav-link" href="/usuarios/" title="Usuarios">
+            <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-usuarios"></use></svg>
             <span class="nav-label">Usuarios</span>
           </a>
         </nav>

@@ -349,7 +349,7 @@
   }
 
   .nav-link {
-    @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+    @apply flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
   }
 
   .nav-link[aria-current='page'] {
@@ -469,10 +469,30 @@
     width: 5rem;
   }
 
-  .sidebar[data-collapsed='true'] .nav-label,
+  .sidebar[data-collapsed='true'] > div:first-child {
+    height: 6.5rem;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.5rem;
+  }
+
+  .sidebar[data-collapsed='true'] #sidebar-collapse {
+    margin-left: 0;
+  }
+
   .sidebar[data-collapsed='true'] .brand-wordmark,
   .sidebar[data-collapsed='true'] .sidebar-meta {
     display: none;
+  }
+
+  .sidebar[data-collapsed='true'] .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
   }
 
   .sidebar[data-collapsed='true'] .nav-link {
