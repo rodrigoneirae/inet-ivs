@@ -1,0 +1,48 @@
+<section id="shopify-pedidos" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div><p class="text-xs font-semibold uppercase tracking-wider text-primary">Shopify</p>
+      <h2 class="mt-1 text-2xl font-bold text-ink">Pedidos de tiendas Shopify</h2>
+      <p class="mt-1 text-sm text-ink-muted">Consulta y gestiona pedidos directamente en cada tienda.</p></div>
+    <a id="shopify-admin" href="/admin/shopify/tienda/" class="btn btn-secondary btn-sm" hidden>Administrar tiendas</a>
+  </div>
+  <div class="card mt-6 p-4 sm:p-5">
+    <form id="shopify-filtros" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div><label class="field-label" for="shopify-tienda">Tienda</label><select id="shopify-tienda" class="field" required></select></div>
+      <div><label class="field-label" for="shopify-q">Número de pedido</label><input id="shopify-q" class="field" name="q" maxlength="31" placeholder="#1024" /></div>
+      <div><label class="field-label" for="shopify-pago">Pago</label><select id="shopify-pago" class="field" name="pago"><option value="">Todos</option><option value="paid">Pagado</option><option value="pending">Pendiente</option><option value="authorized">Autorizado</option><option value="partially_paid">Pago parcial</option><option value="refunded">Reembolsado</option><option value="partially_refunded">Reembolso parcial</option><option value="voided">Anulado</option><option value="expired">Vencido</option></select></div>
+      <div><label class="field-label" for="shopify-preparacion">Preparación</label><select id="shopify-preparacion" class="field" name="preparacion"><option value="">Todas</option><option value="unfulfilled">No preparado</option><option value="fulfilled">Preparado</option><option value="partial">Parcial</option><option value="on_hold">En espera</option><option value="scheduled">Programado</option><option value="request_declined">Rechazado</option></select></div>
+      <div><label class="field-label" for="shopify-estado">Estado</label><select id="shopify-estado" class="field" name="estado"><option value="">Todos</option><option value="open">Abierto</option><option value="closed">Cerrado</option><option value="cancelled">Cancelado</option></select></div>
+      <div><label class="field-label" for="shopify-entrega">Entrega</label><select id="shopify-entrega" class="field" name="entrega"><option value="">Todas</option><option value="pick-up">Retiro</option><option value="shipping">Despacho</option></select></div>
+      <button class="btn btn-primary self-end" type="submit">Buscar</button>
+    </form>
+  </div>
+  <p id="shopify-estado-carga" class="mt-4 text-sm text-ink-muted" role="status" aria-live="polite"></p>
+  <div id="shopify-listado" class="card mt-4 min-w-0 p-3">
+    <div id="shopify-tabla" aria-label="Pedidos Shopify"></div>
+    <nav class="mt-4 flex justify-between gap-3" aria-label="Páginas de pedidos Shopify">
+      <button id="shopify-anterior" class="btn btn-secondary btn-sm" type="button">Anterior</button>
+      <button id="shopify-siguiente" class="btn btn-secondary btn-sm" type="button">Siguiente</button>
+    </nav>
+  </div>
+  <div id="shopify-detalle" class="mt-5" hidden>
+    <button id="shopify-volver" class="btn btn-secondary btn-sm" type="button">← Volver a pedidos</button>
+    <div id="shopify-detalle-contenido" class="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]"></div>
+  </div>
+  <dialog id="shopify-dialogo" class="m-auto w-[min(94vw,36rem)] rounded-xl border border-line bg-surface p-5 text-ink shadow-elevated">
+    <h3 id="shopify-dialogo-titulo" class="text-lg font-semibold"></h3>
+    <p id="shopify-dialogo-aviso" class="mt-2 text-sm text-ink-muted"></p>
+    <form id="shopify-accion-form" class="mt-4 space-y-3">
+      <div id="shopify-direccion-campos" hidden>
+        <div><label class="field-label" for="shopify-calle">Calle y número</label><input id="shopify-calle" class="field" name="address1" maxlength="255" required /></div>
+        <div><label class="field-label" for="shopify-complemento">Complemento</label><input id="shopify-complemento" class="field" name="address2" maxlength="255" /></div>
+        <div><label class="field-label" for="shopify-comuna">Comuna / ciudad</label><input id="shopify-comuna" class="field" name="city" maxlength="255" required /></div>
+      </div>
+      <div id="shopify-entrega-campos" hidden>
+        <div><label class="field-label" for="shopify-recibido">Recibido por</label><input id="shopify-recibido" class="field" name="recibido_por" maxlength="120" /></div>
+        <div><label class="field-label" for="shopify-observacion">Observación</label><textarea id="shopify-observacion" class="field" name="observacion" maxlength="500"></textarea></div>
+      </div>
+      <div class="flex flex-wrap gap-2"><button class="btn btn-primary" type="submit">Confirmar en Shopify</button>
+        <button id="shopify-cancelar" class="btn btn-secondary" type="button">Cancelar</button></div>
+    </form>
+  </dialog>
+</section>

@@ -4,6 +4,7 @@ import { crearConfiguracionCanales } from './configuracion-canales.js';
 import { aplicarRangoInicial } from './rango-pedidos.js';
 import { esPedidoCancelado } from './estado-pedidos.js';
 import { tipoErrorInet } from './tipo-error-inet.js';
+import { crearPanelShopify } from './shopify-pedidos.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -31,6 +32,7 @@ let perfilesBusqueda = '';
 let perfilesRequest = 0;
 let perfilesDisponibles = [];
 let permisosDisponibles = [];
+const shopifyPanel = crearPanelShopify();
 
 function readStorage(key) {
   try {
@@ -186,7 +188,7 @@ function initials(name) {
 }
 
 function setCurrentNav(current) {
-  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet']) {
+  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-users', '#nav-configuracion', '#nav-documentos-inet', '#nav-shopify']) {
     const element = $(selector);
     if (!element) continue;
     if (selector === current) element.setAttribute('aria-current', 'page');
@@ -207,10 +209,13 @@ function displaySession(data) {
     if (avatar) avatar.textContent = initials(data.usuario);
   $('#greeting').textContent = `Hola, ${data.usuario}`;
     $('#nav-orders').hidden = !data.puede_ver_pedidos;
+    $('#nav-shopify').hidden = !data.puede_ver_shopify;
+    $('#shopify-admin').hidden = !data.puede_configurar_usuarios;
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-stock').hidden = !data.puede_ver_stock;
     $('#nav-inventarios').hidden = !data.puede_supervisar_inventario;
     $('#nav-catalogo').hidden = !data.puede_ver_catalogo_web;
+    $('#nav-users').hidden = !data.puede_configurar_usuarios;
     const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token || data.puede_configurar_canales_inet);
     $('#nav-configuracion').hidden = !puedeConfigurar;
     $('#config-informat').hidden = !data.puede_administrar_token;
@@ -220,7 +225,13 @@ function displaySession(data) {
     if (hero) hero.hidden = !data.puede_ver_pedidos;
     $('#sync').hidden = !data.puede_sincronizar;
     const rutaActual = window.location.pathname || '/';
-    if (rutaActual === '/configuracion/' && puedeConfigurar) {
+    if (rutaActual === '/shopify/pedidos/' && data.puede_ver_shopify) {
+      $('#home').hidden = true;
+      $('#shopify-pedidos').hidden = false;
+      $('#page-title').textContent = 'Pedidos Shopify';
+      setCurrentNav('#nav-shopify');
+      shopifyPanel.abrir(csrf, toast);
+    } else if (rutaActual === '/configuracion/' && puedeConfigurar) {
       $('#home').hidden = true;
       $('#stock').hidden = true;
       $('#orders').hidden = true;
@@ -410,7 +421,6 @@ function renderTable(data) {
           status.className = 'chip chip-neutral';
           status.textContent = 'Fulfillment';
           container.append(status);
-          if (puedeCrearInet) container.append(botonLog(row));
           return container;
         }
         status.textContent = row.inet_estado === 'creado' ? 'Creado'

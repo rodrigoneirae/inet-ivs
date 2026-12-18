@@ -31,6 +31,8 @@ PERMISOS_PERFIL = (
     ('catalogo.descargar_catalogo', 'Descargar imágenes del catálogo'),
     ('inventario.supervisar_inventario', 'Supervisar inventarios físicos'),
     ('inventario.contar_inventario', 'Registrar conteos físicos'),
+    ('shopify.consultar_shopify', 'Consultar tiendas Shopify autorizadas'),
+    ('shopify.operar_shopify', 'Editar pedidos Shopify de tiendas autorizadas'),
 )
 
 
@@ -104,6 +106,7 @@ def _permisos_sesion(user: object) -> dict[str, bool]:
         'puede_administrar_token': user.has_perm('informat.administrar_token'),
         'puede_configurar_canales_inet': user.has_perm('anymarket.administrar_canales_inet'),
         'puede_ver_pedidos': user.has_perm('anymarket.view_pedido'),
+        'puede_ver_shopify': user.has_perm('shopify.consultar_shopify'),
         'puede_ver_documentos_inet': user.has_perms((
             'pedidos_inet.view_encpedidoapi', 'pedidos_inet.view_detpedidoapi',
         )),

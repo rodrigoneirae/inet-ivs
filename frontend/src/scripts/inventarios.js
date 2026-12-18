@@ -486,6 +486,13 @@ async function init() {
   csrf = session.csrf;
   $('#username').textContent = session.usuario || '';
   $('#user-initials').textContent = (session.usuario || '?').slice(0, 2).toUpperCase();
+  $('#nav-orders').hidden = !session.puede_ver_pedidos;
+  $('#nav-stock').hidden = !session.puede_ver_stock;
+  $('#nav-documentos-inet').hidden = !session.puede_ver_documentos_inet;
+  $('#nav-catalogo').hidden = !session.puede_ver_catalogo_web;
+  $('#nav-users').hidden = !session.puede_configurar_usuarios;
+  $('#nav-configuracion').hidden = !(session.puede_configurar_usuarios
+    || session.puede_administrar_token || session.puede_configurar_canales_inet);
 
   analysisTable = new Tabulator('#analysis-table', {
     layout: 'fitColumns',
@@ -807,10 +814,17 @@ $('#sidebar-collapse').addEventListener('click', () => {
   const sidebar = $('#sidebar');
   const contraido = sidebar.dataset.collapsed !== 'true';
   sidebar.dataset.collapsed = String(contraido);
+  try { localStorage.setItem('inet-ivs:menu', contraido ? 'collapsed' : 'expanded'); } catch { /* Almacenamiento no disponible. */ }
   const botonColapsar = $('#sidebar-collapse');
   botonColapsar.setAttribute('aria-expanded', String(!contraido));
   botonColapsar.setAttribute('aria-label', contraido ? 'Expandir el menú' : 'Contraer el menú');
 });
+try {
+  const contraido = localStorage.getItem('inet-ivs:menu') === 'collapsed';
+  $('#sidebar').dataset.collapsed = String(contraido);
+  $('#sidebar-collapse').setAttribute('aria-expanded', String(!contraido));
+  $('#sidebar-collapse').setAttribute('aria-label', contraido ? 'Expandir el menú' : 'Contraer el menú');
+} catch { /* Almacenamiento no disponible. */ }
 
 const temaGuardado = localStorage.getItem('inet-ivs:tema');
 document.documentElement.classList.toggle('dark', temaGuardado === 'dark'
@@ -819,6 +833,17 @@ document.documentElement.classList.toggle('dark', temaGuardado === 'dark'
 $('#theme-toggle').addEventListener('click', () => {
   document.documentElement.classList.toggle('dark');
   localStorage.setItem('inet-ivs:tema', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+});
+
+$('#logout').addEventListener('click', async () => {
+  try {
+    const response = await fetch(`${apiBase}/api/v1/salir/`, {
+      method: 'POST', credentials: apiBase ? 'include' : 'same-origin',
+      headers: { 'X-CSRFToken': csrf },
+    });
+    if (!response.ok) throw new Error('No se pudo cerrar la sesión.');
+    window.location.assign('/');
+  } catch (error) { toast(error.message, 'error'); }
 });
 
 if (esEscritorio()) fijarSidebar(false);

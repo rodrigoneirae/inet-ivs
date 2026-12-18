@@ -4,6 +4,8 @@ import Modal from '../components/Modal.astro';
 import DocumentosInet from '../components/DocumentosInet.astro';
 import ConfiguracionCanales from '../components/ConfiguracionCanales.astro';
 import ConfiguracionCanalesDetalle from '../components/ConfiguracionCanalesDetalle.astro';
+import GlobalSidebar from '../components/GlobalSidebar.astro';
+import ShopifyPedidos from '../components/ShopifyPedidos.astro';
 
 const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 ---
@@ -39,6 +41,9 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
       </symbol>
       <symbol id="icon-catalogo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4.5 5.25A2.25 2.25 0 016.75 3h12.75v16.5H6.75a2.25 2.25 0 000 4.5H19.5M4.5 5.25v16.5M8.25 8.25h7.5m-7.5 3h5.25" />
+      </symbol>
+      <symbol id="icon-usuarios" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15.75 7.5a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25v-1.5a7.5 7.5 0 0115 0v1.5H4.5z" />
       </symbol>
       <symbol id="icon-sincronizar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -150,56 +155,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
     <div id="app" hidden>
       <div class="app-shell">
-        <aside id="sidebar" class="sidebar" data-state="closed" data-collapsed="false" aria-label="Navegación principal">
-          <div class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4">
-            <img src="/toggle-logo.png" alt="" class="size-9 shrink-0 rounded-lg object-contain" />
-            <span class="brand-wordmark min-w-0">
-              <img src="/LOGO-INVERSIERRA.png" alt="Inversierra" class="block h-auto w-32 max-w-full" />
-              <span class="sidebar-meta block truncate text-xs text-ink-subtle">Panel operativo</span>
-            </span>
-            <button id="sidebar-collapse" class="icon-btn ml-auto hidden size-8 md:inline-flex" type="button" aria-label="Contraer el menú" aria-expanded="true">
-              <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-izquierda"></use></svg>
-            </button>
-          </div>
-
-          <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Secciones">
-            <p class="sidebar-meta px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Navegación</p>
-            <button id="nav-home" class="nav-link" type="button" aria-current="page" title="Inicio">
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inicio"></use></svg>
-              <span class="nav-label">Inicio</span>
-            </button>
-            <button id="nav-orders" class="nav-link" type="button" title="Pedidos AnyMarket" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
-              <span class="nav-label">Pedidos AnyMarket</span>
-            </button>
-            <button id="nav-stock" class="nav-link" type="button" title="Stock Informat" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
-              <span class="nav-label">Stock Informat</span>
-            </button>
-            <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" title="Pedidos y atenciones" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
-              <span class="nav-label">Pedidos y atenciones</span>
-            </a>
-            <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
-              <span class="nav-label">Inventarios</span>
-            </a>
-            <button id="nav-catalogo" class="nav-link" type="button" title="Catálogo" hidden>
-              <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>
-              <span class="nav-label">Catálogo</span>
-            </button>
-          </nav>
-
-          <div class="border-t border-line p-3">
-            <div class="sidebar-meta flex items-center gap-3 rounded-lg bg-surface-muted px-3 py-2.5">
-              <span id="user-initials" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary-ink">–</span>
-              <span class="min-w-0">
-                <span id="username" class="block truncate text-sm font-medium text-ink"></span>
-                <span class="block truncate text-xs text-ink-subtle">Sesión activa</span>
-              </span>
-            </div>
-          </div>
-        </aside>
+        <GlobalSidebar />
 
         <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
@@ -224,6 +180,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
           </header>
 
           <main id="contenido" class="flex-1">
+            <ShopifyPedidos />
             <section id="configuracion" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
               <div id="configuracion-inicio">
                 <p class="text-sm text-ink-muted">Ajustes de integraciones y administración de la plataforma.</p>

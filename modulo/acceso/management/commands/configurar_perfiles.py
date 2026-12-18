@@ -14,6 +14,8 @@ PERMISOS_ADMINISTRADOR = (
     ('informat', 'administrar_token'),
     ('catalogo', 'ver_catalogo'),
     ('catalogo', 'descargar_catalogo'),
+    ('shopify', 'consultar_shopify'),
+    ('shopify', 'operar_shopify'),
 )
 
 

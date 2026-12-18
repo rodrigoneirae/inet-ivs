@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, HttpRequest, HttpResponse
+from django.shortcuts import redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
@@ -23,6 +24,30 @@ def inicio(request: HttpRequest) -> HttpResponse:
 @never_cache
 def pedidos(request: HttpRequest) -> HttpResponse:
     return inicio(request)
+
+
+@login_required
+@permission_required('shopify.consultar_shopify', raise_exception=True)
+@require_safe
+@never_cache
+def shopify_pedidos(request: HttpRequest) -> HttpResponse:
+    return inicio(request)
+
+
+@login_required
+@permission_required('shopify.consultar_shopify', raise_exception=True)
+@require_safe
+def shopify_pedidos_anterior(request: HttpRequest, namespace: str) -> HttpResponse:
+    from modulo.shopify.models import Tienda
+
+    tienda = Tienda.objects.filter(namespace_entrega=f'shopify_{namespace}', activa=True).first()
+    if not tienda:
+        return HttpResponse('Tienda no disponible.', status=404)
+    if not request.user.is_superuser and not tienda.grupos_consulta.filter(
+        pk__in=request.user.groups.values_list('pk', flat=True),
+    ).exists():
+        return HttpResponse('Tienda no disponible.', status=404)
+    return redirect(f'/shopify/pedidos/?tienda={tienda.uuid}')
 
 
 @login_required

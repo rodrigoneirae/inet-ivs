@@ -21,6 +21,8 @@ class ConfigurarPerfilesTests(TestCase):
             ('informat', 'administrar_token'),
             ('catalogo', 'ver_catalogo'),
             ('catalogo', 'descargar_catalogo'),
+            ('shopify', 'consultar_shopify'),
+            ('shopify', 'operar_shopify'),
         })
 
     def test_actualiza_permisos_del_grupo_de_forma_idempotente(self) -> None:
@@ -32,4 +34,4 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
         call_command('configurar_perfiles')
 
-        self.assertEqual(grupo.permissions.count(), 11)
+        self.assertEqual(grupo.permissions.count(), 13)

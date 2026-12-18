@@ -78,6 +78,7 @@ function createContext(opciones = {}) {
     URLSearchParams,
     aplicarRangoInicial,
     esPedidoCancelado,
+    crearPanelShopify: () => ({ abrir() {} }),
     URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
     btoa: data => Buffer.from(data, 'binary').toString('base64'),
     fetch: async path => ({ ok: true, json: async () => (path.includes('ingresar') ? loggedIn : session) }),
@@ -111,7 +112,8 @@ async function run(context) {
     .replace("import { crearConfiguracionCanales } from './configuracion-canales.js';", '')
     .replace("import { aplicarRangoInicial } from './rango-pedidos.js';", '')
     .replace("import { esPedidoCancelado } from './estado-pedidos.js';", '');
-  const codigo = script.replace("import { tipoErrorInet } from './tipo-error-inet.js';", '');
+  const codigo = script.replace("import { tipoErrorInet } from './tipo-error-inet.js';", '')
+    .replace("import { crearPanelShopify } from './shopify-pedidos.js';", '');
   context.tipoErrorInet = tipoErrorInet;
   vm.runInNewContext(`${canales}\n${documentos}\n${codigo}`, context);
   await new Promise(resolve => setImmediate(resolve));

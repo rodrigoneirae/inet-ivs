@@ -1,0 +1,24 @@
+# Pedidos de múltiples tiendas Shopify
+
+La pantalla `/shopify/pedidos/` consulta Shopify en tiempo real. No importa pedidos
+históricos de `apps_api`: guarda solo referencias UUID ↔ GID para no exponer IDs
+numéricos de Shopify en las URLs. La API no almacena datos personales de pedidos.
+
+## Puesta en marcha
+
+1. Genera una clave con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` y configura `SHOPIFY_CREDENTIAL_KEY` en **todos** los procesos. Respáldala fuera de la base de datos. No cambies la clave sin recifrar previamente todas las credenciales.
+2. Ejecuta `python manage.py migrate` y compila el frontend (`cd frontend && npm run build`). No hace falta exportar ni copiar datos del proyecto anterior.
+3. Un superusuario registra cada tienda en `/admin/shopify/tienda/add/`: nombre, dominio **exacto** `tienda.myshopify.com`, namespace de entregas y credencial. Para Yaku usa `shopify_yaku`, para Wens `shopify_wens`: **no cambies** ese namespace si ya hay registros de entrega en Shopify.
+4. Con token de Admin API deja Client ID vacío; con client credentials indica el Client ID hexadecimal y el Client secret como credencial. La contraseña se cifra antes de persistirla, nunca se devuelve en la API ni se muestra en Admin. Instala la app en cada tienda. Activa `read_orders` y acceso a direcciones de clientes; para editar, `write_orders`; para retiro, `write_merchant_managed_fulfillment_orders`; para despacho, `write_fulfillments`.
+5. En «Perfiles de usuario» otorga `shopify.consultar_shopify` para consultas y `shopify.operar_shopify` para cambios. En la ficha de tienda en Admin asigna los **grupos Django** habilitados para consulta y operación. Ambos controles son necesarios; un permiso global no da acceso a otras tiendas. Los superusuarios tienen acceso a todas las tiendas activas.
+
+Los botones de entrega verifican el estado actual en Shopify antes de operar. Registrar
+retiro no envía correo; marcar listo para retirar sí puede avisar al cliente.
+Las entregas se anotan en el metacampo JSON `<namespace>.registro_entrega` con
+control de versión (`compareDigest`); si cambia el estado pero falla el registro,
+usa «Agregar datos de entrega» sin repetir la acción. Los tokens de acción
+caducan tras una hora. Las credenciales solo se usan desde el servidor.
+
+No se configuran tiendas automáticamente ni se copian secretos de `apps_api`.
+Las rutas antiguas `/shopify-yaku/pedidos/` y `/shopify-wens/pedidos/` redirigen
+al listado nuevo cuando la tienda correspondiente está configurada y autorizada.

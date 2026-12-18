@@ -47,12 +47,11 @@ test('tabla destaca fila cancelada y no ofrece crear documento', async () => {
   assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Pendiente']);
 });
 
-test('fulfillment muestra Ver log sin ofrecer creación ni conciliación', async () => {
+test('fulfillment no ofrece log, creación ni conciliación', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
     origen.indexOf('function openModal('));
   let opciones;
-  const llamadas = [];
   const contexto = {
     Tabulator: class { constructor(_selector, config) { opciones = config; } },
     esPedidoCancelado, tipoErrorInet, channel: valor => valor,
@@ -63,11 +62,6 @@ test('fulfillment muestra Ver log sin ofrecer creación ni conciliación', async
     }) },
     puedeCrearInet: true, order: 'fecha', direction: 'desc', table: null,
     canal: '', estado: '',
-    request: async ruta => {
-      llamadas.push(ruta);
-      return { json: async () => ({ intentos: [] }) };
-    },
-    showInetHistory: () => { llamadas.push('modal'); },
   };
   vm.runInNewContext(`${codigo}\nrenderTable({
     resultados: [{uuid: 'prueba', numero: 'OC-1', fulfillment: true, documento_solicitado: 'no_aplica',
@@ -76,9 +70,7 @@ test('fulfillment muestra Ver log sin ofrecer creación ni conciliación', async
   const contenido = opciones.columns.find(columna => columna.title === 'I-NET').formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),
   });
-  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment', 'Ver log']);
-  await contenido.children[1].click({ stopPropagation() {} });
-  assert.deepEqual(llamadas, ['/api/v1/pedidos/prueba/inet/errores/', 'modal']);
+  assert.deepEqual(contenido.children.map(hijo => hijo.textContent), ['Fulfillment']);
   const columnaLog = opciones.columns.find(columna => columna.title === 'Log');
   assert.equal(columnaLog.formatter({
     getRow: () => ({ getData: () => opciones.data[0] }),

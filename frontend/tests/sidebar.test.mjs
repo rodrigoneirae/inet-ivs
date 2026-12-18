@@ -4,6 +4,8 @@ import { test } from 'node:test';
 
 const panel = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
 const inventarios = readFileSync(new URL('../src/pages/inventarios.astro', import.meta.url), 'utf8');
+const menu = readFileSync(new URL('../src/components/GlobalSidebar.astro', import.meta.url), 'utf8');
+const inventariosJs = readFileSync(new URL('../src/scripts/inventarios.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8');
 
 test('cada sección del panel muestra un icono propio y un nombre en el menú compacto', () => {
@@ -14,19 +16,30 @@ test('cada sección del panel muestra un icono propio y un nombre en el menú co
     'nav-documentos-inet': ['icon-documentos', 'Pedidos y atenciones'],
     'nav-inventarios': ['icon-inventario', 'Inventarios'],
     'nav-catalogo': ['icon-catalogo', 'Catálogo'],
+    'nav-users': ['icon-usuarios', 'Usuarios'],
   };
 
   for (const [id, [icono, nombre]] of Object.entries(secciones)) {
-    assert.match(panel, new RegExp(`id="${id}"[^>]*title="${nombre}"[\\s\\S]*?<use href="#${icono}"`));
+    assert.match(menu, new RegExp(`id="${id}"[^>]*title="${nombre}"[\\s\\S]*?<use href="#${icono}"`));
     assert.match(panel, new RegExp(`<symbol id="${icono}"`));
+    assert.match(inventarios, new RegExp(`<symbol id="${icono}"`));
   }
-  assert.equal(new Set(Object.values(secciones).map(([icono]) => icono)).size, 6);
+  assert.equal(new Set(Object.values(secciones).map(([icono]) => icono)).size, 7);
 });
 
-test('inventarios y el panel conservan nombres legibles al contraer la barra', () => {
-  for (const nombre of ['Panel principal', 'Inventarios', 'Catálogo', 'Usuarios']) {
-    assert.ok(inventarios.includes(`title="${nombre}"`));
-  }
+test('inventarios y el panel comparten navegación y controles compactos', () => {
+  assert.match(panel, /<GlobalSidebar \/>/);
+  assert.match(inventarios, /<GlobalSidebar inventarios \/>/);
+  assert.match(menu, /id="nav-inventarios"[^>]*aria-current=\{inventarios \? 'page'/);
+  assert.match(inventariosJs, /\$\('#nav-orders'\)\.hidden = !session\.puede_ver_pedidos/);
+  assert.match(inventariosJs, /\$\('#nav-stock'\)\.hidden = !session\.puede_ver_stock/);
+  assert.match(inventariosJs, /\$\('#nav-documentos-inet'\)\.hidden = !session\.puede_ver_documentos_inet/);
+  assert.match(inventariosJs, /\$\('#nav-catalogo'\)\.hidden = !session\.puede_ver_catalogo_web/);
+  assert.match(inventariosJs, /\$\('#nav-users'\)\.hidden = !session\.puede_configurar_usuarios/);
+  assert.match(inventarios, /id="nav-configuracion"[^>]*hidden/);
+  assert.match(inventarios, /id="logout"/);
+  assert.match(inventariosJs, /localStorage\.getItem\('inet-ivs:menu'\)/);
+  assert.match(inventariosJs, /localStorage\.setItem\('inet-ivs:menu'/);
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] > div:first-child\s*\{[^}]*flex-direction: column/);
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] \.nav-label\s*\{[^}]*clip:/);
 });

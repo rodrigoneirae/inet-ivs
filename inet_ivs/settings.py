@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'modulo.catalogo',
     'modulo.pedidos_inet',
     'modulo.inventario',
+    'modulo.shopify',
 ]
 
 MIDDLEWARE = [
@@ -130,6 +131,7 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 ANYMARKET_TOKEN = os.environ.get('ANYMARKET_TOKEN', '')
+SHOPIFY_CREDENTIAL_KEY = os.environ.get('SHOPIFY_CREDENTIAL_KEY', '')
 # Activación explícita: nunca enviar documentos reales solo por desplegar código.
 PEDIDOS_INET_ENABLED = os.environ.get('PEDIDOS_INET_ENABLED', 'false').lower() == 'true'
 PEDIDOS_INET_DOCUMENTOS_PERMITIDOS = {

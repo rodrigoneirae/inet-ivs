@@ -1,0 +1,88 @@
+---
+const { inventarios = false } = Astro.props;
+---
+<aside id="sidebar" class="sidebar" data-state="closed" data-collapsed="false" aria-label="Navegación principal">
+  <div class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4">
+    <img src="/toggle-logo.png" alt="" class="size-9 shrink-0 rounded-lg object-contain" />
+    <span class="brand-wordmark min-w-0">
+      <img src="/LOGO-INVERSIERRA.png" alt="Inversierra" class="block h-auto w-32 max-w-full" />
+      <span class="sidebar-meta block truncate text-xs text-ink-subtle">Panel operativo</span>
+    </span>
+    <button id="sidebar-collapse" class="icon-btn ml-auto hidden size-8 md:inline-flex" type="button" aria-label="Contraer el menú" aria-expanded="true">
+      <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-izquierda"></use></svg>
+    </button>
+  </div>
+  <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Secciones">
+    <p class="sidebar-meta px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-ink-subtle">Navegación</p>
+    {inventarios ? (
+      <a id="nav-home" class="nav-link" href="/" title="Inicio">
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inicio"></use></svg>
+        <span class="nav-label">Inicio</span>
+      </a>
+    ) : (
+      <button id="nav-home" class="nav-link" type="button" aria-current="page" title="Inicio">
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inicio"></use></svg>
+        <span class="nav-label">Inicio</span>
+      </button>
+    )}
+    {inventarios ? (
+      <>
+        <a id="nav-orders" class="nav-link" href="/pedidos/" title="Pedidos AnyMarket" hidden>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+          <span class="nav-label">Pedidos AnyMarket</span>
+        </a>
+        <a id="nav-stock" class="nav-link" href="/stock/" title="Stock Informat" hidden>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
+          <span class="nav-label">Stock Informat</span>
+        </a>
+      </>
+    ) : (
+      <>
+        <button id="nav-orders" class="nav-link" type="button" title="Pedidos AnyMarket" hidden>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+          <span class="nav-label">Pedidos AnyMarket</span>
+        </button>
+        <button id="nav-stock" class="nav-link" type="button" title="Stock Informat" hidden>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-stock"></use></svg>
+          <span class="nav-label">Stock Informat</span>
+        </button>
+      </>
+    )}
+    <a id="nav-documentos-inet" class="nav-link" href="/documentos-inet/" title="Pedidos y atenciones" hidden>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
+      <span class="nav-label">Pedidos y atenciones</span>
+    </a>
+    <a id="nav-shopify" class="nav-link" href="/shopify/pedidos/" title="Pedidos Shopify" hidden>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-pedidos"></use></svg>
+      <span class="nav-label">Pedidos Shopify</span>
+    </a>
+    <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios ? 'page' : undefined} hidden={!inventarios}>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
+      <span class="nav-label">Inventarios</span>
+    </a>
+    {inventarios ? (
+      <a id="nav-catalogo" class="nav-link" href="/catalogo/" title="Catálogo" hidden>
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>
+        <span class="nav-label">Catálogo</span>
+      </a>
+    ) : (
+      <button id="nav-catalogo" class="nav-link" type="button" title="Catálogo" hidden>
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>
+        <span class="nav-label">Catálogo</span>
+      </button>
+    )}
+    <a id="nav-users" class="nav-link" href="/usuarios/" title="Usuarios" hidden>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-usuarios"></use></svg>
+      <span class="nav-label">Usuarios</span>
+    </a>
+  </nav>
+  <div class="border-t border-line p-3">
+    <div class="sidebar-meta flex items-center gap-3 rounded-lg bg-surface-muted px-3 py-2.5">
+      <span id="user-initials" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary-ink">–</span>
+      <span class="min-w-0">
+        <span id="username" class="block truncate text-sm font-medium text-ink"></span>
+        <span class="block truncate text-xs text-ink-subtle">Sesión activa</span>
+      </span>
+    </div>
+  </div>
+</aside>
