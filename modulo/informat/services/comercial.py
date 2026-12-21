@@ -2,6 +2,7 @@
 
 import logging
 import re
+from time import monotonic
 from dataclasses import dataclass
 from typing import Any
 
@@ -73,6 +74,7 @@ def crear_documento(documento: dict[str, Any]) -> ResultadoComercial:
     # registro creado en I-NET hasta que tenga un número definitivo.
     numero = numero_documento if numero_documento and numero_documento != '0' else dato_documento('DOCUMENTO_ATENCION')
     if not numero or numero == '0':
+        logger.warning('I-NET fase=respuesta error=NumeroOAtencionAusente.')
         return ResultadoComercial('revision', 'I-NET no devolvió un número de documento ni de atención válido; verifica la referencia.',
                                   respuesta=respuesta)
     tipo = dato_documento('DOCUMENTO_CODIGO')
@@ -89,15 +91,29 @@ def insertar_documento(documento: dict[str, Any]) -> dict[str, Any]:
     if not all((settings.URLTOKEN, settings.EMPRUT, settings.CONID, settings.APLID,
                 funcionalidad, settings.URL_WSCOMERCIAL)):
         raise AutenticacionComercialError('Falta configurar el acceso al servicio comercial Informat.')
+    inicio = monotonic()
     try:
         salida = _post_json(settings.URLTOKEN, {'EntradaAut': {
             'EmpRut': settings.EMPRUT, 'ConId': settings.CONID,
             'AplId': settings.APLID, 'FncId': funcionalidad,
         }}).get('SalidaAut')
     except ServicioInformatError as exc:
+        logger.warning('I-NET fase=autenticacion error=%s duracion=%.2fs.',
+                       type(exc).__name__, monotonic() - inicio)
         raise AutenticacionComercialError('No fue posible autenticar con Informat.') from exc
     if (not isinstance(salida, dict) or salida.get('CodigoError') != 200
             or not isinstance(salida.get('Token'), str) or not salida['Token']):
+        logger.warning('I-NET fase=autenticacion error=RespuestaNoValida duracion=%.2fs.',
+                       monotonic() - inicio)
         raise AutenticacionComercialError('Informat rechazó la autenticación comercial.')
+    logger.info('I-NET fase=autenticacion resultado=ok duracion=%.2fs.', monotonic() - inicio)
     cuerpo = {**documento, 'Seguridad': {'Token': salida['Token']}}
-    return _post_json(settings.URL_WSCOMERCIAL, {'DocumentoComercial': cuerpo})
+    inicio = monotonic()
+    try:
+        respuesta = _post_json(settings.URL_WSCOMERCIAL, {'DocumentoComercial': cuerpo})
+    except ServicioInformatError as exc:
+        logger.warning('I-NET fase=envio error=%s duracion=%.2fs timeout_configurado=%ss.',
+                       type(exc).__name__, monotonic() - inicio, settings.INFORMAT_TIMEOUT)
+        raise
+    logger.info('I-NET fase=envio resultado=respuesta_recibida duracion=%.2fs.', monotonic() - inicio)
+    return respuesta
