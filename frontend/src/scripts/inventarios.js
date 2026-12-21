@@ -342,6 +342,76 @@ function actualizarContadorCapturadores() {
   $('#tab-capturadores-count').textContent = String(visibles);
 }
 
+function observarAnchoCapturadores() {
+  const contenedor = $('#device-table');
+  if (!contenedor) return;
+  let ancho = Math.round(contenedor.getBoundingClientRect?.().width ?? 0);
+  let frame = null;
+  const actualizar = () => {
+    frame = null;
+    if (deviceTable) deviceTable.redraw(true);
+  };
+  const programar = () => {
+    if (typeof window.requestAnimationFrame !== 'function') {
+      actualizar();
+      return;
+    }
+    if (frame !== null) return;
+    frame = window.requestAnimationFrame(actualizar);
+  };
+  if (typeof window.ResizeObserver === 'function') {
+    const observador = new window.ResizeObserver((entradas) => {
+      const nuevo = Math.round(entradas[0]?.contentRect.width ?? 0);
+      if (nuevo === ancho) return;
+      ancho = nuevo;
+      if (nuevo > 0) programar();
+    });
+    observador.observe(contenedor);
+    return;
+  }
+  window.addEventListener?.('resize', programar);
+}
+
+function mejorarColapsoCapturadores() {
+  for (const toggle of document.querySelectorAll('#device-table .tabulator-responsive-collapse-toggle')) {
+    if (toggle.dataset.colapsado === 'listo') continue;
+    toggle.dataset.colapsado = 'listo';
+    toggle.setAttribute('role', 'button');
+    toggle.setAttribute('tabindex', '0');
+    toggle.setAttribute('aria-label', 'Mostrar u ocultar detalles del capturador');
+    const sincronizar = () => toggle.setAttribute('aria-expanded', String(toggle.classList.contains('open')));
+    sincronizar();
+    toggle.addEventListener('click', sincronizar);
+    toggle.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      toggle.click();
+      sincronizar();
+    });
+  }
+}
+
+function ejecutarAccionCapturador(boton) {
+  const accion = boton.getAttribute('data-accion');
+  if (accion === 'qr') {
+    generarQr(boton.getAttribute('data-capturador'), boton.getAttribute('data-turno'),
+      boton.getAttribute('data-inventario'));
+  } else if (accion === 'editar') {
+    abrirModalTurno({
+      id: boton.getAttribute('data-turno'),
+      zona: boton.getAttribute('data-zona'),
+      tipo: boton.getAttribute('data-tipo'),
+      inventarioId: boton.getAttribute('data-inventario'),
+    });
+  } else if (accion === 'reabrir') {
+    reabrirTurno(boton.getAttribute('data-turno'), boton.getAttribute('data-inventario'));
+  } else if (accion === 'revocar') {
+    revocarCapturador(boton.getAttribute('data-id'));
+  } else if (accion === 'eliminar') {
+    eliminarCapturador(boton.getAttribute('data-id'));
+  }
+}
+
 function zonasHtml(zonas) {
   if (!zonas || zonas.length === 0) return '<span class="text-sm text-ink-subtle">Sin zonas</span>';
   return `<div class="flex flex-wrap gap-1">${zonas.map((zona) => `<span class="chip chip-neutral">${escapar(zona)}</span>`).join('')}</div>`;
@@ -357,28 +427,95 @@ function estadosConteoHtml(estados) {
   return `<div class="flex flex-wrap gap-1">${estados.map((estado) => `<span class="chip ${estado.finalizado ? 'chip-success' : 'chip-warning'}">${estado.finalizado ? 'Finalizado' : 'En curso'}</span>`).join('')}</div>`;
 }
 
+function botonTabla({ accion, icono, etiqueta, datos = {}, variante = '' }) {
+  const atributos = Object.entries({ 'data-accion': accion, ...datos })
+    .map(([clave, valor]) => `${clave}="${escapar(valor)}"`)
+    .join(' ');
+  const clases = ['table-action', variante ? `is-${variante}` : ''].filter(Boolean).join(' ');
+  return `<button type="button" class="${clases}" ${atributos} aria-label="${escapar(etiqueta)}" title="${escapar(etiqueta)}"><svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#${icono}"></use></svg></button>`;
+}
+
 function qrHtml(device) {
-  if (device.activo === false) return '<span class="text-sm text-ink-subtle">—</span>';
+  if (device.activo === false) return '';
   const turnos = device.turnos || [];
-  if (turnos.length === 0) return '<span class="text-sm text-ink-subtle">Sin conteo</span>';
+  if (turnos.length === 0) return '<span class="text-xs text-ink-subtle">Sin conteo</span>';
   const turno = turnos[0];
-  return `<button type="button" class="btn btn-soft btn-sm whitespace-nowrap" data-accion="qr" data-capturador="${escapar(device.id)}" data-turno="${escapar(turno.turno)}" data-inventario="${escapar(turno.inventario)}">Generar QR</button>`;
+  return botonTabla({
+    accion: 'qr',
+    icono: 'icon-qr',
+    etiqueta: `Generar QR de ${device.nombre}`,
+    variante: 'primary',
+    datos: {
+      'data-capturador': device.id,
+      'data-turno': turno.turno,
+      'data-inventario': turno.inventario,
+    },
+  });
+}
+
+function estadoCapturadorHtml(device) {
+  const estado = device.activo
+    ? '<span class="chip chip-success whitespace-nowrap">Activo</span>'
+    : '<span class="chip chip-danger whitespace-nowrap">Revocado</span>';
+  const vinculacion = device.vinculado
+    ? '<span class="chip chip-primary whitespace-nowrap" title="Se emitió una vinculación; el equipo puede haberse desvinculado localmente">Vinculación emitida</span>'
+    : '<span class="chip chip-neutral whitespace-nowrap">Sin vincular</span>';
+  return `<div class="mt-1 flex flex-wrap items-center gap-1">${estado}${vinculacion}</div>`;
+}
+
+function operadorHtml(device) {
+  return `<div class="flex items-start justify-between gap-2">
+    <div class="min-w-0">
+      <p class="truncate font-semibold text-ink" title="${escapar(device.nombre)}">${escapar(device.nombre)}</p>
+      ${estadoCapturadorHtml(device)}
+    </div>
+    ${qrHtml(device)}
+  </div>`;
 }
 
 function accionesHtml(device) {
   const partes = [];
+  const nombre = device.nombre || 'este capturador';
   for (const turno of device.turnos || []) {
     if (device.activo === false) continue;
     if (turno.finalizado && turno.inventario_estado === 'abierto') {
-      partes.push(`<button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" data-accion="reabrir" data-turno="${escapar(turno.turno)}" data-inventario="${escapar(turno.inventario)}">Reabrir</button>`);
+      partes.push(botonTabla({
+        accion: 'reabrir',
+        icono: 'icon-reabrir',
+        etiqueta: `Reabrir conteo de ${nombre}`,
+        variante: 'primary',
+        datos: { 'data-turno': turno.turno, 'data-inventario': turno.inventario },
+      }));
     }
-    partes.push(`<button type="button" class="btn btn-ghost btn-sm whitespace-nowrap" data-accion="editar" data-turno="${escapar(turno.turno)}" data-zona="${escapar(turno.zona)}" data-tipo="${escapar(turno.tipo)}" data-inventario="${escapar(turno.inventario)}">Editar</button>`);
+    partes.push(botonTabla({
+      accion: 'editar',
+      icono: 'icon-editar',
+      etiqueta: `Editar conteo de ${nombre}`,
+      datos: {
+        'data-turno': turno.turno,
+        'data-zona': turno.zona,
+        'data-tipo': turno.tipo,
+        'data-inventario': turno.inventario,
+      },
+    }));
   }
   if (device.activo) {
-    partes.push(`<button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" data-accion="revocar" data-id="${escapar(device.id)}">Revocar</button>`);
+    partes.push(botonTabla({
+      accion: 'revocar',
+      icono: 'icon-revocar',
+      etiqueta: `Revocar capturador ${nombre}`,
+      variante: 'warning',
+      datos: { 'data-id': device.id },
+    }));
   }
-  partes.push(`<button type="button" class="btn btn-ghost btn-sm whitespace-nowrap text-danger hover:bg-danger/10 hover:text-danger" data-accion="eliminar" data-id="${escapar(device.id)}">Eliminar</button>`);
-  return `<div class="flex flex-nowrap items-center gap-1">${partes.join('')}</div>`;
+  partes.push(botonTabla({
+    accion: 'eliminar',
+    icono: 'icon-eliminar',
+    etiqueta: `Eliminar capturador ${nombre}`,
+    variante: 'danger',
+    datos: { 'data-id': device.id },
+  }));
+  return `<div class="flex items-center justify-end gap-0.5">${partes.join('')}</div>`;
 }
 
 function abrirModalTurno({ id, zona, tipo, inventarioId }) {
@@ -548,6 +685,7 @@ async function init() {
   deviceTable = new Tabulator('#device-table', {
     layout: 'fitColumns',
     responsiveLayout: 'collapse',
+    responsiveLayoutCollapseStartOpen: false,
     pagination: true,
     paginationSize: 25,
     placeholder: () => (devices.length > 0
@@ -555,93 +693,63 @@ async function init() {
       : 'No hay capturadores registrados. Usa «Registrar capturador» para dar de alta un equipo.'),
     columns: [
       {
+        title: '',
+        formatter: 'responsiveCollapse',
+        cssClass: 'device-collapse-handle',
+        headerSort: false,
+        resizable: false,
+        hozAlign: 'center',
+        width: 34,
+        minWidth: 34,
+        responsive: 0,
+      },
+      {
         title: 'Operador',
         field: 'nombre',
         headerSort: true,
-        minWidth: 300,
+        minWidth: 160,
         responsive: 0,
-        formatter: (cell) => {
-          const device = cell.getRow().getData();
-          return `<div class="flex items-center justify-between gap-3"><span class="font-semibold">${escapar(device.nombre)}</span>${qrHtml(device)}</div>`;
-        },
-        cellClick: (event) => {
-          const botonQr = event.target.closest('button[data-accion="qr"]');
-          if (!botonQr) return;
-          generarQr(botonQr.getAttribute('data-capturador'), botonQr.getAttribute('data-turno'),
-            botonQr.getAttribute('data-inventario'));
-        },
-      },
-      {
-        title: 'Estado',
-        field: 'activo',
-        width: 120,
-        headerSort: false,
-        formatter: (cell) => (cell.getValue()
-          ? '<span class="chip chip-success">Activo</span>'
-          : '<span class="chip chip-danger">Revocado</span>'),
-      },
-      {
-        title: 'Vinculación',
-        field: 'vinculado',
-        width: 140,
-        headerSort: false,
-        formatter: (cell) => (cell.getValue()
-          ? '<span class="chip chip-primary" title="Se emitió una vinculación; el equipo puede haberse desvinculado localmente">Vinculación emitida</span>'
-          : '<span class="chip chip-neutral">Sin vincular</span>'),
+        formatter: (cell) => operadorHtml(cell.getRow().getData()),
       },
       {
         title: 'Zona',
         field: 'zonas',
-        width: 150,
+        width: 100,
         headerSort: false,
+        responsive: 3,
         formatter: (cell) => zonasHtml(cell.getValue()),
       },
       {
         title: 'Tipo',
         field: 'tipos',
-        width: 160,
+        width: 136,
         headerSort: false,
+        responsive: 4,
         formatter: (cell) => tiposHtml(cell.getValue()),
       },
       {
         title: 'Estado del conteo',
         field: 'estadosConteo',
-        width: 180,
+        width: 144,
         headerSort: false,
+        responsive: 2,
         formatter: (cell) => estadosConteoHtml(cell.getValue()),
       },
       {
         title: 'Acciones',
         field: 'acciones',
-        width: 220,
+        width: 144,
         headerSort: false,
+        hozAlign: 'right',
+        headerHozAlign: 'right',
+        responsive: 1,
         formatter: (cell) => accionesHtml(cell.getRow().getData()),
-        cellClick: (event) => {
-          const botonAccion = event.target.closest('button[data-accion]');
-          if (!botonAccion) return;
-          const accion = botonAccion.getAttribute('data-accion');
-          if (accion === 'qr') {
-            generarQr(botonAccion.getAttribute('data-capturador'), botonAccion.getAttribute('data-turno'),
-              botonAccion.getAttribute('data-inventario'));
-          } else if (accion === 'editar') {
-            abrirModalTurno({
-              id: botonAccion.getAttribute('data-turno'),
-              zona: botonAccion.getAttribute('data-zona'),
-              tipo: botonAccion.getAttribute('data-tipo'),
-              inventarioId: botonAccion.getAttribute('data-inventario'),
-            });
-          } else if (accion === 'reabrir') {
-            reabrirTurno(botonAccion.getAttribute('data-turno'), botonAccion.getAttribute('data-inventario'));
-          } else if (accion === 'revocar') {
-            revocarCapturador(botonAccion.getAttribute('data-id'));
-          } else if (accion === 'eliminar') {
-            eliminarCapturador(botonAccion.getAttribute('data-id'));
-          }
-        },
       },
     ],
   });
   deviceTable.on('dataFiltered', actualizarContadorCapturadores);
+  deviceTable.on('renderComplete', mejorarColapsoCapturadores);
+  observarAnchoCapturadores();
 
   await Promise.all([cargarBodegas(), cargarInventarios(true), cargarCapturadores()]);
   const recordado = inventarioEnSesion();
@@ -758,6 +866,12 @@ $('#tab-capturadores').addEventListener('click', () => {
   if (deviceTable) deviceTable.redraw(true);
 });
 $('#tab-analisis').addEventListener('click', mostrarAnalisis);
+
+// Delegación pensada para la tabla y su fila expandida en pantallas estrechas.
+$('#device-table').addEventListener('click', (event) => {
+  const boton = event.target?.closest?.('button[data-accion]');
+  if (boton) ejecutarAccionCapturador(boton);
+});
 
 $('#create-inventory').addEventListener('submit', async (event) => {
   event.preventDefault();

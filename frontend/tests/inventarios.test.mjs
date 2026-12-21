@@ -85,7 +85,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       constructor(selector, options) { this.selector = selector; this.options = options; this.data = []; this.filters = []; tablas.push(this); }
       replaceData(data) { this.data = data; }
       setData(data) { this.data = data; }
-      redraw() {}
+      redraw(force) { this.redraws = this.redraws || []; this.redraws.push(force); }
       getData(tipo) { return tipo === 'active' && this.filters.length ? this.data.filter(this.filters[0]) : this.data; }
       setFilter(filtro) { this.filters = [filtro]; }
       on() {}
@@ -139,6 +139,12 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       return response({ inventarios: [], hay_mas: false });
     },
   };
+  context.window.requestAnimationFrame = (callback) => { callback(); return 1; };
+  context.window.addEventListener = () => {};
+  context.window.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; context.window.__resizeObserver = this; }
+    observe() {}
+  };
   const script = (await readFile(new URL('../src/scripts/inventarios.js', import.meta.url), 'utf8'))
     .replace("import { TabulatorFull as Tabulator } from 'tabulator-tables';", '')
     .replace("import QRCode from 'qrcode';", '');
@@ -148,11 +154,16 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
     await new Promise(resolve => setImmediate(resolve));
   }
-  return { element, llamadas, tablas, almacenSesion };
+  return { element, llamadas, tablas, almacenSesion, ventana: context.window };
 }
 
 function columna(tabla, titulo) {
   return tabla.options.columns.find((item) => item.title === titulo);
+}
+
+function accionar(element, atributos) {
+  const boton = { getAttribute: (nombre) => atributos[nombre] };
+  element('#device-table').listeners.click({ target: { closest: () => boton } });
 }
 
 async function esperar() {
@@ -249,6 +260,64 @@ test('los capturadores se listan con zona, tipo y estado separados', async () =>
   assert.match(estados, /En curso/);
 });
 
+test('el operador reúne su estado y la vinculación sin columnas extra', async () => {
+  const { tablas } = await setup();
+  const tabla = tablas.find((item) => item.selector === '#device-table');
+  assert.equal(columna(tabla, 'Estado'), undefined);
+  assert.equal(columna(tabla, 'Vinculación'), undefined);
+  const operador = columna(tabla, 'Operador');
+  const fila = tabla.data[0];
+  const html = operador.formatter({ getRow: () => ({ getData: () => ({ ...fila, vinculado: true }) }) });
+  assert.match(html, /Equipo/);
+  assert.match(html, /Activo/);
+  assert.match(html, /Vinculación emitida/);
+  const sinVincular = operador.formatter({ getRow: () => ({ getData: () => ({ ...fila, vinculado: false, activo: false }) }) });
+  assert.match(sinVincular, /Revocado/);
+  assert.match(sinVincular, /Sin vincular/);
+  assert.doesNotMatch(sinVincular, /data-accion="qr"/);
+});
+
+test('la tabla de capturadores usa iconos accesibles y cabe sin colapsar a 1333 px', async () => {
+  const { tablas } = await setup({ finalizado: true });
+  const tabla = tablas.find((item) => item.selector === '#device-table');
+  assert.equal(tabla.options.layout, 'fitColumns');
+  assert.equal(tabla.options.responsiveLayout, 'collapse');
+  assert.equal(tabla.options.responsiveLayoutCollapseStartOpen, false);
+  const colapso = tabla.options.columns.find((item) => item.formatter === 'responsiveCollapse');
+  assert.ok(colapso);
+  assert.equal(colapso.responsive, 0);
+  assert.equal(columna(tabla, 'Operador').responsive, 0);
+  assert.equal(columna(tabla, 'Acciones').responsive, 1);
+  const base = tabla.options.columns
+    .filter((item) => item.field)
+    .reduce((total, item) => total + (item.width ?? item.minWidth ?? 0), 0);
+  assert.ok(base <= 720, `ancho base ${base}px debe dejar margen a 1333×768`);
+  const acciones = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  for (const [accion, icono] of [['reabrir', 'icon-reabrir'], ['editar', 'icon-editar'],
+    ['revocar', 'icon-revocar'], ['eliminar', 'icon-eliminar']]) {
+    assert.match(acciones, new RegExp(`data-accion="${accion}"[^>]*aria-label="[^"]+"`));
+    assert.match(acciones, new RegExp(`data-accion="${accion}"[^>]*title="[^"]+"`));
+    assert.match(acciones, new RegExp(`href="#${icono}"`));
+  }
+  assert.match(acciones, /class="table-action is-primary"[^>]*data-accion="reabrir"/);
+  assert.match(acciones, /class="table-action is-warning"[^>]*data-accion="revocar"/);
+  assert.match(acciones, /class="table-action is-danger"[^>]*data-accion="eliminar"/);
+  const operador = columna(tabla, 'Operador').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.match(operador, /data-accion="qr"[^>]*aria-label="Generar QR de Equipo"/);
+  assert.match(operador, /class="table-action is-primary"[^>]*data-accion="qr"/);
+});
+
+test('la tabla de capturadores se redibuja cuando cambia su ancho disponible', async () => {
+  const { tablas, ventana } = await setup();
+  const tabla = tablas.find((item) => item.selector === '#device-table');
+  const observador = ventana.__resizeObserver;
+  assert.ok(observador);
+  observador.callback([{ contentRect: { width: 320 } }]);
+  assert.deepEqual(tabla.redraws, [true]);
+  observador.callback([{ contentRect: { width: 320 } }]);
+  assert.deepEqual(tabla.redraws, [true]);
+});
+
 test('el QR queda junto al operador para seguir visible en pantallas pequeñas', async () => {
   const { tablas } = await setup();
   const tabla = tablas.find((item) => item.selector === '#device-table');
@@ -321,11 +390,8 @@ test('el modal de alta propone la zona y el tipo que faltan en el inventario', a
 });
 
 test('eliminar un capturador llama a la API y recarga la tabla', async () => {
-  const { tablas, llamadas } = await setup();
-  const tabla = tablas.find((item) => item.selector === '#device-table');
-  const atributos = { 'data-accion': 'eliminar', 'data-id': 'device-uuid' };
-  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
-  columna(tabla, 'Acciones').cellClick({ target: { closest: () => botonAccion } }, {});
+  const { element, llamadas } = await setup();
+  accionar(element, { 'data-accion': 'eliminar', 'data-id': 'device-uuid' });
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   const peticion = llamadas.find((llamada) => llamada.url.endsWith('/eliminar/'));
@@ -334,13 +400,9 @@ test('eliminar un capturador llama a la API y recarga la tabla', async () => {
 });
 
 test('generar el QR por turno pide el turno exacto y muestra la configuración', async () => {
-  const { element, llamadas, tablas } = await setup();
-  const tabla = tablas.find((item) => item.selector === '#device-table');
-  const atributos = { 'data-accion': 'qr', 'data-capturador': 'device-uuid',
-    'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' };
-  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
-  tabla.options.columns.find((item) => item.title === 'Operador')
-    .cellClick({ target: { closest: () => botonAccion } }, {});
+  const { element, llamadas } = await setup();
+  accionar(element, { 'data-accion': 'qr', 'data-capturador': 'device-uuid',
+    'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' });
   await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   const peticion = llamadas.find((llamada) => llamada.url.endsWith('/qr/'));
@@ -357,13 +419,9 @@ test('generar el QR por turno pide el turno exacto y muestra la configuración',
 });
 
 test('editar un turno abre el modal con la zona y el tipo actuales', async () => {
-  const { element, tablas } = await setup();
-  const tabla = tablas.find((item) => item.selector === '#device-table');
-  const atributos = { 'data-accion': 'editar', 'data-turno': 'turno-uuid',
-    'data-zona': 'Z1', 'data-tipo': 'a', 'data-inventario': 'inventario-uuid' };
-  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
-  tabla.options.columns.find((item) => item.title === 'Acciones')
-    .cellClick({ target: { closest: () => botonAccion } }, {});
+  const { element } = await setup();
+  accionar(element, { 'data-accion': 'editar', 'data-turno': 'turno-uuid',
+    'data-zona': 'Z1', 'data-tipo': 'a', 'data-inventario': 'inventario-uuid' });
   assert.equal(element('#turn-id').value, 'turno-uuid');
   assert.equal(element('#turn-zone').value, 'Z1');
   assert.equal(element('#turn-type').value, 'a');
@@ -407,10 +465,8 @@ test('la tabla de capturadores permite reabrir un turno finalizado y recarga el 
   const tabla = tablas.find((item) => item.selector === '#device-table');
   const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
   assert.match(html, /data-accion="reabrir"/);
-  const atributos = { 'data-accion': 'reabrir', 'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' };
-  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
   const antes = llamadas.filter((item) => item.url.endsWith('/inventarios/inventario-uuid/')).length;
-  columna(tabla, 'Acciones').cellClick({ target: { closest: () => botonAccion } }, {});
+  accionar(element, { 'data-accion': 'reabrir', 'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' });
   await esperar();
   const peticion = llamadas.find((item) => item.url.endsWith('/asignaciones/turno-uuid/reabrir/'));
   assert.ok(peticion);

@@ -288,6 +288,22 @@
     @apply inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
   }
 
+  .table-action {
+    @apply inline-flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+  }
+
+  .table-action.is-primary {
+    @apply text-primary-ink hover:bg-primary-soft;
+  }
+
+  .table-action.is-warning {
+    @apply text-warning-ink hover:bg-warning-soft;
+  }
+
+  .table-action.is-danger {
+    @apply text-danger-ink hover:bg-danger-soft;
+  }
+
   .field {
     @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors placeholder:text-ink-subtle hover:border-line-strong focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60;
   }
@@ -654,6 +670,70 @@
 .tabulator .tabulator-cell {
   border-color: var(--color-line);
   padding: 0.625rem 0.75rem;
+}
+
+/* Capturadores: columnas compactas, detalles colapsables y acciones con iconos. */
+#device-table .tabulator .tabulator-cell {
+  padding: 0.5rem 0.4rem;
+}
+
+#device-table .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+  padding: 0.35rem 0.4rem;
+}
+
+#device-table .tabulator-responsive-collapse {
+  padding: 0.65rem 0.75rem;
+  border-color: var(--color-line);
+  background-color: var(--color-surface-muted);
+}
+
+#device-table .tabulator-responsive-collapse table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+#device-table .tabulator-responsive-collapse td {
+  padding: 0 0.5rem 0 0;
+  vertical-align: top;
+}
+
+#device-table .tabulator-responsive-collapse tr + tr td {
+  padding-top: 0.5rem;
+}
+
+#device-table .tabulator-responsive-collapse td:first-child {
+  width: 7.5rem;
+  color: var(--color-ink-muted);
+  font-weight: 600;
+}
+
+#device-table .tabulator-responsive-collapse-toggle {
+  width: 1.75rem;
+  height: 1.75rem;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary-ink);
+}
+
+#device-table .tabulator-responsive-collapse-toggle svg {
+  width: 1rem;
+  height: 1rem;
+  stroke: currentColor;
+}
+
+#device-table .tabulator-responsive-collapse-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  #device-table .tabulator .tabulator-cell {
+    padding: 0.45rem 0.3rem;
+  }
+
+  #device-table .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+    padding: 0.3rem;
+  }
 }
 
 .tabulator .tabulator-footer {
