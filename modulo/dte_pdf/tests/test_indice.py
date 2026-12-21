@@ -204,3 +204,20 @@ class TokenPdfTests(TestCase):
         self.assertIn('Token (se muestra una sola vez):', salida.getvalue())
         self.assertEqual(TokenConsultaPdf.objects.count(), 2)
         self.assertNotIn(self.secreto, salida.getvalue())
+
+    def test_token_sin_vencimiento_sigue_autorizado_y_puede_revocarse(self) -> None:
+        salida = StringIO()
+        call_command('crear_token_pdf', nombre='Servicio permanente',
+                     sin_vencimiento=True, stdout=salida)
+        self.assertIn('Vence: Sin vencimiento', salida.getvalue())
+        permanente = TokenConsultaPdf.objects.get(nombre='Servicio permanente')
+        self.assertIsNone(permanente.expira_en)
+        self.assertIsNotNone(self.registro.expira_en)
+        secreto = salida.getvalue().split('Token (se muestra una sola vez): ')[1].strip()
+        consulta = {'tipo_doc': '33', 'folio': '501'}
+        cabecera = {'HTTP_AUTHORIZATION': f'Bearer {secreto}'}
+        respuesta = self.client.get(self.url, consulta, **cabecera)
+        self.assertEqual(respuesta.status_code, 200)
+        b''.join(respuesta.streaming_content)
+        call_command('revocar_token_pdf', str(permanente.uuid), stdout=StringIO())
+        self.assertEqual(self.client.get(self.url, consulta, **cabecera).status_code, 401)

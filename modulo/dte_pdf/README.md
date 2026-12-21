@@ -24,6 +24,13 @@ contenedor web (o worker):
 python manage.py crear_token_pdf --nombre "Integración externa" --dias 90
 ```
 
+Si necesitas un token permanente, usa explícitamente
+`python manage.py crear_token_pdf --nombre "Integración externa" --sin-vencimiento`.
+Los tokens existentes conservan su vencimiento y los nuevos siguen venciendo
+a los 90 días salvo que se indique esa opción. Los permanentes aumentan el
+riesgo si se filtran: usa uno por integración, protégelo como una contraseña,
+revócalo cuando deje de usarse y rota el secreto periódicamente.
+
 Se muestra **una sola vez**; guardar el secreto en un gestor seguro. Enviar
 desde Postman o la aplicación externa únicamente por HTTPS:
 
@@ -33,8 +40,8 @@ Authorization: Bearer <token>
 ```
 
 No enviar el token como parámetro de URL ni incluirlo en logs. No concede
-acceso al endpoint por UUID de pedido ni a otras API. La caducidad es obligatoria
-(1–365 días), se puede emitir otro token antes de que venza y revocar el
+acceso al endpoint por UUID de pedido ni a otras API. Si tiene vencimiento,
+la vigencia permitida es de 1–365 días; se puede emitir otro token y revocar el
 anterior con `python manage.py revocar_token_pdf <UUID_DEL_TOKEN>`. La base de
 datos guarda solo SHA-256 del secreto; cualquier copia temporal del valor
 emitido debe tratarse como credencial. El límite compartido Redis es 60

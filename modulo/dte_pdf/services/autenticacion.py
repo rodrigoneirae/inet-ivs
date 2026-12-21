@@ -5,6 +5,7 @@ import logging
 import re
 
 from django.core.cache import caches
+from django.db.models import Q
 from django.http import HttpRequest, JsonResponse
 from django.utils import timezone
 from redis.exceptions import RedisError
@@ -44,7 +45,8 @@ def autorizar_pdf(request: HttpRequest) -> JsonResponse | None:
         return JsonResponse({'error': 'Token no válido.'}, status=401)
     huella = hashlib.sha256(header[7:].encode('ascii')).hexdigest()
     registro = TokenConsultaPdf.objects.filter(
-        token_hash=huella, activo=True, expira_en__gt=timezone.now(),
+        Q(expira_en__isnull=True) | Q(expira_en__gt=timezone.now()),
+        token_hash=huella, activo=True,
     ).first()
     if registro is None:
         return JsonResponse({'error': 'Token no válido.'}, status=401)
