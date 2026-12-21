@@ -130,14 +130,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               </div>
             </div>
 
-            <div class="mt-6 border-b border-line">
-              <div class="flex gap-2" role="tablist" aria-label="Secciones de inventario">
-                <button id="tab-inventarios" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="vista-inventarios" tabindex="0">Inventarios</button>
-                <button id="tab-capturadores" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="vista-capturadores" tabindex="-1" disabled>Capturadores <span id="tab-capturadores-count" class="user-tab-count">0</span></button>
-              </div>
-            </div>
-
-            <section id="vista-inventarios" class="mt-6" role="tabpanel" aria-labelledby="tab-inventarios">
+            <section id="vista-inventarios" class="mt-6">
               <div class="space-y-5">
                 <div class="card flex flex-wrap items-end gap-3 p-4 md:p-5">
                   <div class="min-w-0 flex-1 basis-full sm:basis-80">
@@ -172,18 +165,19 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                     </header>
 
                     <div class="mt-4 border-b border-line">
-                      <div class="flex gap-2" role="tablist" aria-label="Detalle del inventario">
-                        <button id="tab-turnos" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-turnos" tabindex="0">Conteos y configuración</button>
-                        <button id="tab-analisis" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-analisis" tabindex="-1">Análisis A/B</button>
+                       <div class="flex flex-wrap gap-2" role="tablist" aria-label="Detalle del inventario">
+                         <button id="tab-turnos" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-turnos" tabindex="0">Conteos y configuración</button>
+                         <button id="tab-analisis" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-analisis" tabindex="-1">Análisis A/B</button>
+                         <button id="tab-capturadores" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-capturadores" tabindex="-1">Capturadores <span id="tab-capturadores-count" class="user-tab-count">0</span></button>
                       </div>
                     </div>
 
                     <section id="panel-turnos" class="mt-5" role="tabpanel" aria-labelledby="tab-turnos">
                       <h4 class="font-semibold text-ink">Conteos configurados</h4>
-                      <p class="mt-1 text-sm text-ink-muted">Los define el registro del capturador: la bodega, la zona y el tipo se eligen al darlo de alta en la pestaña Capturadores.</p>
+                       <p class="mt-1 text-sm text-ink-muted">Los define el registro del capturador: la zona y el tipo se eligen al darlo de alta en la pestaña Capturadores de este inventario.</p>
                       <ul id="assignments-list" class="mt-3 space-y-3"></ul>
                       <p id="assignments-empty" class="mt-3 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted" hidden>
-                        Sin conteos. Registra o reconfigura un capturador desde la pestaña Capturadores para generar su QR.
+                         Sin conteos. Registra o reconfigura un capturador desde la pestaña Capturadores de este inventario para generar su QR.
                       </p>
                     </section>
 
@@ -194,26 +188,25 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                         Todavía no hay conteos sincronizados. El análisis aparece cuando los capturadores registren productos.
                       </p>
                     </section>
+
+                    <section id="panel-capturadores" class="mt-5" role="tabpanel" aria-labelledby="tab-capturadores" hidden>
+                      <div class="flex flex-wrap items-end justify-between gap-3">
+                        <p class="card-subtitle max-w-3xl">Genera el QR junto al nombre del operador, también para volver a vincularlo. «Vinculación emitida» no confirma que la app siga vinculada: el equipo puede haberse desvinculado localmente.</p>
+                        <button id="open-device-modal" class="btn btn-primary" type="button">Registrar capturador</button>
+                      </div>
+                      <div class="mt-4 overflow-hidden rounded-xl border border-line">
+                        <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+                          <div class="min-w-0 flex-1 sm:max-w-sm">
+                            <label class="sr-only" for="device-search">Buscar capturador</label>
+                            <input id="device-search" type="search" class="field" placeholder="Buscar por operador o zona" maxlength="80" autocomplete="off" />
+                          </div>
+                          <span id="device-count" class="chip chip-neutral" aria-live="polite">0</span>
+                        </div>
+                        <div id="device-table" class="p-3" aria-label="Capturadores del inventario"></div>
+                      </div>
+                    </section>
                   </div>
                 </article>
-              </div>
-            </section>
-
-            <section id="vista-capturadores" class="mt-6" role="tabpanel" aria-labelledby="tab-capturadores" hidden>
-                <div class="flex flex-wrap items-end justify-between gap-3">
-                  <p class="card-subtitle max-w-3xl">Genera el QR junto al nombre del operador, también para volver a vincularlo. «Vinculación emitida» no confirma que la app siga vinculada: el equipo puede haberse desvinculado localmente.</p>
-                  <button id="open-device-modal" class="btn btn-primary" type="button">Registrar capturador</button>
-                </div>
-
-              <div class="card mt-4 overflow-hidden">
-                <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-                  <div class="min-w-0 flex-1 sm:max-w-sm">
-                    <label class="sr-only" for="device-search">Buscar capturador</label>
-                    <input id="device-search" type="search" class="field" placeholder="Buscar por operador, bodega, zona o inventario" maxlength="80" autocomplete="off" />
-                  </div>
-                  <span id="device-count" class="chip chip-neutral" aria-live="polite">0</span>
-                </div>
-                <div id="device-table" class="p-3" aria-label="Capturadores registrados"></div>
               </div>
             </section>
           </div>

@@ -758,8 +758,11 @@ $('#inventory-select').addEventListener('change', (event) => {
   });
 });
 
-$('#tab-inventarios').addEventListener('click', () => activarPestana('tab-inventarios', 'vista-inventarios'));
-$('#tab-capturadores').addEventListener('click', () => activarPestana('tab-capturadores', 'vista-capturadores'));
+$('#tab-capturadores').addEventListener('click', () => {
+  if (!selected) return;
+  activarPestana('tab-capturadores', 'panel-capturadores');
+  if (deviceTable) deviceTable.redraw(true);
+});
 $('#tab-turnos').addEventListener('click', () => activarPestana('tab-turnos', 'panel-turnos'));
 $('#tab-analisis').addEventListener('click', mostrarAnalisis);
 

@@ -17,6 +17,10 @@ test('el contenido de inventario ocupa todo el ancho disponible', () => {
 
 test('Capturadores usa la pestaña como título sin repetir encabezado', () => {
   assert.match(pagina, /id="tab-capturadores"[^>]*>Capturadores/);
+  assert.match(pagina, /id="tab-capturadores"[^>]*aria-controls="panel-capturadores"/);
+  assert.match(pagina, /id="panel-capturadores"[^>]*role="tabpanel"/);
+  assert.doesNotMatch(pagina, /id="vista-capturadores"/);
+  assert.doesNotMatch(pagina, /id="tab-inventarios"/);
   assert.doesNotMatch(pagina, /<h3[^>]*>Capturadores<\/h3>/);
   assert.match(pagina, /id="open-device-modal"[^>]*>Registrar capturador/);
 });

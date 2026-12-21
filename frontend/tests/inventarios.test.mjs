@@ -40,8 +40,8 @@ async function setup({ seleccionar = true } = {}) {
     return elementos.get(selector);
   };
   for (const pares of [
-    [['tab-inventarios', 'vista-inventarios'], ['tab-capturadores', 'vista-capturadores']],
-    [['tab-turnos', 'panel-turnos'], ['tab-analisis', 'panel-analisis']],
+    [['tab-turnos', 'panel-turnos'], ['tab-analisis', 'panel-analisis'],
+      ['tab-capturadores', 'panel-capturadores']],
   ]) {
     const tabs = pares.map(([id, panel]) => {
       const tab = element(`#${id}`);
@@ -53,7 +53,7 @@ async function setup({ seleccionar = true } = {}) {
     const grupo = { querySelectorAll: () => tabs };
     for (const tab of tabs) tab.closest = () => grupo;
   }
-  element('#vista-capturadores').hidden = true;
+  element('#panel-capturadores').hidden = true;
   element('#panel-analisis').hidden = true;
   const response = data => ({ ok: true, status: 200,
     headers: { get: () => 'application/json' }, json: async () => data });
@@ -174,7 +174,7 @@ test('nuevo inventario envía todas las bodegas elegidas para stock', async () =
   });
 });
 
-test('abrir análisis conserva visible el panel padre de inventarios', async () => {
+test('Capturadores es una pestaña interna del inventario seleccionado', async () => {
   const { element } = await setup();
   element('#vista-inventarios').hidden = false;
   element('#panel-turnos').hidden = false;
@@ -184,11 +184,12 @@ test('abrir análisis conserva visible el panel padre de inventarios', async () 
   assert.equal(element('#panel-turnos').hidden, true);
   assert.equal(element('#panel-analisis').hidden, false);
   element('#tab-capturadores').listeners.click();
-  assert.equal(element('#vista-inventarios').hidden, true);
-  assert.equal(element('#vista-capturadores').hidden, false);
-  element('#tab-inventarios').listeners.click();
   assert.equal(element('#vista-inventarios').hidden, false);
-  assert.equal(element('#panel-analisis').hidden, false);
+  assert.equal(element('#panel-capturadores').hidden, false);
+  assert.equal(element('#panel-analisis').hidden, true);
+  element('#tab-turnos').listeners.click();
+  assert.equal(element('#panel-capturadores').hidden, true);
+  assert.equal(element('#panel-turnos').hidden, false);
 });
 
 test('recargar un inventario no cambia una pestaña elegida manualmente', async () => {
