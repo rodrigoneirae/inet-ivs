@@ -597,6 +597,28 @@ def finalizar(request: HttpRequest, asignacion_id: UUID) -> JsonResponse:
     return JsonResponse({'finalizado': True})
 
 
+@require_POST
+@never_cache
+def reabrir(request: HttpRequest, asignacion_id: UUID) -> JsonResponse:
+    """Permite al supervisor reabrir un turno finalizado mientras el inventario siga abierto."""
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    with transaction.atomic():
+        turno = Asignacion.objects.select_for_update().filter(
+            public_id=asignacion_id,
+        ).select_related('inventario').first()
+        if turno is None:
+            return JsonResponse({'error': 'Turno no encontrado.'}, status=404)
+        if turno.inventario.estado != Inventario.Estado.ABIERTO:
+            return JsonResponse({'error': 'Inventario cerrado.'}, status=409)
+        if turno.finalizada_en is not None:
+            turno.finalizada_en = None
+            turno.save(update_fields=['finalizada_en'])
+            logger.info('Turno reabierto: %s', turno.public_id)
+    return JsonResponse({'reabierto': True, 'finalizado': False})
+
+
 @require_GET
 @never_cache
 def maestros(request: HttpRequest) -> JsonResponse:

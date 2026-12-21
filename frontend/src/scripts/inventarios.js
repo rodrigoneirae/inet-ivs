@@ -293,6 +293,7 @@ function renderTurnos() {
       capturador: turno.capturador,
       inventarioId: selected.id,
       bodega: selected.bodega_nombre ? `${selected.bodega} · ${selected.bodega_nombre}` : selected.bodega,
+      abierto: selected.estado === 'abierto',
     }));
   }
   $('#assignments-empty').hidden = turnos.length > 0;
@@ -377,6 +378,9 @@ function accionesHtml(device) {
   const partes = [];
   for (const turno of device.turnos || []) {
     if (device.activo === false) continue;
+    if (turno.finalizado && turno.inventario_estado === 'abierto') {
+      partes.push(`<button type="button" class="btn btn-secondary btn-sm whitespace-nowrap" data-accion="reabrir" data-turno="${escapar(turno.turno)}" data-inventario="${escapar(turno.inventario)}">Reabrir</button>`);
+    }
     partes.push(`<button type="button" class="btn btn-ghost btn-sm whitespace-nowrap" data-accion="editar" data-turno="${escapar(turno.turno)}" data-zona="${escapar(turno.zona)}" data-tipo="${escapar(turno.tipo)}" data-inventario="${escapar(turno.inventario)}">Editar</button>`);
   }
   if (device.activo) {
@@ -390,7 +394,7 @@ function accionesHtml(device) {
  * Fila de un turno con su configuración (operador, bodega, zona y tipo) y las
  * acciones para emitir el QR o corregir la zona y el tipo.
  */
-function filaTurno({ id, zona, tipo, operador, finalizado, capturador, inventarioId, inventarioNombre, bodega }) {
+function filaTurno({ id, zona, tipo, operador, finalizado, capturador, inventarioId, inventarioNombre, bodega, abierto }) {
   const item = nodo('li', 'rounded-xl border border-line p-4');
   const cabecera = nodo('div', 'flex flex-wrap items-start justify-between gap-3');
   const datos = nodo('div', 'min-w-0');
@@ -407,6 +411,11 @@ function filaTurno({ id, zona, tipo, operador, finalizado, capturador, inventari
   if (capturador) {
     acciones.append(boton('Generar QR', 'btn btn-secondary btn-sm', () => {
       generarQr(capturador, id, inventarioId);
+    }));
+  }
+  if (finalizado && abierto) {
+    acciones.append(boton('Reabrir', 'btn btn-secondary btn-sm', () => {
+      reabrirTurno(id, inventarioId);
     }));
   }
   acciones.append(boton('Editar', 'btn btn-ghost btn-sm', () => {
@@ -439,6 +448,20 @@ async function guardarTurno() {
   } catch (error) {
     toast(error.message, 'error');
   }
+}
+
+function reabrirTurno(asignacionId, inventarioId) {
+  if (!confirm('¿Reabrir este conteo para que el capturador siga registrando?')) return;
+  api(`asignaciones/${asignacionId}/reabrir/`, {})
+    .then(async () => {
+      if (selected && (!inventarioId || selected.id === inventarioId)) {
+        await cargarDetalle(inventarioId || selected.id);
+      } else {
+        await cargarCapturadores();
+      }
+      toast('Conteo reabierto. En el capturador pulsa «Actualizar conteos» para continuar.', 'success');
+    })
+    .catch((error) => toast(error.message, 'error'));
 }
 
 function revocarCapturador(id) {
@@ -652,6 +675,8 @@ async function init() {
               tipo: botonAccion.getAttribute('data-tipo'),
               inventarioId: botonAccion.getAttribute('data-inventario'),
             });
+          } else if (accion === 'reabrir') {
+            reabrirTurno(botonAccion.getAttribute('data-turno'), botonAccion.getAttribute('data-inventario'));
           } else if (accion === 'revocar') {
             revocarCapturador(botonAccion.getAttribute('data-id'));
           } else if (accion === 'eliminar') {

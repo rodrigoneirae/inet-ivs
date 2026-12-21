@@ -21,6 +21,7 @@ urlpatterns = [
     path('asignaciones/', api.asignaciones),
     path('asignaciones/<uuid:asignacion_id>/sincronizar/', api.sincronizar),
     path('asignaciones/<uuid:asignacion_id>/finalizar/', api.finalizar),
+    path('asignaciones/<uuid:asignacion_id>/reabrir/', api.reabrir),
     path('asignaciones/<uuid:asignacion_id>/turno/', api.reconfigurar_turno),
     path('maestros/', api.maestros),
     path('maestros/<str:tipo>/', api.crear_maestro),

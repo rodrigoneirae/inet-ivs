@@ -495,6 +495,41 @@ class InventarioApiTests(TestCase):
             self.post(user, f'/api/v1/inventarios/asignaciones/{turno.public_id}/finalizar/', {})
         self.assertEqual(client.get(f'/api/v1/inventarios/{second.public_id}/').json()['resultados'][0]['estado'], 'faltante')
 
+    def test_supervisor_reabre_turno_finalizado_si_inventario_abierto(self) -> None:
+        turno = self.assign(self.a, 'unico')
+        sync = f'/api/v1/inventarios/asignaciones/{turno.public_id}/sincronizar/'
+        finish = f'/api/v1/inventarios/asignaciones/{turno.public_id}/finalizar/'
+        reopen = f'/api/v1/inventarios/asignaciones/{turno.public_id}/reabrir/'
+        primero = {'evento': str(uuid.uuid4()), 'producto': 'SKU1', 'cantidad': '1'}
+        segundo = {'evento': str(uuid.uuid4()), 'producto': 'SKU1', 'cantidad': '2'}
+        self.assertEqual(self.post(self.a, sync, {'eventos': [primero]}).status_code, 200)
+        self.assertEqual(self.post(self.a, finish, {}).status_code, 200)
+        self.assertEqual(self.post(self.a, sync, {'eventos': [segundo]}).status_code, 409)
+        self.assertEqual(self.post(self.a, reopen, {}).status_code, 403)
+        self.assertEqual(Client().post(reopen, json.dumps({}), content_type='application/json').status_code, 401)
+        respuesta = self.post(self.supervisor, reopen, {})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json(), {'reabierto': True, 'finalizado': False})
+        turno.refresh_from_db()
+        self.assertIsNone(turno.finalizada_en)
+        cliente = Client()
+        cliente.force_login(self.supervisor)
+        detalle = cliente.get(f'/api/v1/inventarios/{self.inventario.public_id}/').json()
+        self.assertEqual(detalle['asignaciones'][0]['finalizado'], False)
+        self.assertEqual(self.post(self.a, sync, {'eventos': [segundo]}).status_code, 200)
+        self.assertEqual(Conteo.objects.filter(asignacion=turno).count(), 2)
+        self.assertEqual(self.post(self.supervisor, reopen, {}).status_code, 200)
+        self.assertEqual(self.post(self.a, finish, {}).status_code, 200)
+        turno.refresh_from_db()
+        self.assertIsNotNone(turno.finalizada_en)
+        self.assertEqual(self.post(self.supervisor, f'/api/v1/inventarios/asignaciones/{uuid.uuid4()}/reabrir/',
+                                   {}).status_code, 404)
+        self.inventario.estado = Inventario.Estado.CERRADO
+        self.inventario.save(update_fields=['estado'])
+        self.assertEqual(self.post(self.supervisor, reopen, {}).status_code, 409)
+        turno.refresh_from_db()
+        self.assertIsNotNone(turno.finalizada_en)
+
     @patch('modulo.inventario.views.api.buscar_bodega')
     def test_csrf_y_bodega_de_inet(self, buscar: Mock) -> None:
         buscar.return_value = {'codigo': '2', 'nombre': 'Bodega I-NET'}

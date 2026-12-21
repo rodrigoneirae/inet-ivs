@@ -23,7 +23,7 @@ function textoDe(elemento) {
   return texto;
 }
 
-async function setup({ seleccionar = true } = {}) {
+async function setup({ seleccionar = true, finalizado = false, estado = 'abierto' } = {}) {
   const elementos = new Map();
   const tablas = [];
   const element = selector => {
@@ -99,7 +99,7 @@ async function setup({ seleccionar = true } = {}) {
         return response({ capturadores: [
           {
             id: 'device-uuid', nombre: 'Equipo', inventario: 'inventario-uuid', activo: true, vinculado: false,
-            turnos: [{ ...CONFIGURACION, finalizado: false, inventario_estado: 'abierto' }],
+            turnos: [{ ...CONFIGURACION, finalizado, inventario_estado: estado }],
           },
           { id: 'otro-device', nombre: 'Ajeno', inventario: 'otro-inventario', activo: true,
             vinculado: false, turnos: [] },
@@ -108,12 +108,15 @@ async function setup({ seleccionar = true } = {}) {
       if (url.includes('/asignaciones/') && url.endsWith('/turno/')) {
         return response({ id: 'turno-uuid', zona: 'Z2', tipo: 'a', turnos_movidos: 1 });
       }
+      if (url.includes('/asignaciones/') && url.endsWith('/reabrir/')) {
+        return response({ reabierto: true, finalizado: false });
+      }
       if (url.includes('/inventarios/crear/')) return response({ id: 'inventario-uuid' });
       if (url.includes('/inventarios/inventario-uuid/')) {
-        return response({ id: 'inventario-uuid', nombre: 'TEST', estado: 'abierto', bodega: '10',
+        return response({ id: 'inventario-uuid', nombre: 'TEST', estado, bodega: '10',
           bodega_nombre: 'Principal', creado_en: '2026-11-17T14:00:00Z',
           asignaciones: [{ id: 'turno-uuid', zona: 'Z1', tipo: 'a', usuario: 'Equipo',
-            capturador: 'device-uuid', finalizado: false }],
+            capturador: 'device-uuid', finalizado }],
           resultados: [{ zona: 'Z1', ubicacion_codigo: 'U1', producto: 'SKU1',
             descripcion: 'Jarro cervecero', a: '55.000', b: null, unico: null,
             contador_a: 'Equipo', contador_b: null, contador_unico: null, estado: 'pendiente' }] });
@@ -139,6 +142,21 @@ async function setup({ seleccionar = true } = {}) {
 
 function columna(tabla, titulo) {
   return tabla.options.columns.find((item) => item.title === titulo);
+}
+
+function buscarBoton(elemento, texto) {
+  if (elemento.textContent === texto && elemento.listeners?.click) return elemento;
+  for (const hijo of elemento.children || []) {
+    const hallado = buscarBoton(hijo, texto);
+    if (hallado) return hallado;
+  }
+  return null;
+}
+
+async function esperar() {
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
 }
 
 test('el selector muestra inventarios y carga sus conteos en toda la vista', async () => {
@@ -374,4 +392,39 @@ test('registrar un capturador mantiene la referencia del formulario', async () =
   await form.listeners.submit({ preventDefault() {} });
   assert.equal(form.resetCalled, true);
   assert.match(element('#toast-message').textContent, /registrado/);
+});
+
+test('el detalle permite reabrir un turno finalizado y recarga el inventario', async () => {
+  const { element, llamadas } = await setup({ finalizado: true });
+  const boton = buscarBoton(element('#assignments-list'), 'Reabrir');
+  assert.ok(boton);
+  boton.listeners.click();
+  await esperar();
+  const peticion = llamadas.find((item) => item.url.endsWith('/asignaciones/turno-uuid/reabrir/'));
+  assert.ok(peticion);
+  assert.equal(peticion.method, 'POST');
+  assert.match(element('#toast-message').textContent, /Conteo reabierto/);
+  assert.match(element('#toast-message').textContent, /Actualizar conteos/);
+});
+
+test('un turno en curso o en inventario cerrado no ofrece Reabrir', async () => {
+  const enCurso = await setup();
+  assert.equal(buscarBoton(enCurso.element('#assignments-list'), 'Reabrir'), null);
+  const cerrado = await setup({ finalizado: true, estado: 'cerrado' });
+  assert.equal(buscarBoton(cerrado.element('#assignments-list'), 'Reabrir'), null);
+  const tabla = cerrado.tablas.find((item) => item.selector === '#device-table');
+  const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.doesNotMatch(html, /data-accion="reabrir"/);
+});
+
+test('la tabla de capturadores permite reabrir un turno finalizado', async () => {
+  const { tablas, llamadas } = await setup({ finalizado: true });
+  const tabla = tablas.find((item) => item.selector === '#device-table');
+  const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.match(html, /data-accion="reabrir"/);
+  const atributos = { 'data-accion': 'reabrir', 'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' };
+  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
+  columna(tabla, 'Acciones').cellClick({ target: { closest: () => botonAccion } }, {});
+  await esperar();
+  assert.ok(llamadas.some((item) => item.url.endsWith('/asignaciones/turno-uuid/reabrir/')));
 });
