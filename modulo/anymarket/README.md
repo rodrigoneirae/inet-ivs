@@ -1,5 +1,12 @@
 # Configuración comercial de canales I-NET
 
+La creación manual desde el listado permite pedidos cuyo estado AnyMarket ya no
+sea `PAID_WAITING_SHIP` (por ejemplo, por desfase de sincronización o problemas
+de conexión), siempre que no estén cancelados y que sus pagos, importes y
+configuración comercial pasen las validaciones habituales. Requiere el permiso
+`anymarket.change_pedido`; nunca reenvía un documento creado o en revisión.
+La emisión automática sigue limitada a `PAID_WAITING_SHIP`.
+
 **Despacho y cliente:** `INET_PRODUCTO_DESPACHO` define el producto general
 de flete (por defecto `8030001`); cada canal activo puede reemplazarlo.
 Solo se añade una línea cuando `freight` es mayor que cero. El campo
@@ -122,11 +129,13 @@ WSComercial sin consultar antes `CLIENTD`, cualquiera sea el modo del canal.
 Si I-NET rechaza el documento, se conserva el error para revisión y reintento
 manual. No se reenvía por sí solo.
 En documentos de precio bruto, las líneas informan precio bruto, precio neto e
-IVA con la precisión requerida por WSComercial. Para los conceptos de totales
-100 y 160 se suman los precios netos unitarios a cuatro decimales multiplicados
-por sus cantidades y se redondea una sola vez a pesos; el IVA 170 es el total
-bruto menos ese neto. Redondear antes cada línea a centavos puede producir
-diferencias de un peso que I-NET rechaza. I-NET valida
+IVA con la precisión requerida por WSComercial. El concepto 170 suma el IVA
+informado en cada línea y redondea una sola vez a pesos; los conceptos 100 y
+160 son el total bruto menos ese IVA para conservar el total 200. En el límite
+de medio peso, se intenta ajustar como máximo un centavo del precio bruto
+unitario de una línea, sin modificar su total ni el IVA informado, para que
+la suma de netos de las líneas redondeada también coincida con 100. Si no
+existe tal ajuste, se bloquea el envío para revisión. I-NET valida
 el precio neto unitario desde el precio bruto a cuatro decimales y calcula
 el IVA de la línea desde ese neto y la cantidad; esos redondeos independientes
 pueden diferir en un centavo de `TotalLinea`. Si la diferencia supera un

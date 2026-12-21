@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -275,6 +276,41 @@ class EnviosPorCanalTests(TestCase):
             'items': [{'sku': {'partnerId': 'SKU-FICTICIO'}, 'amount': 1, 'total': 1190}],
             'freight': 0, 'total': 1190,
         })
+
+    def test_mercado_libre_iva_medio_peso_concilia_con_concepto_170(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='mercado_livre', lista_precio=1, forma_pago=7,
+            formas_pago={'tarjeta': 7},
+        )
+        ReglaDocumentoInet.objects.create(
+            tipo='boleta', canal='mercado_livre', codigo=756, descripcion='Boleta',
+        )
+        self.pedido.datos = {
+            'marketPlace': 'MERCADO_LIVRE', 'marketPlaceNumber': '123456',
+            'metadata': {'invoiceRequired': 'boleta'},
+            'items': [
+                {'sku': {'partnerId': f'SKU-{numero}'}, 'amount': 1, 'total': valor}
+                for numero, valor in enumerate((6990, 8990, 990), 1)
+            ],
+            'freight': 0, 'total': 16970,
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 16970}],
+        }
+        documento = preparar_venta(self.pedido)
+        conceptos = {
+            item['ConceptoCodigo']: item['ConceptoValor']
+            for item in documento['Totales']['ConceptosTotales']
+        }
+        self.assertEqual(sum(item['Iva'] for item in documento['Detalle']['LineasDetalle']), 2709.5)
+        self.assertEqual((conceptos[100], conceptos[160], conceptos[170], conceptos[200]),
+                         (14260, 14260, 2710, 16970))
+        neto_lineas = sum(
+            Decimal(str(linea['PrecioNeto'])) * Decimal(str(linea['Cantidad']))
+            for linea in documento['Detalle']['LineasDetalle']
+        )
+        self.assertEqual(neto_lineas.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
+                         Decimal(str(conceptos[100])))
+        self.assertEqual(sum(linea['TotalLinea'] for linea in documento['Detalle']['LineasDetalle']),
+                         conceptos[200])
 
     def test_usa_lista_y_forma_de_pago_del_canal_sin_cambiar_importes(self) -> None:
         self.config.vendedor = 87654321

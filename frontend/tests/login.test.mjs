@@ -210,6 +210,31 @@ test('el formulario muestra la sesión tras una respuesta asíncrona', async () 
   assert.equal(element('#nav-orders').wasClicked, true);
 });
 
+test('stock carga Consolidado sin los antiguos paneles de token y catálogo', async () => {
+  const paths = [];
+  const { context, element } = createContext({
+    fetch: async path => {
+      paths.push(path);
+      return {
+        ok: true,
+        json: async () => path.includes('/stock/consolidado/')
+          ? { periodo: null, bodegas: [], productos: [] }
+          : { csrf: 'token', usuario: 'operador', puede_ver_stock: true, puede_ver_catalogo: false },
+      };
+    },
+  });
+  const querySelector = context.document.querySelector;
+  context.document.querySelector = selector => ['#token-informat', '#catalogo'].includes(selector)
+    ? null : querySelector(selector);
+  context.window.location.pathname = '/stock/';
+  context.Tabulator = class { constructor() {} };
+  await run(context);
+  assert.equal(element('#stock').hidden, false);
+  assert.equal(element('#consolidado-status').textContent, 'Sin período de stock · No hay productos para los filtros indicados.');
+  assert.ok(paths.some(path => path.startsWith('/api/v1/informat/stock/consolidado/')));
+  assert.ok(paths.every(path => !path.startsWith('/api/v1/informat/productos/')));
+});
+
 test('Ecommerce muestra solo pedidos permitidos y abre el grupo en Shopify', async () => {
   const { context, element } = createContext({
     fetch: async () => ({

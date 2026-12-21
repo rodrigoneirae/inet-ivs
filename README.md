@@ -129,7 +129,7 @@ Inicia Django, PostgreSQL, IVS SAT y Redis. La API utiliza Redis para limitar in
 
 ### Consulta de stock Informat
 
-La sección `/stock/` permite consultar el stock por código de producto y bodega opcional. Se requiere asignar al usuario o grupo el permiso **Puede consultar el stock de Informat** después de ejecutar las migraciones. Una bodega vacía consulta todas según el manual.
+La sección `/stock/` muestra el consolidado de stock por producto y bodega, con filtros de producto y múltiples bodegas. La consulta API está disponible en `GET /api/v1/informat/stock/consolidado/` y admite filtros `producto`, `items` (códigos exactos) y `bodega` (repetible); revisa `modulo/informat/docs/stock-consolidado.md`. Se requiere asignar al usuario o grupo el permiso **Puede consultar el stock de Informat** después de ejecutar las migraciones.
 
 Configura en el entorno `URLTOKEN`, `EMPRUT`, `CONID`, `APLID` y `WSPRODUCTOSVENTAS` con la URL SSI y los valores cifrados entregados por Informat. Configura `URL_WSPRODUCTOSVENTAS` con la URL completa de productos; si se omite, se deriva de `URL_WSCOMERCIAL` sustituyendo el último componente. Opcionalmente, `INFORMAT_TOKEN_PRODUCTOS` permite usar un token SSI ya obtenido en lugar de solicitar uno en cada consulta. En producción ambas URL utilizadas deben ser HTTPS, salvo la excepción documentada en «Informat sin HTTPS». En desarrollo se admiten las URL HTTP de la instalación local. No incluyas credenciales en el repositorio.
 
@@ -139,7 +139,7 @@ Para respaldo manual, asigna a un usuario el permiso **Puede administrar el toke
 
 `INFORMAT_TIMEOUT` establece el tiempo de espera por petición en segundos (15 por defecto; entre 1 y 120). Si la consulta devuelve 504, revisa en los registros si falló la autenticación o el servicio de productos y confirma con Informat la URL y disponibilidad del servicio; aumentar el plazo solo ayuda si el servicio responde lentamente. Si cambias la configuración, reinicia el servidor.
 
-La consulta de stock requiere un código de producto distinto de cero; la instalación de Informat rechaza las consultas sin producto. La bodega es opcional.
+La consulta individual heredada (`GET /api/v1/informat/stock/`) requiere un código de producto distinto de cero; la instalación de Informat rechaza las consultas sin producto. La bodega es opcional.
 
 El catálogo de productos de venta está disponible en `GET /api/v1/informat/productos/` para usuarios autenticados con el permiso `informat.consultar_productos_inet`. Acepta `busqueda` (código o descripción), `pagina` (desde 1) y `tamano` (1 a 100, por defecto 25); devuelve `productos` y `hay_mas`. Consulta la tabla externa `PRODVENT` mediante `sqlserver`; configura `SQLSERVER_DB`, `SQLSERVER_HOST`, `SQLSERVER_PORT`, `SQLSERVER_USER` y `SQLSERVER_PASSWORD` y ejecuta las migraciones de la base principal para registrar el permiso. Utiliza una cuenta SQL Server con acceso exclusivamente de lectura a las tablas necesarias. La integración requiere verificar que la tabla y sus columnas coincidan con la instalación real. El acceso externo al catálogo completo aún no está implementado; el endpoint de precios siguiente es independiente.
 
@@ -153,7 +153,7 @@ Tras aplicar las migraciones en la base principal, provisiona un dispositivo con
 
 En `consulta_precio`, selecciona `Inet` y el código de lista asignado al dispositivo. Configura al compilar `INET_API_URL` (origen HTTPS sin barra final) e `INET_API_TOKEN` mediante `--dart-define`; `LANIX_API_TOKEN` conserva el acceso a Lanix. Estos valores no están en el código fuente, pero **un token empaquetado en una app móvil puede extraerse**: distribuye una compilación por dispositivo, rota credenciales cuando sea necesario y considera una provisión segura en el dispositivo si se distribuye ampliamente. El antiguo token incrustado de Lanix debe considerarse comprometido y rotarse.
 
-El catálogo también aparece en `/stock/` para usuarios que tengan tanto el permiso de stock como **Puede consultar productos de I-NET**.
+El catálogo de productos se consulta en `/catalogo/`; ya no aparece dentro de `/stock/`.
 
 Para una instalación de I-NET con certificado SQL Server no verificable, `SQLSERVER_TRUST_SERVER_CERTIFICATE=true` habilita explícitamente `TrustServerCertificate=yes`, como en apps_satventas. Esta opción omite la validación del certificado del servidor; por defecto está desactivada. Reinicia los procesos al cambiar la configuración.
 

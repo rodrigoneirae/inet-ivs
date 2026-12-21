@@ -128,10 +128,21 @@ class ImportacionTests(TestCase):
             with self.assertRaisesMessage(AnyMarketError, 'AnyMarket respondió HTTP 429.'):
                 reconciliar()
         self.assertEqual(opener.return_value.open.call_count, 3)
-        self.assertEqual([call.args[0] for call in espera.call_args_list], [1, 2])
+        self.assertEqual([call.args[0] for call in espera.call_args_list], [5, 15])
         control = Sincronizacion.objects.get(clave='reconciliacion')
         self.assertEqual(control.ultimo_error, 'AnyMarket respondió HTTP 429.')
         self.assertEqual(control.ultimo_error_en, ahora)
+
+    @override_settings(ANYMARKET_TOKEN='test', ANYMARKET_PLATFORM='INET', ANYMARKET_ENVIRONMENT='sandbox')
+    def test_429_respeta_retry_after_antes_de_reintentar(self) -> None:
+        pagina = {'content': [], 'links': []}
+        limite = HTTPError('https://secreto.invalid', 429, 'privado', {'Retry-After': '45'}, None)
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.build_opener') as opener, patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.reloj.sleep'
+        ) as espera:
+            opener.return_value.open.side_effect = [limite, BytesIO(json.dumps(pagina).encode())]
+            self.assertEqual(list(consultar_pedidos({})), [])
+        espera.assert_called_once_with(45)
 
     @override_settings(ANYMARKET_TOKEN='test', ANYMARKET_PLATFORM='INET', ANYMARKET_ENVIRONMENT='sandbox')
     def test_error_de_red_transitorio_reintenta_misma_pagina(self) -> None:

@@ -1,4 +1,5 @@
 import logging
+import re
 
 from django import forms
 from django.conf import settings
@@ -8,7 +9,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from redis.exceptions import RedisError
 
-from ..services import ServicioInformatError, ServicioInformatTimeout, consultar_stock
+from ..services import (
+    ServicioInformatError,
+    ServicioInformatTimeout,
+    StockConsolidadoNoDisponible,
+    consultar_consolidado,
+    consultar_stock,
+)
 from ..services.tokens import TokenStoreError, guardar_token_manual
 
 logger = logging.getLogger(__name__)
@@ -23,6 +30,60 @@ class StockForm(forms.Form):
         if producto == '0':
             raise forms.ValidationError('Indica un código de producto distinto de cero.')
         return producto
+
+
+class MultipleBodegaField(forms.Field):
+    widget = forms.SelectMultiple
+
+    def to_python(self, value: object) -> list[str]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            valores = [value]
+        elif isinstance(value, (list, tuple)):
+            valores = [str(item) for item in value]
+        else:
+            valores = []
+        return [valor.strip() for valor in valores if valor.strip()]
+
+    def validate(self, value: list[str]) -> None:
+        super().validate(value)
+        if len(value) > 200:
+            raise forms.ValidationError('Indica como máximo 200 bodegas.')
+        if any(not re.fullmatch(r'\d{1,4}', bodega) for bodega in value):
+            raise forms.ValidationError('Indica bodegas numéricas de hasta 4 dígitos.')
+
+
+class MultipleItemField(forms.Field):
+    widget = forms.SelectMultiple
+
+    def to_python(self, value: object) -> list[str]:
+        if not value:
+            return []
+        if isinstance(value, str):
+            valores = [value]
+        elif isinstance(value, (list, tuple)):
+            valores = [str(item) for item in value]
+        else:
+            valores = []
+        codigos: list[str] = []
+        for valor in valores:
+            codigos.extend(parte.strip() for parte in valor.split(',') if parte.strip())
+        return list(dict.fromkeys(codigos))
+
+    def validate(self, value: list[str]) -> None:
+        super().validate(value)
+        if len(value) > 200:
+            raise forms.ValidationError('Indica como máximo 200 códigos de producto.')
+        if any(len(item) > 30 or any(ord(caracter) < 32 or ord(caracter) == 127 for caracter in item)
+               for item in value):
+            raise forms.ValidationError('Indica códigos de producto de hasta 30 caracteres sin caracteres de control.')
+
+
+class ConsolidadoStockForm(forms.Form):
+    producto = forms.CharField(max_length=60, required=False, strip=True)
+    items = MultipleItemField(required=False)
+    bodega = MultipleBodegaField(required=False)
 
 
 class TokenManualForm(forms.Form):
@@ -92,3 +153,27 @@ def stock(request: HttpRequest) -> JsonResponse:
                         for b in bodegas if isinstance(b, dict)],
         })
     return JsonResponse({'productos': resultado})
+
+
+@require_GET
+@never_cache
+def consolidado(request: HttpRequest) -> JsonResponse:
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
+    if not request.user.has_perm('informat.consultar_stock'):
+        return JsonResponse({'error': 'No tienes permiso para consultar stock.'}, status=403)
+    form = ConsolidadoStockForm(request.GET)
+    if not form.is_valid():
+        return JsonResponse({'error': 'Indica filtros válidos de producto, códigos de producto y bodegas numéricas de hasta 4 dígitos.'}, status=400)
+    if 'sqlserver' not in settings.DATABASES:
+        return JsonResponse({'error': 'La conexión a I-NET no está configurada.'}, status=503)
+    try:
+        datos = consultar_consolidado(
+            form.cleaned_data['producto'],
+            form.cleaned_data['bodega'],
+            form.cleaned_data['items'],
+        )
+    except StockConsolidadoNoDisponible:
+        logger.warning('No se pudo consultar el stock consolidado en I-NET')
+        return JsonResponse({'error': 'No fue posible consultar el consolidado de stock en I-NET.'}, status=503)
+    return JsonResponse(datos)

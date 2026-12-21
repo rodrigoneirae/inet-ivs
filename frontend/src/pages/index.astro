@@ -268,31 +268,51 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
             <section id="stock" class="w-full px-4 py-6 md:px-8 md:py-10" hidden>
               <p class="text-xs font-semibold uppercase tracking-wider text-primary">Módulo Informat</p>
-              <h2 class="mt-1 text-2xl font-bold tracking-tight text-ink">Consulta de stock</h2>
-              <p class="mt-1 text-sm text-ink-muted">Busca productos y consulta su stock por código y bodega.</p>
-              <div id="catalogo" class="card mt-6 p-5" hidden>
-                <h3 class="card-title">Catálogo de productos</h3>
-                <form id="catalogo-filtros" class="mt-4 flex flex-wrap items-end gap-3">
-                  <div class="min-w-0 flex-1"><label class="field-label" for="catalogo-busqueda">Código o descripción</label><input id="catalogo-busqueda" name="busqueda" class="field" maxlength="60" /></div>
-                  <button class="btn btn-primary" type="submit">Buscar</button>
-                </form>
-                <p id="catalogo-estado" class="card-subtitle mt-3" role="status" aria-live="polite">Cargando productos…</p>
-                <div id="catalogo-tabla" class="mt-4" aria-label="Catálogo de productos"></div>
-                <div class="mt-4 flex flex-wrap items-center gap-3">
-                  <button id="catalogo-anterior" class="btn btn-secondary" type="button">Anterior</button>
-                  <span id="catalogo-pagina" class="text-sm text-ink-muted"></span>
-                  <button id="catalogo-siguiente" class="btn btn-secondary" type="button">Siguiente</button>
+              <h2 class="mt-1 text-2xl font-bold tracking-tight text-ink">Consolidado de stock</h2>
+              <p class="mt-1 text-sm text-ink-muted">Stock de todos los productos por bodega: stock del sistema, stock virtual pendiente de atención y stock real disponible.</p>
+              <div class="mt-6 border-b border-line">
+                <div class="flex gap-2" role="tablist" aria-label="Vistas de stock">
+                  <button id="tab-stock-consolidado" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-stock-consolidado" tabindex="0">Consolidado</button>
                 </div>
               </div>
-              <form id="stock-filters" class="card mt-6 grid items-end gap-4 p-4 md:grid-cols-[1fr_1fr_auto] md:p-5">
-                <div><label class="field-label" for="stock-producto">Código de producto</label><input id="stock-producto" name="producto" class="field" maxlength="30" placeholder="Ingresa un código de producto" required /></div>
-                <div><label class="field-label" for="stock-bodega">Código de bodega</label><input id="stock-bodega" name="bodega" class="field" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4" placeholder="Todas las bodegas" /></div>
-                <button class="btn btn-primary" type="submit">Consultar</button>
-              </form>
-              <div class="card mt-6 overflow-hidden p-5">
-                <h3 class="card-title">Resultados</h3>
-                <p id="stock-status" class="card-subtitle" role="status" aria-live="polite">Ingresa un código de producto para consultar el stock.</p>
-                <div id="stock-table" class="mt-4" aria-label="Stock por bodega"></div>
+              <div id="panel-stock-consolidado" class="mt-6" role="tabpanel" aria-labelledby="tab-stock-consolidado">
+                <div class="card p-5">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 class="card-title">Consolidado por producto</h3>
+                      <p class="card-subtitle">Filtra por producto y bodega para revisar el stock consolidado.</p>
+                    </div>
+                    <button id="consolidado-actualizar" class="btn btn-secondary btn-sm" type="button">Actualizar</button>
+                  </div>
+                  <form id="consolidado-filtros" class="mt-4 grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)_auto_auto]">
+                    <div>
+                      <label class="field-label" for="consolidado-producto">Producto</label>
+                      <input id="consolidado-producto" name="producto" class="field" maxlength="60" placeholder="Código o descripción" />
+                    </div>
+                    <div class="min-w-0">
+                      <label class="field-label" for="consolidado-bodegas-toggle">Bodegas</label>
+                      <div class="relative">
+                        <button id="consolidado-bodegas-toggle" type="button" class="field flex cursor-pointer items-center justify-between gap-2 text-left" aria-haspopup="true" aria-expanded="false" aria-controls="consolidado-bodegas-panel">
+                          <span id="consolidado-bodegas-resumen" class="truncate">Todas las bodegas</span>
+                          <svg id="consolidado-bodegas-chevron" class="size-4 shrink-0 text-ink-muted transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                        </button>
+                        <div id="consolidado-bodegas-panel" class="absolute left-0 right-0 top-full z-30 mt-2 rounded-xl border border-line bg-surface p-3 shadow-elevated" role="group" aria-label="Seleccionar bodegas" hidden>
+                          <div id="consolidado-bodegas" class="grid max-h-60 gap-0.5 overflow-y-auto">
+                            <p class="text-sm text-ink-subtle">Cargando bodegas…</p>
+                          </div>
+                          <div class="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+                            <button id="consolidado-bodegas-limpiar" class="btn btn-ghost btn-sm" type="button">Quitar selección</button>
+                            <button id="consolidado-bodegas-cerrar" class="btn btn-secondary btn-sm" type="button">Listo</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Filtrar</button>
+                    <button id="consolidado-limpiar" class="btn btn-secondary" type="button">Limpiar</button>
+                  </form>
+                  <p id="consolidado-status" class="card-subtitle" role="status" aria-live="polite">Cargando consolidado…</p>
+                  <div id="consolidado-table" class="mt-4" aria-label="Stock consolidado por producto y bodega"></div>
+                </div>
               </div>
             </section>
 

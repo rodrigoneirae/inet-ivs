@@ -272,9 +272,7 @@ function displaySession(data) {
       $('#configuracion').hidden = true;
       $('#page-title').textContent = 'Stock Informat';
       setCurrentNav('#nav-stock');
-      $('#catalogo').hidden = !data.puede_ver_catalogo;
-      $('#token-informat').hidden = !data.puede_administrar_token;
-      if (data.puede_ver_catalogo) loadCatalogo(1);
+      loadConsolidadoStock();
     } else if (rutaActual === '/documentos-inet/' && data.puede_ver_documentos_inet) {
       $('#home').hidden = true;
       $('#documentos-inet').hidden = false;
@@ -954,48 +952,6 @@ $('#token-informat-form').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
-let catalogoTable;
-let catalogoPagina = 1;
-let catalogoHayMas = false;
-let catalogoRequest = 0;
-async function loadCatalogo(pagina) {
-  const id = ++catalogoRequest;
-  $('#catalogo-estado').textContent = 'Cargando productos…';
-  $('#catalogo-anterior').disabled = true;
-  $('#catalogo-siguiente').disabled = true;
-  try {
-    const query = new URLSearchParams({ busqueda: $('#catalogo-busqueda').value, pagina: String(pagina), tamano: '25' });
-    const data = await (await request(`/api/v1/informat/productos/?${query}`)).json();
-    if (id !== catalogoRequest) return;
-    catalogoPagina = data.pagina;
-    catalogoHayMas = data.hay_mas;
-    $('#catalogo-pagina').textContent = `Página ${catalogoPagina}`;
-    $('#catalogo-estado').textContent = data.productos.length ? `${data.productos.length} producto(s) en esta página.` : 'No se encontraron productos.';
-    if (catalogoTable) catalogoTable.destroy();
-    catalogoTable = new Tabulator('#catalogo-tabla', {
-      data: data.productos, layout: 'fitColumns', responsiveLayout: 'collapse',
-      columns: [
-        { title: 'Código', field: 'codigo', formatter: 'plaintext' },
-        { title: 'Descripción', field: 'descripcion', formatter: 'plaintext' },
-        { title: 'Código de barras', field: 'codigo_barra', formatter: 'plaintext' },
-      ],
-    });
-  } catch (error) {
-    if (id !== catalogoRequest) return;
-    $('#catalogo-estado').textContent = 'No se pudo cargar el catálogo.';
-    catalogoHayMas = false;
-    toast(error.message, 'error');
-  } finally {
-    if (id === catalogoRequest) {
-      $('#catalogo-anterior').disabled = catalogoPagina <= 1;
-      $('#catalogo-siguiente').disabled = !catalogoHayMas;
-    }
-  }
-}
-$('#catalogo-filtros').addEventListener('submit', event => { event.preventDefault(); loadCatalogo(1); });
-$('#catalogo-anterior').addEventListener('click', () => loadCatalogo(catalogoPagina - 1));
-$('#catalogo-siguiente').addEventListener('click', () => loadCatalogo(catalogoPagina + 1));
-
 let catalogoWebRequest = 0;
 let catalogoWebPagina = 1;
 let catalogoWebFacetas = [];
@@ -1396,39 +1352,183 @@ if (window.addEventListener) {
   });
 }
 
-let stockTable;
-let stockRequest = 0;
-$('#stock-filters').addEventListener('submit', async event => {
-  event.preventDefault();
-  const id = ++stockRequest;
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
-  $('#stock-status').textContent = 'Consultando…';
-  if (stockTable) { stockTable.destroy(); stockTable = null; }
+const stockNumberFormatter = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 4 });
+
+function formatearCantidadStock(value) {
+  const numero = Number(value);
+  return Number.isFinite(numero) ? stockNumberFormatter.format(numero) : '—';
+}
+
+function celdaCantidadStock(value) {
+  const span = document.createElement('span');
+  span.textContent = formatearCantidadStock(value);
+  return span;
+}
+
+let consolidadoTable;
+let consolidadoRequest = 0;
+
+function cerrarPanelBodegasConsolidado(devolverFoco = false) {
+  const panel = $('#consolidado-bodegas-panel');
+  const toggle = $('#consolidado-bodegas-toggle');
+  if (!panel || !toggle || panel.hidden) return;
+  panel.hidden = true;
+  toggle.setAttribute('aria-expanded', 'false');
+  $('#consolidado-bodegas-chevron')?.classList.remove('rotate-180');
+  if (devolverFoco) toggle.focus();
+}
+
+function actualizarResumenBodegasConsolidado() {
+  const contenedor = $('#consolidado-bodegas');
+  const resumen = $('#consolidado-bodegas-resumen');
+  if (!contenedor || !resumen) return;
+  const etiquetas = [...contenedor.querySelectorAll('input[name="bodega"]:checked')]
+    .map(input => input.closest('label')?.querySelector('span')?.textContent || input.value);
+  if (!etiquetas.length) resumen.textContent = 'Todas las bodegas';
+  else if (etiquetas.length === 1) resumen.textContent = etiquetas[0];
+  else resumen.textContent = `${etiquetas.length} bodegas seleccionadas`;
+  resumen.title = etiquetas.length ? etiquetas.join(', ') : '';
+}
+
+function actualizarOpcionesBodegaConsolidado(bodegas) {
+  const contenedor = $('#consolidado-bodegas');
+  if (!contenedor || !Array.isArray(bodegas)) return;
+  const seleccionadas = new Set(
+    [...contenedor.querySelectorAll('input[name="bodega"]:checked')].map(input => input.value),
+  );
+  if (!bodegas.length) {
+    const vacio = document.createElement('p');
+    vacio.className = 'text-sm text-ink-subtle';
+    vacio.textContent = 'No hay bodegas disponibles.';
+    contenedor.replaceChildren(vacio);
+    actualizarResumenBodegasConsolidado();
+    return;
+  }
+  const fragmento = document.createDocumentFragment();
+  for (const bodega of bodegas) {
+    const codigo = String(bodega.codigo || '');
+    const etiqueta = document.createElement('label');
+    etiqueta.className = 'flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm text-ink hover:bg-surface-muted';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.name = 'bodega';
+    input.value = codigo;
+    input.className = 'size-4 shrink-0 accent-primary';
+    input.checked = seleccionadas.has(codigo);
+    const texto = document.createElement('span');
+    texto.textContent = bodega.nombre ? `${codigo} · ${bodega.nombre}` : codigo;
+    etiqueta.append(input, texto);
+    fragmento.append(etiqueta);
+  }
+  contenedor.replaceChildren(fragmento);
+  actualizarResumenBodegasConsolidado();
+}
+
+async function loadConsolidadoStock() {
+  const id = ++consolidadoRequest;
+  const boton = $('#consolidado-actualizar');
+  const botonFiltrar = $('#consolidado-filtros button[type="submit"]');
+  if (boton) boton.disabled = true;
+  if (botonFiltrar) botonFiltrar.disabled = true;
+  $('#consolidado-status').textContent = 'Cargando consolidado…';
   try {
-    const query = new URLSearchParams(new FormData(event.currentTarget));
-    const data = await (await request(`/api/v1/informat/stock/?${query}`)).json();
-    if (id !== stockRequest) return;
-    const rows = data.productos.flatMap(producto => {
-      const bodegas = producto.bodegas.length ? producto.bodegas : [{}];
-      return bodegas.map(bodega => ({ ...producto, bodega: bodega.bodega, disponible_bodega: bodega.disponible }));
-    });
-    $('#stock-status').textContent = rows.length ? `${data.productos.length} producto(s) encontrado(s).` : 'No se encontraron productos.';
-    stockTable = new Tabulator('#stock-table', {
-      data: rows, layout: 'fitColumns', responsiveLayout: 'collapse', pagination: true, paginationSize: 20,
+    const query = new URLSearchParams(new FormData($('#consolidado-filtros')));
+    const sufijo = query.toString() ? `?${query}` : '';
+    const data = await (await request(`/api/v1/informat/stock/consolidado/${sufijo}`)).json();
+    if (id !== consolidadoRequest) return;
+    const productos = Array.isArray(data.productos) ? data.productos : [];
+    actualizarOpcionesBodegaConsolidado(data.bodegas);
+    const periodo = data.periodo
+      ? `Período ${data.periodo.anio}-${String(data.periodo.mes).padStart(2, '0')}`
+      : 'Sin período de stock';
+    $('#consolidado-status').textContent = productos.length
+      ? `${periodo} · ${productos.length} registro(s) de producto y bodega.`
+      : `${periodo} · No hay productos para los filtros indicados.`;
+    if (consolidadoTable) {
+      consolidadoTable.destroy();
+      consolidadoTable = null;
+    }
+    consolidadoTable = new Tabulator('#consolidado-table', {
+      data: productos,
+      layout: 'fitColumns',
+      responsiveLayout: 'collapse',
+      pagination: true,
+      paginationSize: 20,
+      placeholder: 'No hay productos para mostrar.',
       columns: [
-        { title: 'Producto', field: 'producto', formatter: 'plaintext' },
-        { title: 'Descripción', field: 'descripcion', formatter: 'plaintext' },
-        { title: 'Stock actual general', field: 'stock_actual', formatter: 'plaintext' },
-        { title: 'Disponible general', field: 'stock_disponible', formatter: 'plaintext' },
-        { title: 'Bodega', field: 'bodega', formatter: 'plaintext' },
-        { title: 'Disponible en bodega', field: 'disponible_bodega', formatter: 'plaintext' },
+        { title: 'Producto', field: 'producto', formatter: 'plaintext', width: 125 },
+        { title: 'Descripción', field: 'descripcion', formatter: 'plaintext', minWidth: 240 },
+        { title: 'Código bodega', field: 'bodega', formatter: 'plaintext', width: 130 },
+        { title: 'Bodega', field: 'bodega_nombre', formatter: 'plaintext', minWidth: 160 },
+        {
+          title: 'Stock sistema', field: 'stock_sistema', hozAlign: 'right',
+          formatter: cell => celdaCantidadStock(cell.getValue()),
+          bottomCalc: 'sum', bottomCalcFormatter: cell => celdaCantidadStock(cell.getValue()),
+        },
+        {
+          title: 'Stock virtual / pendiente', field: 'stock_virtual', hozAlign: 'right',
+          formatter: cell => celdaCantidadStock(cell.getValue()),
+          bottomCalc: 'sum', bottomCalcFormatter: cell => celdaCantidadStock(cell.getValue()),
+        },
+        {
+          title: 'Stock real disponible', field: 'stock_disponible', hozAlign: 'right',
+          formatter: cell => celdaCantidadStock(cell.getValue()),
+          bottomCalc: 'sum', bottomCalcFormatter: cell => celdaCantidadStock(cell.getValue()),
+        },
       ],
     });
   } catch (error) {
-    if (id === stockRequest) { $('#stock-status').textContent = 'No se pudo obtener el stock.'; toast(error.message, 'error'); }
-  } finally { if (id === stockRequest) button.disabled = false; }
+    if (id !== consolidadoRequest) return;
+    $('#consolidado-status').textContent = 'No se pudo cargar el consolidado de stock.';
+    toast(error.message, 'error');
+  } finally {
+    if (id === consolidadoRequest) {
+      if (boton) boton.disabled = false;
+      if (botonFiltrar) botonFiltrar.disabled = false;
+    }
+  }
+}
+
+$('#consolidado-bodegas-toggle').addEventListener('click', () => {
+  const panel = $('#consolidado-bodegas-panel');
+  const toggle = $('#consolidado-bodegas-toggle');
+  const abrir = panel.hidden;
+  panel.hidden = !abrir;
+  toggle.setAttribute('aria-expanded', String(abrir));
+  $('#consolidado-bodegas-chevron')?.classList.toggle('rotate-180', abrir);
+  if (abrir) $('#consolidado-bodegas input[name="bodega"]')?.focus();
 });
+$('#consolidado-bodegas').addEventListener('change', actualizarResumenBodegasConsolidado);
+$('#consolidado-bodegas-cerrar').addEventListener('click', () => cerrarPanelBodegasConsolidado(true));
+$('#consolidado-bodegas-limpiar').addEventListener('click', () => {
+  for (const input of document.querySelectorAll('#consolidado-bodegas input[name="bodega"]')) input.checked = false;
+  actualizarResumenBodegasConsolidado();
+});
+document.addEventListener('click', event => {
+  const panel = $('#consolidado-bodegas-panel');
+  if (!panel || panel.hidden) return;
+  const dentro = event.target instanceof Element
+    && (event.target.closest('#consolidado-bodegas-panel') || event.target.closest('#consolidado-bodegas-toggle'));
+  if (!dentro) cerrarPanelBodegasConsolidado();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') cerrarPanelBodegasConsolidado(true);
+});
+$('#consolidado-filtros').addEventListener('submit', event => {
+  event.preventDefault();
+  cerrarPanelBodegasConsolidado();
+  loadConsolidadoStock();
+});
+$('#consolidado-limpiar').addEventListener('click', () => {
+  $('#consolidado-filtros').reset();
+  actualizarResumenBodegasConsolidado();
+  cerrarPanelBodegasConsolidado();
+  loadConsolidadoStock();
+});
+
+$('#consolidado-actualizar').addEventListener('click', () => loadConsolidadoStock());
+$('#tab-stock-consolidado').addEventListener('click', () => loadConsolidadoStock());
+
 $('#hero-orders').addEventListener('click', () => { window.location.assign('/pedidos/'); });
 $('#menu-toggle').addEventListener('click', () => {
   const sidebar = $('#sidebar');

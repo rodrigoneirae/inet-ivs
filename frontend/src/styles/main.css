@@ -661,6 +661,20 @@
   border-color: var(--color-line);
 }
 
+/* Tabulator fija un fondo claro con !important para la fila de cálculos. */
+.tabulator .tabulator-footer .tabulator-calcs-holder,
+.tabulator .tabulator-footer .tabulator-calcs-holder .tabulator-row {
+  background: var(--color-surface-muted) !important;
+  color: var(--color-ink);
+  border-color: var(--color-line);
+}
+
+.tabulator .tabulator-tableholder .tabulator-table .tabulator-row.tabulator-calcs {
+  background: var(--color-surface-muted) !important;
+  color: var(--color-ink);
+  border-color: var(--color-line);
+}
+
 .tabulator select,
 .tabulator input {
   background-color: var(--color-surface);

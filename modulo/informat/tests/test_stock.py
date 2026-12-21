@@ -1,13 +1,22 @@
 import json
 from contextlib import nullcontext
+from decimal import Decimal
 from unittest.mock import MagicMock, Mock, patch
 from urllib.error import URLError
 
+from django.db import DatabaseError
 from django.test import Client, RequestFactory, SimpleTestCase, override_settings
 
-from ..views.stock import stock, token_manual
+from ..views.stock import consolidado, stock, token_manual
 from ..views.catalogo import productos
-from ..services import ServicioInformatError, ServicioInformatTimeout, _post_json, consultar_stock
+from ..services import (
+    ServicioInformatError,
+    ServicioInformatTimeout,
+    StockConsolidadoNoDisponible,
+    _post_json,
+    consultar_consolidado,
+    consultar_stock,
+)
 from ..services.tokens import guardar_token_manual, obtener_token
 
 
@@ -240,6 +249,162 @@ class ConsultaStockTests(SimpleTestCase):
             '/api/v1/informat/token/', {'token': 'manual', 'minutos_vigencia': '30'}
         )
         self.assertEqual(respuesta.status_code, 403)
+
+
+@override_settings(DATABASES={'default': {'ENGINE': 'django.db.backends.dummy'},
+                              'sqlserver': {'ENGINE': 'django.db.backends.dummy'}})
+class StockConsolidadoTests(SimpleTestCase):
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_agrega_stock_sistema_virtual_y_disponible_por_producto_y_bodega(self, conexiones: Mock) -> None:
+        cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (2026, 1)
+        cursor.fetchall.side_effect = [
+            [(1, 'HUECHURABA'), (5, 'TIENDA HUECHURABA'), (9, 'DEVOLUCION')],
+            [
+                ('10010015', ' GANCHERAS EXHIBIDORAS SWEET COOK ', 1, ' HUECHURABA ',
+                 Decimal('10.0000'), Decimal('4.0000')),
+                ('10010015', 'GANCHERAS EXHIBIDORAS SWEET COOK', 5, 'TIENDA HUECHURABA',
+                 Decimal('-330.0000'), Decimal('1.0000')),
+                ('16065114', 'DISPLAY 6 COPAS CHAMP.', 9, 'DEVOLUCION', Decimal('0.0000'), Decimal('0.0000')),
+            ],
+        ]
+        datos = consultar_consolidado()
+        self.assertEqual(datos['periodo'], {'anio': 2026, 'mes': 1})
+        self.assertEqual(datos['bodegas'], [
+            {'codigo': '1', 'nombre': 'HUECHURABA'},
+            {'codigo': '5', 'nombre': 'TIENDA HUECHURABA'},
+            {'codigo': '9', 'nombre': 'DEVOLUCION'},
+        ])
+        self.assertEqual(datos['productos'], [
+            {'producto': '10010015', 'descripcion': 'GANCHERAS EXHIBIDORAS SWEET COOK',
+             'bodega': '1', 'bodega_nombre': 'HUECHURABA', 'stock_sistema': 10,
+             'stock_virtual': 4, 'stock_disponible': 6},
+            {'producto': '10010015', 'descripcion': 'GANCHERAS EXHIBIDORAS SWEET COOK',
+             'bodega': '5', 'bodega_nombre': 'TIENDA HUECHURABA', 'stock_sistema': -330,
+             'stock_virtual': 1, 'stock_disponible': -331},
+            {'producto': '16065114', 'descripcion': 'DISPLAY 6 COPAS CHAMP.',
+             'bodega': '9', 'bodega_nombre': 'DEVOLUCION', 'stock_sistema': 0,
+             'stock_virtual': 0, 'stock_disponible': 0},
+        ])
+        consulta_stock = cursor.execute.call_args_list[2].args[0]
+        self.assertIn('dbo.EstExi1', consulta_stock)
+        self.assertIn('EboStoAct', consulta_stock)
+        self.assertIn('GROUP BY e.BodCod, e.PrdCod', consulta_stock)
+        self.assertIn('dbo.ATECLIEN', consulta_stock)
+        self.assertIn('dbo.ATECLI2', consulta_stock)
+        self.assertIn('GROUP BY a.AteBodCod, d.BarCod', consulta_stock)
+        self.assertIn('dbo.PRODUCTO', consulta_stock)
+        self.assertIn('dbo.BODEGAS', consulta_stock)
+        self.assertIn('a.AteEst = 0', consulta_stock)
+        self.assertIn('a.AteBodCod', consulta_stock)
+        self.assertIn('AteCanVen', consulta_stock)
+        self.assertIn('AteCanDes', consulta_stock)
+        self.assertNotIn('INSERT ', consulta_stock.upper())
+        self.assertNotIn('UPDATE ', consulta_stock.upper())
+        self.assertNotIn('DELETE ', consulta_stock.upper())
+
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_filtros_producto_y_bodega_se_parametrizan(self, conexiones: Mock) -> None:
+        cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (2026, 1)
+        cursor.fetchall.side_effect = [[(1, 'HUECHURABA')], []]
+        consultar_consolidado(' vaso 50% ', [' 1 ', '5', '1'])
+        consulta, parametros = cursor.execute.call_args_list[2].args
+        self.assertIn("RTRIM(c.PrdCod) LIKE %s ESCAPE '!'", consulta)
+        self.assertIn("p.PrdDesTra LIKE %s ESCAPE '!'", consulta)
+        self.assertIn('c.BodCod IN (%s, %s)', consulta)
+        self.assertEqual(parametros, ['%vaso 50!%%', '%vaso 50!%%', 1, 5])
+        self.assertNotIn('vaso', consulta)
+
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_filtro_items_exactos_se_parametriza(self, conexiones: Mock) -> None:
+        cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (2026, 1)
+        cursor.fetchall.side_effect = [[(1, 'HUECHURABA')], []]
+        consultar_consolidado('', ['1'], [' 16065114 ', '16495013,16065114'])
+        consulta, parametros = cursor.execute.call_args_list[2].args
+        self.assertIn('RTRIM(c.PrdCod) IN (%s, %s)', consulta)
+        self.assertEqual(parametros, ['16065114', '16495013', 1])
+        self.assertNotIn('16065114', consulta)
+        self.assertNotIn('LIKE', consulta)
+
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_sin_periodo_o_sin_productos(self, conexiones: Mock) -> None:
+        cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = None
+        cursor.fetchall.side_effect = [[], []]
+        self.assertEqual(consultar_consolidado(), {'periodo': None, 'bodegas': [], 'productos': []})
+
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_error_sql_server_no_expone_detalles(self, conexiones: Mock) -> None:
+        cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+        cursor.execute.side_effect = DatabaseError('detalle confidencial')
+        with self.assertRaises(StockConsolidadoNoDisponible):
+            consultar_consolidado()
+
+    @override_settings(DATABASES={'default': {'ENGINE': 'django.db.backends.dummy'}})
+    @patch('modulo.informat.services.stock_consolidado.connections')
+    def test_sin_conexion_sql_server(self, conexiones: Mock) -> None:
+        with self.assertRaises(StockConsolidadoNoDisponible):
+            consultar_consolidado()
+        conexiones.__getitem__.assert_not_called()
+
+    @patch('modulo.informat.views.stock.consultar_consolidado')
+    def test_api_permisos_y_respuesta(self, consulta: Mock) -> None:
+        request = RequestFactory().get('/api/v1/informat/stock/consolidado/')
+        request.user = Mock(is_authenticated=False)
+        self.assertEqual(consolidado(request).status_code, 401)
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perm.return_value = False
+        self.assertEqual(consolidado(request).status_code, 403)
+        request.user.has_perm.return_value = True
+        consulta.return_value = {
+            'periodo': {'anio': 2026, 'mes': 1},
+            'bodegas': [{'codigo': '1', 'nombre': 'HUECHURABA'}],
+            'productos': [{'producto': '10010015', 'descripcion': 'Producto', 'bodega': '1',
+                           'bodega_nombre': 'HUECHURABA', 'stock_sistema': 10,
+                           'stock_virtual': 4, 'stock_disponible': 6}],
+        }
+        request = RequestFactory().get(
+            '/api/v1/informat/stock/consolidado/?producto=1001&items=10010015,16065114&items=16495013&bodega=1&bodega=5'
+        )
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perm.return_value = True
+        respuesta = consolidado(request)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(json.loads(respuesta.content)['productos'][0]['stock_disponible'], 6)
+        consulta.assert_called_once_with('1001', ['1', '5'], ['10010015', '16065114', '16495013'])
+
+    @patch('modulo.informat.views.stock.consultar_consolidado')
+    def test_api_filtros_invalidos_no_consultan(self, consulta: Mock) -> None:
+        for parametros in ({'bodega': 'abc'}, {'bodega': [str(numero) for numero in range(201)]},
+                           {'items': 'x' * 31}, {'items': 'producto\ninyectado'},
+                           {'items': ','.join(f'item-{numero}' for numero in range(201))}):
+            with self.subTest(parametros=parametros):
+                request = RequestFactory().get('/api/v1/informat/stock/consolidado/', parametros)
+                request.user = Mock(is_authenticated=True)
+                request.user.has_perm.return_value = True
+                self.assertEqual(consolidado(request).status_code, 400)
+        consulta.assert_not_called()
+
+    @patch('modulo.informat.views.stock.consultar_consolidado')
+    def test_api_error_servicio_devuelve_503_sin_detalles(self, consulta: Mock) -> None:
+        request = RequestFactory().get('/api/v1/informat/stock/consolidado/')
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perm.return_value = True
+        consulta.side_effect = StockConsolidadoNoDisponible('detalle confidencial')
+        respuesta = consolidado(request)
+        self.assertEqual(respuesta.status_code, 503)
+        self.assertNotIn('detalle confidencial', respuesta.content.decode())
+
+    @override_settings(DATABASES={'default': {'ENGINE': 'django.db.backends.dummy'}})
+    @patch('modulo.informat.views.stock.consultar_consolidado')
+    def test_api_sin_sql_server_devuelve_503(self, consulta: Mock) -> None:
+        request = RequestFactory().get('/api/v1/informat/stock/consolidado/')
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perm.return_value = True
+        self.assertEqual(consolidado(request).status_code, 503)
+        consulta.assert_not_called()
 
 
 class CatalogoTests(SimpleTestCase):

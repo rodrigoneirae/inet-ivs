@@ -42,7 +42,7 @@ def crear_pedido_inet(request: HttpRequest, uuid_pedido: object) -> JsonResponse
     if not request.user.has_perm('anymarket.change_pedido'):
         return JsonResponse({'error': 'No tienes permiso para crear pedidos en I-NET.'}, status=403)
     try:
-        crear_pedido(uuid_pedido, venta=True)
+        crear_pedido(uuid_pedido, venta=True, manual=True)
     except Pedido.DoesNotExist:
         return JsonResponse({'error': 'Pedido no encontrado.'}, status=404)
     except ValueError as exc:

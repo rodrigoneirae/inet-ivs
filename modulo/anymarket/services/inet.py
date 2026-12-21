@@ -37,6 +37,44 @@ def _neto_e_iva_linea(bruto: Decimal, cantidad: Decimal, precio: Decimal) -> tup
     return neto_unitario, neto_linea, iva_linea
 
 
+def _conciliar_redondeo_venta(
+    lineas: list[dict[str, Any]], importes: dict[str, Any],
+    neto_lineas: Decimal, iva_lineas: Decimal,
+) -> Decimal:
+    """Ajusta subcentavos de precio bruto, sin alterar líneas ni IVA declarado."""
+    peso = Decimal('1')
+    iva_documento = iva_lineas.quantize(peso, rounding=ROUND_HALF_UP)
+    neto_documento = importes['total'] - iva_documento
+    if neto_lineas.quantize(peso, rounding=ROUND_HALF_UP) == neto_documento:
+        return neto_documento
+    paso = Decimal('0.0001')
+    for linea, item in zip(reversed(lineas), reversed(importes['lineas'])):
+        cantidad = item['cantidad']
+        bruto = item['total_con_iva']
+        precio_original = Decimal(str(linea['PrecioBruto']))
+        neto_original = Decimal(str(linea['PrecioNeto']))
+        iva_original = Decimal(str(linea['Iva']))
+        for direccion in (-1, 1):
+            for unidades in range(1, 101):
+                precio = precio_original + direccion * unidades * paso
+                if precio <= 0 or (precio * cantidad).quantize(peso, rounding=ROUND_HALF_UP) != bruto:
+                    continue
+                try:
+                    neto, _, iva = _neto_e_iva_linea(bruto, cantidad, precio)
+                except ImportePedidoError:
+                    continue
+                if iva != iva_original:
+                    continue
+                nuevo_neto = neto_lineas + (neto - neto_original) * cantidad
+                if nuevo_neto.quantize(peso, rounding=ROUND_HALF_UP) == neto_documento:
+                    linea['PrecioLista'] = linea['PrecioBruto'] = float(precio)
+                    linea['PrecioNeto'] = float(neto)
+                    return neto_documento
+    raise ImportePedidoError(
+        'El neto y el IVA de las líneas no concilian con el total; se requiere revisión del pedido.'
+    )
+
+
 def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     """Prepara un documento comercial bruto pendiente con su recaudación."""
     datos = pedido.datos
@@ -71,26 +109,25 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
     fecha = timezone.localtime(timezone.now(), ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
     cliente = preparar_cliente(datos, tipo=tipo, modo=parametros.modo_cliente)
     lineas: list[dict[str, Any]] = []
-    neto_total = Decimal('0')
+    neto_total_lineas = Decimal('0')
+    iva_total = Decimal('0')
     for numero, item in enumerate(importes['lineas'], 1):
         bruto = item['total_con_iva']
         precio = (bruto / item['cantidad']).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
         if (precio * item['cantidad']).quantize(Decimal('1'), rounding=ROUND_HALF_UP) != bruto:
             raise ImportePedidoError('No se puede representar el precio bruto de una línea.')
         precio_neto, _, iva_linea = _neto_e_iva_linea(bruto, item['cantidad'], precio)
-        # I-NET suma los netos de las líneas antes de redondear los
-        # conceptos del documento a pesos.
-        # I-NET suma el neto unitario a cuatro decimales por cantidad antes
-        # de redondear el concepto 100 a pesos; no suma netos por línea a centavos.
-        neto_total += precio_neto * item['cantidad']
+        neto_total_lineas += precio_neto * item['cantidad']
+        iva_total += iva_linea
         lineas.append({'NroLinea': numero, 'ProductoVentas': item['producto'],
                        'Cantidad': float(item['cantidad']), 'PrecioLista': float(precio),
                        'PrecioBruto': float(precio), 'PrecioNeto': float(precio_neto),
                        'Iva': float(iva_linea), 'TotalLinea': float(bruto)})
-    neto_total = neto_total.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+    neto_total = _conciliar_redondeo_venta(lineas, importes, neto_total_lineas, iva_total)
+    iva_total = iva_total.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
     conceptos = [{'ConceptoCodigo': codigo, 'ConceptoValor': float(valor)} for codigo, valor in (
         (100, neto_total), (110, 0), (120, 0), (130, 0), (140, 0), (160, neto_total),
-        (170, importes['total'] - neto_total), (200, importes['total']))]
+            (170, iva_total), (200, importes['total']))]
     plataforma = datos.get('marketPlace')
     plataforma = plataforma.strip().casefold() if isinstance(plataforma, str) else ''
     requiere_referencia = plataforma in ('mercado_livre', 'falabella') or (
@@ -199,12 +236,15 @@ def _guardar_resultado(pedido_id: int, estado: str, detalle: str = '', numero: s
             intento.save(update_fields=['resultado', 'detalle', 'respuesta_cifrada'])
 
 
-def crear_pedido(uuid_pedido: UUID, *, venta: bool = False) -> None:
+def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False) -> None:
+    """El envío manual tolera estados desfasados; el automático exige pago en AnyMarket."""
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().get(uuid=uuid_pedido)
         if pedido.inet_estado not in ('pendiente', 'error'):
             raise ValueError('El pedido ya fue enviado o requiere revisión antes de otro intento.')
-        if pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG:
+        if manual and pedido.estado in ('CANCELED', 'CANCELLED'):
+            raise ValueError('No se pueden crear documentos de pedidos cancelados.')
+        if not manual and pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG:
             raise ValueError('Solo se pueden crear pedidos pagados pendientes de despacho.')
         if pedido.datos.get('fulfillment') is True:
             raise ValueError('Los pedidos fulfillment no generan documentos en I-NET.')

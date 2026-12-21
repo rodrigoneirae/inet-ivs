@@ -2,6 +2,7 @@ import json
 import logging
 import time as reloj
 from datetime import datetime, time, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any, Iterator
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -38,6 +39,21 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def _espera_limite(exc: HTTPError, intento: int) -> int:
+    """Respeta Retry-After sin permitir pausas ilimitadas por cabeceras externas."""
+    espera = (5, 15)[intento]
+    cabecera = exc.headers.get('Retry-After') if exc.headers else None
+    if cabecera:
+        try:
+            espera = int(cabecera)
+        except ValueError:
+            try:
+                espera = int((parsedate_to_datetime(cabecera) - timezone.now()).total_seconds()) + 1
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return max(1, min(espera, 60))
+
+
 def consultar_pedidos(filtros: dict[str, str]) -> Iterator[dict[str, Any]]:
     if not settings.ANYMARKET_TOKEN or not settings.ANYMARKET_PLATFORM:
         raise ImproperlyConfigured('Configura ANYMARKET_TOKEN y ANYMARKET_PLATFORM.')
@@ -58,7 +74,7 @@ def consultar_pedidos(filtros: dict[str, str]) -> Iterator[dict[str, Any]]:
                 break
             except HTTPError as exc:
                 if exc.code in HTTP_REINTENTABLES and intento < 2:
-                    reloj.sleep(2 ** intento)
+                    reloj.sleep(_espera_limite(exc, intento) if exc.code == 429 else 2 ** intento)
                     continue
                 raise AnyMarketError(f'AnyMarket respondió HTTP {exc.code}.') from exc
             except (URLError, TimeoutError) as exc:

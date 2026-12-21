@@ -13,8 +13,8 @@ def sincronizar_pedidos() -> None:
 
 
 @shared_task(name='modulo.anymarket.tasks.reconciliar_pedidos',
-             ignore_result=True, autoretry_for=(AnyMarketError, DatabaseError),
-             retry_backoff=True, retry_kwargs={'max_retries': 3})
+              ignore_result=True, autoretry_for=(AnyMarketError, DatabaseError),
+              retry_backoff=60, retry_backoff_max=600, retry_kwargs={'max_retries': 3})
 def reconciliar_pedidos() -> None:
     reconciliar()
 

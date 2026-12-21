@@ -221,6 +221,63 @@ class CrearPedidoInetTests(TestCase):
         self.pedido.refresh_from_db()
         self.assertEqual(self.pedido.inet_estado, 'creado')
 
+    def test_api_manual_permite_estado_desactualizado_con_pago_conciliado(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='tienda-prueba', lista_precio=1, forma_pago=7,
+            formas_pago={'tarjeta': 7},
+        )
+        ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+        self.pedido.estado = 'CONNECTION_ERROR'
+        self.pedido.datos.update({
+            'marketPlace': 'SHOPIFY', 'accountName': 'tienda-prueba', 'marketPlaceNumber': '123',
+            'metadata': {'invoiceRequired': 'boleta'},
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 1309}],
+        })
+        self.pedido.save(update_fields=['estado', 'datos'])
+        usuario = get_user_model().objects.create_user(username='emisor_manual')
+        usuario.user_permissions.add(Permission.objects.get(
+            codename='change_pedido', content_type__app_label='anymarket',
+        ))
+        self.client.force_login(usuario)
+        with self.settings(DEBUG=False), self.assertRaisesMessage(ValueError, 'pagados pendientes de despacho'):
+            crear_pedido(self.pedido.uuid, venta=True)
+        with self.settings(DEBUG=False), patch(
+            'modulo.anymarket.services.inet.validar_cliente_documento',
+        ), patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='123'),
+        ) as enviar:
+            respuesta = self.client.post(f'/api/v1/pedidos/{self.pedido.uuid}/inet/')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(enviar.call_count, 1)
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'creado')
+
+    def test_manual_no_omite_validacion_de_pago_ni_permite_cancelados(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='tienda-prueba', lista_precio=1, forma_pago=7,
+            formas_pago={'tarjeta': 7},
+        )
+        ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+        self.pedido.estado = 'CONNECTION_ERROR'
+        self.pedido.datos.update({
+            'marketPlace': 'SHOPIFY', 'accountName': 'tienda-prueba', 'marketPlaceNumber': '123',
+            'metadata': {'invoiceRequired': 'boleta'},
+            'payments': [{'method': 'tarjeta', 'status': 'rejected', 'value': 1309}],
+        })
+        self.pedido.save(update_fields=['estado', 'datos'])
+        with self.settings(DEBUG=False), patch('modulo.anymarket.services.inet.crear_documento') as enviar:
+            crear_pedido(self.pedido.uuid, venta=True, manual=True)
+            enviar.assert_not_called()
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'error')
+        self.assertIn('pagos', self.pedido.inet_error)
+        self.pedido.estado = 'CANCELED'
+        self.pedido.save(update_fields=['estado'])
+        with self.assertRaisesMessage(ValueError, 'cancelados'):
+            crear_pedido(self.pedido.uuid, venta=True, manual=True)
+        self.assertEqual(self.pedido.intentos_inet.count(), 1)
+
     @override_settings(INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0', INET_RECAUDACION_FORMA_PAGO='0')
     def test_boleta_usa_maestro_precio_bruto_y_recaudacion(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
