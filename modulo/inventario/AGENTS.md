@@ -41,6 +41,7 @@ modulo/inventario/
 4. **Un capturador ve solo lo suyo.** Las rutas móviles filtran por `request.user` (la cuenta interna del equipo). Mantén ese filtro en toda vista que devuelva inventarios, turnos o conteos.
 5. **El conteo es idempotente.** Confirma por UUID y borra el evento local solo cuando el servidor confirma ese UUID.
 6. **La zona pertenece a la bodega del inventario.** `Asignacion.clean()` valida esa coherencia. Un inventario puede tener varias zonas: cada zona admite su propio par A/B (o un conteo único), y el análisis compara siempre dentro de la misma zona.
+7. **El conteo del capturador es inmutable.** `Conteo` solo se crea; reenviar un evento con otra cantidad da 409. La corrección de cantidad del supervisor vive en `ValidacionConteo.cantidad_corregida`; nunca se escribe en `Conteo`.
 7. **No se modifica el stock en I-NET.** El módulo solo lee de `PRODVENT` y `BODEGAS`.
 
 ## Autenticación de la API

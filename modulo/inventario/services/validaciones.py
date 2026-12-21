@@ -6,6 +6,10 @@ Además puede corregir la cantidad real: si el conteo fue 45 pero en verdad
 son 46, guarda la cantidad corregida y el resultado queda como coincidente
 con ese valor. Se guarda una instantánea de las cantidades para que la
 validación deje de aplicar si un turno reabierto cambia el conteo.
+
+Los conteos de los capturadores (``Conteo``) nunca se modifican: la corrección
+del supervisor vive solo en ``ValidacionConteo`` y el análisis sigue
+mostrando los conteos originales de cada lado.
 """
 
 from decimal import Decimal
@@ -14,7 +18,7 @@ from uuid import UUID
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import transaction
 
-from modulo.inventario.models import Inventario, Ubicacion, ValidacionConteo
+from modulo.inventario.models import Inventario, Ubicacion, ValidacionConteo, Zona
 from modulo.inventario.services.analisis import analizar
 
 ESTADOS_VALIDABLES = ('diferencia', 'faltante')
@@ -37,6 +41,9 @@ def validar_resultado(inventario: Inventario, ubicacion_public_id: UUID, product
 
     ``cantidad`` es la corrección del conteo real: si se envía, el resultado
     queda como coincidente con esa cantidad en lugar de la registrada.
+
+    Esta función nunca escribe en ``Conteo``: los conteos originales de los
+    capturadores son inmutables y la corrección queda solo en la validación.
     """
     inventario = Inventario.objects.select_for_update().get(pk=inventario.pk)
     if inventario.estado != Inventario.Estado.ABIERTO:
@@ -88,15 +95,39 @@ def _conteo_elegido(fila: dict[str, object], origen: str) -> tuple[str, object]:
     return lado, fila[lado]
 
 
-def _cantidad_corregida(cantidad: Decimal | None, cantidad_registrada: object) -> Decimal | None:
-    """Normaliza la cantidad corregida: None si no se corrigió, si no coincide con la registrada."""
+def _cantidad_corregida(cantidad: object, cantidad_registrada: object) -> Decimal | None:
+    """Normaliza la cantidad corregida: None si no se corrigió o si coincide con la registrada."""
     if cantidad is None:
         return None
-    if cantidad <= Decimal('0'):
-        raise ErrorValidacion('La cantidad corregida debe ser mayor que cero.', 400)
-    if cantidad_registrada is not None and cantidad == _decimal(cantidad_registrada):
+    valor = _decimal(cantidad)
+    if valor is None:
         return None
-    return cantidad
+    if valor < Decimal('0'):
+        raise ErrorValidacion('La cantidad corregida no puede ser negativa.', 400)
+    if valor != valor.to_integral_value():
+        raise ErrorValidacion('La cantidad corregida debe ser un número entero.', 400)
+    if cantidad_registrada is not None and valor == _decimal(cantidad_registrada):
+        return None
+    return valor
+
+
+@transaction.atomic
+def limpiar_validaciones_zona(inventario: Inventario, zona_codigo: str) -> dict[str, object]:
+    """Borra las validaciones de una zona del inventario para volver a validarlas.
+
+    Solo elimina ``ValidacionConteo`` (decisión del supervisor). No modifica
+    ``Conteo`` ni ningún dato capturado.
+    """
+    inventario = Inventario.objects.select_for_update().get(pk=inventario.pk)
+    if inventario.estado != Inventario.Estado.ABIERTO:
+        raise ErrorValidacion('Inventario cerrado.')
+    zona = (zona_codigo or '').strip()
+    if not zona:
+        raise ErrorValidacion('Selecciona una zona.', 400)
+    if not Zona.objects.filter(codigo=zona).exists():
+        raise ErrorValidacion('Zona no encontrada.', 404)
+    eliminadas, _ = ValidacionConteo.objects.filter(inventario=inventario, zona__codigo=zona).delete()
+    return {'zona': zona, 'eliminadas': eliminadas}
 
 
 def _decimal(valor: object) -> Decimal | None:

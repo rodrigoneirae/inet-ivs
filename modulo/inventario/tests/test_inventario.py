@@ -767,14 +767,23 @@ class InventarioApiTests(TestCase):
         fila = client.get(detalle).json()['resultados'][0]
         validar = f'{detalle}validar/'
         base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        # El conteo original de los capturadores nunca se modifica.
+        conteos_originales = list(Conteo.objects.order_by('pk').values_list('public_id', 'cantidad'))
         # La cantidad corregida se guarda y el resultado queda coincidente.
         respuesta = self.post(self.supervisor, validar, {**base, 'origen': 'b', 'cantidad': '47'})
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json()['resultado']['cantidad_corregida'], '47.000')
         self.assertEqual(respuesta.json()['resultado']['cantidad_validada'], '46.000')
+        self.assertEqual(
+            list(Conteo.objects.order_by('pk').values_list('public_id', 'cantidad')),
+            conteos_originales,
+        )
         validada = client.get(detalle).json()['resultados'][0]
         self.assertEqual(validada['estado'], 'coincidente')
         self.assertEqual(validada['cantidad_corregida'], '47.000')
+        # El análisis sigue mostrando los conteos originales de cada lado.
+        self.assertEqual(validada['a'], '45.000')
+        self.assertEqual(validada['b'], '46.000')
         self.assertEqual(ValidacionConteo.objects.get().cantidad_corregida, Decimal('47'))
         # Revalidar es idempotente: conserva la corrección ya registrada.
         otro = self.post(self.supervisor, validar, {**base, 'origen': 'b'})
@@ -783,11 +792,24 @@ class InventarioApiTests(TestCase):
         self.assertEqual(ValidacionConteo.objects.count(), 1)
         # Cantidades inválidas se rechazan en la primera validación.
         self.assertEqual(self.post(self.supervisor, validar,
-                                   {**base, 'origen': 'b', 'cantidad': '0'}).status_code, 400)
-        self.assertEqual(self.post(self.supervisor, validar,
                                    {**base, 'origen': 'b', 'cantidad': '-2'}).status_code, 400)
         self.assertEqual(self.post(self.supervisor, validar,
+                                   {**base, 'origen': 'b', 'cantidad': '1.5'}).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, validar,
                                    {**base, 'origen': 'b', 'cantidad': 'muchos'}).status_code, 400)
+
+    def test_validar_cantidad_corregida_cero(self) -> None:
+        """La cantidad real puede ser 0 (conteo erróneo o código equivocado)."""
+        self._dos_conteos_finalizados('45', '46')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        respuesta = self.post(self.supervisor, f'{detalle}validar/', {**base, 'origen': 'b', 'cantidad': '0'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['resultado']['cantidad_corregida'], '0.000')
+        self.assertEqual(ValidacionConteo.objects.get().cantidad_corregida, Decimal('0'))
 
     def test_validar_cantidad_corregida_sin_correccion_no_registra(self) -> None:
         self._dos_conteos_finalizados('45', '46')
@@ -870,6 +892,30 @@ class InventarioApiTests(TestCase):
         self.assertEqual(ValidacionConteo.objects.count(), 1)
         self.assertEqual(ValidacionConteo.objects.get().cantidad_b, Decimal('4'))
         self.assertEqual(ValidacionConteo.objects.get().cantidad_validada, Decimal('2'))
+
+    def test_limpiar_validaciones_de_zona(self) -> None:
+        self._dos_conteos_finalizados('2', '3')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        base = {'ubicacion': fila['ubicacion'], 'producto': 'SKU1', 'origen': 'a'}
+        self.assertEqual(self.post(self.supervisor, f'{detalle}validar/', base).status_code, 200)
+        self.assertEqual(ValidacionConteo.objects.count(), 1)
+        conteos_antes = list(Conteo.objects.order_by('pk').values_list('pk', 'cantidad'))
+        # Solo supervisor.
+        self.assertEqual(self.post(self.a, f'{detalle}validaciones/limpiar/', {'zona': self.zona.codigo}).status_code, 403)
+        respuesta = self.post(self.supervisor, f'{detalle}validaciones/limpiar/', {'zona': self.zona.codigo})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['zona'], self.zona.codigo)
+        self.assertEqual(respuesta.json()['eliminadas'], 1)
+        self.assertEqual(ValidacionConteo.objects.count(), 0)
+        # No toca Conteo.
+        self.assertEqual(list(Conteo.objects.order_by('pk').values_list('pk', 'cantidad')), conteos_antes)
+        # La fila vuelve a quedar pendiente de validar.
+        actual = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(actual['estado'], 'diferencia')
+        self.assertFalse(actual['validado'])
 
     def test_informe_pdf_por_zona_y_ubicacion(self) -> None:
         self._dos_conteos_finalizados('2', '3')

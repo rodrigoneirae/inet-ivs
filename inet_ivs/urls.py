@@ -36,6 +36,7 @@ urlpatterns = [
     path('documentos-inet/', views.documentos_inet, name='documentos_inet'),
     path('stock/', views.stock, name='stock'),
     path('inventarios/', views.pagina_inventarios, name='pagina_inventarios'),
+    path('inventarios/resumen/', views.pagina_inventario_resumen, name='pagina_inventario_resumen'),
     path('catalogo/producto/<uuid:public_id>/', views.inicio, name='catalogo_detalle'),
     path('catalogo/', views.inicio, name='catalogo'),
     path('usuarios/', views.configurar_usuarios, name='configurar_usuarios'),

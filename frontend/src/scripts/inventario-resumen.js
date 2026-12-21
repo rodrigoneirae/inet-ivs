@@ -4,6 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 const apiBase = $('meta[name="api-base"]').content;
 
 const CLAVE_INVENTARIO_SESION = 'inet-ivs:inventario-seleccionado';
+const CLAVE_ZONA_SESION = 'inet-ivs:inventario-zona-seleccionada';
 /** Solo acepta inventarios presentes en la lista cargada. */
 function inventarioConocido(id) {
   return inventoryRows.some((row) => row.id === id) ? id : '';
@@ -15,6 +16,8 @@ let inventoryPage = 1;
 let inventoryHasMore = false;
 let detalle = null;
 let validationTable = null;
+let faltantesTable = null;
+let coincidentesTable = null;
 let reportType = 'diferencia';
 let toastTimer = null;
 
@@ -87,9 +90,10 @@ function resultadoHtml(fila) {
   return chipResultado.outerHTML;
 }
 
-function botonValidar(fila, origen, texto) {
+function botonValidar(fila, origen, texto, modo = 'conteo') {
   const etiqueta = `${texto} para ${fila.producto} en ${fila.ubicacion_codigo}`;
-  return `<button type="button" class="btn btn-primary btn-sm whitespace-nowrap" data-accion="validar" data-ubicacion="${escapar(fila.ubicacion)}" data-producto="${escapar(fila.producto)}" data-origen="${escapar(origen)}" aria-label="${escapar(etiqueta)}">${escapar(texto)}</button>`;
+  const clase = modo === 'otro' ? 'btn-secondary' : 'btn-primary';
+  return `<button type="button" class="btn ${clase} btn-sm whitespace-nowrap" data-accion="validar" data-ubicacion="${escapar(fila.ubicacion)}" data-producto="${escapar(fila.producto)}" data-origen="${escapar(origen)}" data-modo="${escapar(modo)}" aria-label="${escapar(etiqueta)}">${escapar(texto)}</button>`;
 }
 
 /** Lado contado de la fila: 'a', 'b' o 'unico'. */
@@ -110,32 +114,21 @@ function nombreLado(lado) {
   return `parte ${lado.toUpperCase()}`;
 }
 
-/**
- * Columna de cantidad real: input numérico para corregir el conteo (por ejemplo
- * se contó 45 pero en realidad son 46). Vacío significa que no hay corrección.
- * En una diferencia muestra el conteo del lado A, que es el primero.
- */
-function cantidadEditableHtml(fila) {
-  const corregida = fila.cantidad_corregida;
-  const base = fila.estado === 'diferencia' ? fila.a : cantidadRegistrada(fila);
-  const valor = corregida != null ? corregida : (base ?? '');
-  const deshabilitado = fila.validado ? ' disabled' : '';
-  return `<input type="number" inputmode="decimal" step="0.001" min="0.001" class="field h-9 w-28 px-2 text-right"
-    data-campo="cantidad" data-ubicacion="${escapar(fila.ubicacion)}" data-producto="${escapar(fila.producto)}"
-    value="${escapar(valor)}" aria-label="Cantidad real de ${escapar(fila.producto)} en ${escapar(fila.ubicacion_codigo)}"${deshabilitado} />`;
-}
-
 function botonesValidacionHtml(fila) {
   if (fila.estado === 'diferencia') {
     return `<div class="flex flex-wrap justify-end gap-1">
-      ${botonValidar(fila, 'a', `Usar A (${mostrarCantidad(fila.a)})`)}
-      ${botonValidar(fila, 'b', `Usar B (${mostrarCantidad(fila.b)})`)}
+      ${botonValidar(fila, 'a', `A (${mostrarCantidad(fila.a)})`)}
+      ${botonValidar(fila, 'b', `B (${mostrarCantidad(fila.b)})`)}
+      ${botonValidar(fila, 'a', 'Otro', 'otro')}
     </div>`;
   }
   if (fila.estado === 'faltante') {
     const lado = ladoContado(fila);
     const cantidad = cantidadRegistrada(fila);
-    return `<div class="flex flex-wrap justify-end gap-1">${botonValidar(fila, lado, `Confirmar ${nombreLado(lado)} (${mostrarCantidad(cantidad)})`)}</div>`;
+    return `<div class="flex flex-wrap justify-end gap-1">
+      ${botonValidar(fila, lado, `Confirmar (${mostrarCantidad(cantidad)})`)}
+      ${botonValidar(fila, lado, 'Otro', 'otro')}
+    </div>`;
   }
   if (fila.validado) {
     const origen = { a: 'Parte A', b: 'Contraparte B', unico: 'Conteo único' }[fila.origen_validado] || 'Conteo';
@@ -153,9 +146,13 @@ async function api(ruta, cuerpo) {
     headers: cuerpo === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
   });
-  const contentType = respuesta.headers.get('content-type') || '';
-  if (!contentType.toLowerCase().includes('application/json')) {
-    throw new Error('La API respondió con una página en lugar de JSON. Revisa el servidor y las migraciones.');
+  const contentType = (respuesta.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    const texto = await respuesta.text().catch(() => '');
+    const detalle = texto.includes('csrf') ? ' Posible token CSRF vencido: recarga la página.'
+      : texto.includes('Exception') || texto.includes('Traceback') ? ' Hay un error del servidor: revisa el log de Django.'
+        : '';
+    throw new Error(`La API respondió con una página en lugar de JSON (${respuesta.status}, ${ruta}).${detalle}`);
   }
   const datos = await respuesta.json();
   if (!respuesta.ok) throw new Error(datos.error || `Error HTTP ${respuesta.status}.`);
@@ -163,7 +160,7 @@ async function api(ruta, cuerpo) {
 }
 
 async function cargarSesion() {
-  const respuesta = await fetch(`${apiBase}/api/v1/inventarios/sesion/`, { credentials: apiBase ? 'include' : 'same-origin' });
+  const respuesta = await fetch(`${apiBase}/api/v1/sesion/`, { credentials: apiBase ? 'include' : 'same-origin' });
   if (!respuesta.ok) return;
   const datos = await respuesta.json();
   csrf = datos.csrf || '';
@@ -207,7 +204,7 @@ function zonasDisponibles() {
 function renderZonas(zonaPreferida = '') {
   const select = $('#summary-zone');
   if (!select) return;
-  const anterior = zonaPreferida || select.value;
+  const anterior = zonaPreferida || select.value || zonaGuardada();
   select.replaceChildren();
   const vacia = document.createElement('option');
   vacia.value = '';
@@ -221,6 +218,7 @@ function renderZonas(zonaPreferida = '') {
   }
   select.disabled = zonasDisponibles().length === 0;
   select.value = zonasDisponibles().includes(anterior) ? anterior : '';
+  if (select.value) guardarZona(select.value);
 }
 
 function zonaElegida() {
@@ -262,13 +260,27 @@ function renderDetalle() {
   const validados = resultados.filter((fila) => fila.validado).length;
   if (validados) resumenChips.append(chip(`${validados} validados`, 'chip-primary'));
 
-  const porValidar = resultados.filter((fila) => fila.estado !== 'coincidente' || fila.validado);
-  if (validationTable) validationTable.setData(porValidar.map((fila) => ({
-    ...fila,
-    contadores: mostrarContadores(fila),
-  })));
-  const vacioValidacion = $('#validation-empty');
-  if (vacioValidacion) vacioValidacion.hidden = porValidar.length > 0;
+  // Cada resultado va a su propia pestaña. Una fila validada pasa a coincidentes.
+  const esFaltante = (fila) => fila.estado === 'faltante' && !fila.validado;
+  const esNoCoincidente = (fila) => fila.estado === 'diferencia' && !fila.validado;
+  const coincidentes = resultados.filter((fila) => fila.validado);
+  const noCoincidentes = resultados.filter(esNoCoincidente);
+  const faltantes = resultados.filter(esFaltante);
+  const bodegaNombre = resumenBodegas(detalle);
+  const preparar = (fila) => ({ ...fila, contadores: mostrarContadores(fila), bodega_nombre: bodegaNombre });
+  const prepararCoincidente = (fila) => ({
+    ...preparar(fila),
+    conteo_validado: fila.cantidad_corregida ?? fila.cantidad_validada ?? fila.a ?? fila.b ?? fila.unico ?? '',
+  });
+  if (coincidentesTable) coincidentesTable.setData(coincidentes.map(prepararCoincidente));
+  if (validationTable) validationTable.setData(noCoincidentes.map(preparar));
+  if (faltantesTable) faltantesTable.setData(faltantes.map(preparar));
+  const contadorCoincidentes = $('#tab-coincidentes-count');
+  if (contadorCoincidentes) contadorCoincidentes.textContent = String(coincidentes.length);
+  const contadorNoCoincidentes = $('#tab-no-coincidentes-count');
+  if (contadorNoCoincidentes) contadorNoCoincidentes.textContent = String(noCoincidentes.length);
+  const contadorFaltantes = $('#tab-faltantes-count');
+  if (contadorFaltantes) contadorFaltantes.textContent = String(faltantes.length);
 }
 
 async function cargarDetalle(inventarioId, zonaPreferida = '') {
@@ -327,27 +339,35 @@ async function descargarInforme() {
 }
 
 function initTablas() {
+  coincidentesTable = new Tabulator('#coincidentes-table', {
+    layout: 'fitColumns',
+    responsiveLayout: 'collapse',
+    pagination: true,
+    paginationSize: 25,
+    placeholder: 'No hay conteos validados en esta zona.',
+    columns: [
+      { title: 'Bodega', field: 'bodega_nombre', formatter: 'plaintext' },
+      { title: 'Zona', field: 'zona', formatter: 'plaintext' },
+      { title: 'Ubicación', field: 'ubicacion_codigo', formatter: 'plaintext' },
+      { title: 'Producto', field: 'producto', formatter: 'plaintext' },
+      { title: 'Descripción', field: 'descripcion', minWidth: 180, formatter: 'plaintext' },
+      { title: 'Conteo', field: 'conteo_validado', formatter: (cell) => mostrarCantidad(cell.getValue()) },
+    ],
+  });
+
   validationTable = new Tabulator('#validation-table', {
     layout: 'fitColumns',
     responsiveLayout: 'collapse',
     pagination: true,
     paginationSize: 25,
-    placeholder: 'No hay resultados pendientes de validar.',
+    placeholder: 'No hay no coincidentes en esta zona.',
     columns: [
       { title: 'Ubicación', field: 'ubicacion_codigo' },
       { title: 'Producto', field: 'producto' },
       { title: 'Descripción', field: 'descripcion', minWidth: 180, formatter: 'plaintext' },
       { title: 'A', field: 'a', formatter: (cell) => mostrarCantidad(cell.getValue()) },
       { title: 'B', field: 'b', formatter: (cell) => mostrarCantidad(cell.getValue()) },
-      { title: 'Único', field: 'unico', formatter: (cell) => mostrarCantidad(cell.getValue()) },
       { title: 'Contó', field: 'contadores', minWidth: 180, formatter: 'plaintext' },
-      {
-        title: 'Cantidad real',
-        field: 'cantidad_corregida',
-        headerSort: false,
-        width: 150,
-        formatter: (cell) => cantidadEditableHtml(cell.getData()),
-      },
       { title: 'Resultado', field: 'estado', formatter: (cell) => resultadoHtml(cell.getData()) },
       {
         title: 'Validar conteo',
@@ -355,10 +375,76 @@ function initTablas() {
         headerSort: false,
         hozAlign: 'right',
         headerHozAlign: 'right',
+        minWidth: 220,
         formatter: (cell) => botonesValidacionHtml(cell.getData()),
       },
     ],
   });
+
+  faltantesTable = new Tabulator('#faltantes-table', {
+    layout: 'fitColumns',
+    responsiveLayout: 'collapse',
+    pagination: true,
+    paginationSize: 25,
+    placeholder: 'No hay faltantes en esta zona.',
+    columns: [
+      { title: 'Ubicación', field: 'ubicacion_codigo' },
+      { title: 'Producto', field: 'producto' },
+      { title: 'Descripción', field: 'descripcion', minWidth: 180, formatter: 'plaintext' },
+      { title: 'A', field: 'a', formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'B', field: 'b', formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Contó', field: 'contadores', minWidth: 180, formatter: 'plaintext' },
+      { title: 'Resultado', field: 'estado', formatter: (cell) => resultadoHtml(cell.getData()) },
+      {
+        title: 'Validar conteo',
+        field: 'validado',
+        headerSort: false,
+        hozAlign: 'right',
+        headerHozAlign: 'right',
+        minWidth: 220,
+        formatter: (cell) => botonesValidacionHtml(cell.getData()),
+      },
+    ],
+  });
+}
+
+/** Activa la pestaña indicada y muestra su panel. */
+function activarPestana(tabActivo, panelActivo) {
+  const grupo = $('#tab-coincidentes')?.closest?.('[role="tablist"]');
+  if (!grupo) return;
+  for (const tab of grupo.querySelectorAll('[role="tab"]')) {
+    const activo = tab.id === tabActivo;
+    tab.classList.toggle('is-active', activo);
+    tab.setAttribute('aria-selected', String(activo));
+    tab.tabIndex = activo ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    if (panel) panel.hidden = tab.getAttribute('aria-controls') !== panelActivo;
+  }
+  if (coincidentesTable) coincidentesTable.redraw(true);
+  if (validationTable) validationTable.redraw(true);
+  if (faltantesTable) faltantesTable.redraw(true);
+}
+
+const PESTANAS = {
+  'tab-coincidentes': 'panel-coincidentes',
+  'tab-no-coincidentes': 'panel-no-coincidentes',
+  'tab-faltantes': 'panel-faltantes',
+};
+
+/** Recuerda la zona elegida para la próxima visita. */
+function guardarZona(zona) {
+  try {
+    if (zona) sessionStorage.setItem(CLAVE_ZONA_SESION, zona);
+    else sessionStorage.removeItem(CLAVE_ZONA_SESION);
+  } catch { /* El almacenamiento puede estar bloqueado. */ }
+}
+
+function zonaGuardada() {
+  try {
+    return sessionStorage.getItem(CLAVE_ZONA_SESION) || '';
+  } catch {
+    return '';
+  }
 }
 
 async function init() {
@@ -379,7 +465,7 @@ async function init() {
   }
   if (select.value) {
     try {
-      await cargarDetalle(select.value, zonaParam || '');
+      await cargarDetalle(select.value, zonaParam || zonaGuardada());
       sessionStorage.setItem(CLAVE_INVENTARIO_SESION, select.value);
     } catch (error) {
       toast(error.message, 'error');
@@ -404,6 +490,7 @@ $('#summary-inventory').addEventListener('change', async (event) => {
 });
 
 $('#summary-zone').addEventListener('change', () => {
+  guardarZona(zonaElegida());
   renderDetalle();
 });
 
@@ -411,42 +498,89 @@ $('#summary-report-type').addEventListener('change', (event) => {
   reportType = event.target.value === 'faltante' ? 'faltante' : 'diferencia';
 });
 
-$('#validation-table').addEventListener('click', (event) => {
+async function limpiarValidacionesZona() {
+  if (!detalle || !zonaElegida()) {
+    toast('Selecciona primero un inventario y una zona.', 'error');
+    return;
+  }
+  try {
+    const resultado = await api(`${detalle.id}/validaciones/limpiar/`, { zona: zonaElegida() });
+    await cargarDetalle(detalle.id, zonaElegida());
+    const n = Number(resultado.eliminadas || 0);
+    toast(n ? `Se borraron ${n} validación(es) de la zona ${resultado.zona}.` : `No había validaciones en la zona ${resultado.zona}.`, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+$('#clear-validations').addEventListener('click', () => {
+  if (!detalle || !zonaElegida()) {
+    toast('Selecciona primero un inventario y una zona.', 'error');
+    return;
+  }
+  $('#clear-zone-label').textContent = zonaElegida();
+  const dialogo = $('#modal-limpiar');
+  if (typeof dialogo.showModal === 'function') dialogo.showModal();
+  else dialogo.open = true;
+});
+
+$('#close-clear').addEventListener('click', () => {
+  const dialogo = $('#modal-limpiar');
+  if (typeof dialogo.close === 'function') dialogo.close();
+  else dialogo.open = false;
+});
+
+$('#confirm-clear').addEventListener('click', async () => {
+  const dialogo = $('#modal-limpiar');
+  if (typeof dialogo.close === 'function') dialogo.close();
+  else dialogo.open = false;
+  await limpiarValidacionesZona();
+});
+
+for (const [tab, panel] of Object.entries(PESTANAS)) {
+  $(`#${tab}`)?.addEventListener('click', () => {
+    activarPestana(tab, panel);
+  });
+}
+
+/** Abre la confirmación al pulsar un botón de validar en cualquiera de las tablas. */
+function alPulsarValidar(event) {
   const boton = event.target?.closest?.('button[data-accion="validar"]');
   if (!boton) return;
   const origen = boton.getAttribute('data-origen');
+  const modo = boton.getAttribute('data-modo') || 'conteo';
   const ubicacion = boton.getAttribute('data-ubicacion');
   const producto = boton.getAttribute('data-producto');
   const fila = (detalle?.resultados || []).find((item) => item.ubicacion === ubicacion && item.producto === producto);
-  const cantidadFila = fila ? valorCantidadFila(fila) : '';
-  abrirConfirmacion({ fila, origen, ubicacion, producto, cantidad: cantidadFila });
-});
-
-/** Lee la cantidad corregida escrita en la fila de la tabla, si el supervisor la editó. */
-function valorCantidadFila(fila) {
-  const inputs = document.querySelectorAll('#validation-table input[data-campo="cantidad"]');
-  for (const input of inputs) {
-    if (input.getAttribute('data-ubicacion') === fila.ubicacion
-      && input.getAttribute('data-producto') === fila.producto) {
-      const valor = (input.value || '').trim();
-      return valor === '' ? null : valor;
-    }
-  }
-  return null;
+  abrirConfirmacion({ fila, origen, ubicacion, producto, modo });
 }
+
+$('#validation-table').addEventListener('click', alPulsarValidar);
+$('#faltantes-table').addEventListener('click', alPulsarValidar);
+
 
 let confirmacionPendiente = null;
 
-function abrirConfirmacion({ fila, origen, ubicacion, producto, cantidad }) {
-  confirmacionPendiente = { origen, ubicacion, producto };
+function abrirConfirmacion({ fila, origen, ubicacion, producto, modo = 'conteo' }) {
+  confirmacionPendiente = { origen, ubicacion, producto, modo, fila };
   const lado = origen || (fila ? ladoContado(fila) : 'unico');
   $('#confirm-ubicacion').textContent = fila ? `${fila.ubicacion_codigo} (${fila.zona})` : '';
   $('#confirm-producto').textContent = fila ? `${fila.producto} · ${fila.descripcion || ''}` : producto;
   $('#confirm-origen').textContent = { a: 'Parte A', b: 'Contraparte B', unico: 'Conteo único' }[lado] || lado;
   const registrada = fila ? (lado === 'a' ? fila.a : lado === 'b' ? fila.b : fila.unico) : '';
   $('#confirm-registrada').textContent = mostrarCantidad(registrada);
+
+  const esOtro = modo === 'otro';
+  const wrapCantidad = $('#confirm-cantidad-wrap');
+  if (wrapCantidad) wrapCantidad.hidden = !esOtro;
+  const wrapOrigen = $('#confirm-origen-wrap');
+  const mostrarOrigen = esOtro && fila?.estado === 'diferencia';
+  if (wrapOrigen) wrapOrigen.hidden = !mostrarOrigen;
+  const selectOrigen = $('#confirm-origen-select');
+  if (selectOrigen) selectOrigen.value = lado === 'b' ? 'b' : 'a';
+
   const input = $('#confirm-cantidad');
-  input.value = cantidad ?? (registrada != null ? String(registrada) : '');
+  input.value = ''; // Otro: vacío para obligar a escribir valor real.
   const dialogo = $('#modal-confirmar');
   if (typeof dialogo.showModal === 'function') dialogo.showModal();
   else dialogo.open = true;
@@ -454,14 +588,31 @@ function abrirConfirmacion({ fila, origen, ubicacion, producto, cantidad }) {
 
 $('#confirm-accept').addEventListener('click', async () => {
   if (!confirmacionPendiente) return;
-  const cantidad = ($('#confirm-cantidad').value || '').trim();
   const pendiente = confirmacionPendiente;
+  const esOtro = pendiente.modo === 'otro';
+  const cantidad = ($('#confirm-cantidad').value || '').trim();
+  if (esOtro && cantidad === '') {
+    toast('Escribe la cantidad real (puede ser 0).', 'error');
+    return;
+  }
+  const origen = (esOtro && pendiente.fila?.estado === 'diferencia')
+    ? ($('#confirm-origen-select').value || pendiente.origen)
+    : pendiente.origen;
   confirmacionPendiente = null;
   const dialogo = $('#modal-confirmar');
   if (typeof dialogo.close === 'function') dialogo.close();
   else dialogo.open = false;
-  await validarResultado(pendiente.ubicacion, pendiente.producto, pendiente.origen,
-    cantidad === '' ? null : cantidad);
+  await validarResultado(pendiente.ubicacion, pendiente.producto, origen,
+    esOtro ? cantidad : null);
+});
+
+$('#confirm-origen-select').addEventListener('change', () => {
+  if (!confirmacionPendiente?.fila) return;
+  const lado = $('#confirm-origen-select').value || 'a';
+  const fila = confirmacionPendiente.fila;
+  $('#confirm-origen').textContent = { a: 'Parte A', b: 'Contraparte B', unico: 'Conteo único' }[lado] || lado;
+  const registrada = lado === 'a' ? fila.a : lado === 'b' ? fila.b : fila.unico;
+  $('#confirm-registrada').textContent = mostrarCantidad(registrada);
 });
 
 $('#close-confirm').addEventListener('click', () => {

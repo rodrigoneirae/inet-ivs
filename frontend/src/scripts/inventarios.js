@@ -103,8 +103,13 @@ function mostrarContadores(fila) {
 }
 
 async function readJson(response, route) {
-  if (!(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
-    throw new Error(`La API respondió con una página en lugar de JSON (${response.status}, ${route}). Comprueba el proxy, el servidor y las migraciones de inventario.`);
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    const texto = await response.text().catch(() => '');
+    const detalle = texto.includes('csrf') ? ' Posible token CSRF vencido: recarga la página.'
+      : texto.includes('Exception') || texto.includes('Traceback') ? ' Hay un error del servidor: revisa el log de Django.'
+        : '';
+    throw new Error(`La API respondió con una página en lugar de JSON (${response.status}, ${route}).${detalle}`);
   }
   try {
     return await response.json();

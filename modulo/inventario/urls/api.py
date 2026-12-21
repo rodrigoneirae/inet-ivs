@@ -30,6 +30,7 @@ urlpatterns = [
     path('<uuid:inventario_id>/', api.detalle),
     path('<uuid:inventario_id>/asignar/', api.asignar),
     path('<uuid:inventario_id>/validar/', api.validar),
+    path('<uuid:inventario_id>/validaciones/limpiar/', api.limpiar_validaciones),
     path('<uuid:inventario_id>/informe.pdf', api.informe),
     path('<uuid:inventario_id>/cerrar/', api.cerrar),
 ]

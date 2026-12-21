@@ -21,7 +21,7 @@ from django.views.decorators.csrf import csrf_exempt
 from modulo.informat.services.bodegas import BodegasNoDisponibles, buscar_bodega
 from modulo.inventario.forms.inventario import (
     AsignacionForm, BodegaForm, ConteoForm, InventarioForm, PaginaForm, TurnoForm,
-    ValidacionForm, ZonaForm,
+    ValidacionForm, ZonaForm, ZonaValidacionForm,
 )
 from modulo.inventario.models import (
     Asignacion, Bodega, Conteo, Inventario, ProductoBarra, ProductoSnapshot, TokenMovil, Ubicacion, Zona,
@@ -32,7 +32,7 @@ from modulo.inventario.services.capturadores import (crear_capturador, generar_v
 from modulo.inventario.services.catalogo import CatalogoNoDisponible, importar_pagina
 from modulo.inventario.services.informe import generar_informe
 from modulo.inventario.services.turnos import ErrorTurno, actualizar_turno, asignar_turno, turnos_de_capturador
-from modulo.inventario.services.validaciones import ErrorValidacion, validar_resultado
+from modulo.inventario.services.validaciones import ErrorValidacion, limpiar_validaciones_zona, validar_resultado
 
 logger = logging.getLogger(__name__)
 
@@ -828,6 +828,28 @@ def validar(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
         return JsonResponse({'error': error.mensaje}, status=error.estado)
     logger.info('Resultado validado: inventario %s ubicacion %s producto %s',
                 inventario.public_id, form.cleaned_data['ubicacion'], form.cleaned_data['producto'])
+    return JsonResponse(resultado)
+
+
+@require_POST
+@never_cache
+def limpiar_validaciones(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
+    """Borra las validaciones de una zona para volver a validarlas."""
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    form = ZonaValidacionForm(_datos(request))
+    if not form.is_valid():
+        return _invalidos(form)
+    inventario = Inventario.objects.filter(public_id=inventario_id).first()
+    if inventario is None:
+        return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+    try:
+        resultado = limpiar_validaciones_zona(inventario, form.cleaned_data['zona'])
+    except ErrorValidacion as error:
+        return JsonResponse({'error': error.mensaje}, status=error.estado)
+    logger.info('Validaciones limpiadas: inventario %s zona %s eliminadas=%s usuario=%s',
+                inventario.public_id, resultado['zona'], resultado['eliminadas'], request.user.pk)
     return JsonResponse(resultado)
 
 
