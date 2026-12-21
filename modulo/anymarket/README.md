@@ -7,6 +7,15 @@ configuración comercial pasen las validaciones habituales. Requiere el permiso
 `anymarket.change_pedido`; nunca reenvía un documento creado o en revisión.
 La emisión automática sigue limitada a `PAID_WAITING_SHIP`.
 
+**Diagnóstico de pedidos pendientes:** ejecutar
+`python manage.py diagnosticar_emision_inet NUMERO_OC` en el contenedor para
+verificar, sin modificar datos ni enviar nada a I-NET, el estado, la fecha de
+activación, el tipo de documento interpretado, las banderas de elegibilidad,
+reservas e intentos. Si el número se repite entre canales, usar
+`python manage.py diagnosticar_emision_inet --uuid UUID_PUBLICO`. Una reserva
+o intento previo requiere revisión antes de considerar otra emisión: nunca
+reactivarlo ni reenviarlo automáticamente.
+
 **Despacho y cliente:** `INET_PRODUCTO_DESPACHO` define el producto general
 de flete (por defecto `8030001`); cada canal activo puede reemplazarlo.
 Solo se añade una línea cuando `freight` es mayor que cero. El campo

@@ -183,6 +183,32 @@ class EmisionAutomaticaTests(TestCase):
             self.assertEqual(crear_documentos_nuevos(), 0)
             emitir.assert_not_called()
 
+    def test_diagnostico_oc_es_solo_lectura_y_explica_elegibilidad(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        ambiguo = datos_pedido(3271569893)
+        ambiguo['metadata']['invoiceRequired'] = 'desconocido'
+        ambiguo['marketPlace'] = 'FALABELLA'
+        guardar_pedido(ambiguo, inicio_sync)
+        salida = StringIO()
+        call_command('diagnosticar_emision_inet', '3271569893', stdout=salida)
+        self.assertIn('Tipo interpretado: por confirmar', salida.getvalue())
+        self.assertIn('El tipo de documento solicitado no es inequívoco.', salida.getvalue())
+        self.assertIn('Elegible: False', salida.getvalue())
+        self.assertNotIn('Empresa de prueba', salida.getvalue())
+        self.assertEqual(Pedido.objects.get(anymarket_id=3271569893).intentos_inet.count(), 0)
+
+    def test_diagnostico_reserva_no_sugiere_reenvio(self) -> None:
+        inicio_sync = datetime(2026, 10, 27, tzinfo=timezone.utc)
+        guardar_pedido(datos_pedido(1), inicio_sync)
+        pedido = Pedido.objects.get(anymarket_id=1)
+        pedido.auto_inet_elegible = False
+        pedido.auto_inet_reservado = True
+        pedido.save(update_fields=['auto_inet_elegible', 'auto_inet_reservado'])
+        salida = StringIO()
+        call_command('diagnosticar_emision_inet', '--uuid', str(pedido.uuid), stdout=salida)
+        self.assertIn('Tiene una reserva previa; requiere revisar si hubo envío', salida.getvalue())
+        self.assertEqual(Pedido.objects.get(pk=pedido.pk).auto_inet_reservado, True)
+
 
 @override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True,
                    ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
