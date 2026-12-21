@@ -12,7 +12,7 @@ from django.contrib.auth.base_user import AbstractBaseUser
 from django.core.cache import caches
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, Q
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
@@ -20,7 +20,8 @@ from django.views.decorators.csrf import csrf_exempt
 
 from modulo.informat.services.bodegas import BodegasNoDisponibles, buscar_bodega
 from modulo.inventario.forms.inventario import (
-    AsignacionForm, BodegaForm, ConteoForm, InventarioForm, PaginaForm, TurnoForm, ZonaForm,
+    AsignacionForm, BodegaForm, ConteoForm, InventarioForm, PaginaForm, TurnoForm,
+    ValidacionForm, ZonaForm,
 )
 from modulo.inventario.models import (
     Asignacion, Bodega, Conteo, Inventario, ProductoBarra, ProductoSnapshot, TokenMovil, Ubicacion, Zona,
@@ -29,7 +30,9 @@ from modulo.inventario.services.analisis import analizar
 from modulo.inventario.services.capturadores import (crear_capturador, generar_vinculacion,
                                                       identificar_capturador, vincular_capturador)
 from modulo.inventario.services.catalogo import CatalogoNoDisponible, importar_pagina
+from modulo.inventario.services.informe import generar_informe
 from modulo.inventario.services.turnos import ErrorTurno, actualizar_turno, asignar_turno, turnos_de_capturador
+from modulo.inventario.services.validaciones import ErrorValidacion, validar_resultado
 
 logger = logging.getLogger(__name__)
 
@@ -801,6 +804,57 @@ def detalle(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
                                            if getattr(t.usuario, 'capturador_inventario', None) else None,
                                           'finalizado': t.finalizada_en is not None} for t in turnos],
                          'resultados': analizar(inventario)})
+
+
+@require_POST
+@never_cache
+def validar(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
+    """El supervisor valida un resultado no coincidente o faltante."""
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    form = ValidacionForm(_datos(request))
+    if not form.is_valid():
+        return _invalidos(form)
+    inventario = Inventario.objects.filter(public_id=inventario_id).first()
+    if inventario is None:
+        return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+    try:
+        resultado = validar_resultado(inventario, form.cleaned_data['ubicacion'],
+                                      form.cleaned_data['producto'], request.user,
+                                      form.cleaned_data['origen'] or '',
+                                      form.cleaned_data['cantidad'])
+    except ErrorValidacion as error:
+        return JsonResponse({'error': error.mensaje}, status=error.estado)
+    logger.info('Resultado validado: inventario %s ubicacion %s producto %s',
+                inventario.public_id, form.cleaned_data['ubicacion'], form.cleaned_data['producto'])
+    return JsonResponse(resultado)
+
+
+@require_GET
+@never_cache
+def informe(request: HttpRequest, inventario_id: UUID) -> HttpResponse:
+    """Genera el informe PDF del análisis A/B por zona y ubicación."""
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    zona = (request.GET.get('zona') or '').strip()
+    if len(zona) > 30:
+        return JsonResponse({'error': 'Zona inválida.'}, status=400)
+    estado = (request.GET.get('estado') or 'diferencia').strip()
+    if estado not in ('diferencia', 'faltante'):
+        return JsonResponse({'error': 'Tipo de informe inválido.'}, status=400)
+    inventario = Inventario.objects.select_related('bodega').prefetch_related('bodegas').filter(
+        public_id=inventario_id).first()
+    if inventario is None:
+        return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+    response = HttpResponse(generar_informe(inventario, zona or None, estado), content_type='application/pdf')
+    zona_archivo = ''.join(caracter for caracter in zona if caracter.isalnum() or caracter in '-_')
+    sufijo = f'-{zona_archivo}' if zona_archivo else ''
+    response['Content-Disposition'] = (
+        f'attachment; filename="informe-{estado}-{inventario.public_id}{sufijo}.pdf"'
+    )
+    return response
 
 
 @require_POST

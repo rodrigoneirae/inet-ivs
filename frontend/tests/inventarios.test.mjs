@@ -23,7 +23,8 @@ function textoDe(elemento) {
   return texto;
 }
 
-async function setup({ seleccionar = true, finalizado = false, estado = 'abierto', sesion = '' } = {}) {
+async function setup({ seleccionar = true, finalizado = false, estado = 'abierto', sesion = '', resultados = null,
+  asignaciones = null } = {}) {
   const elementos = new Map();
   const tablas = [];
   const almacenSesion = new Map();
@@ -31,7 +32,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
   const element = selector => {
     if (!elementos.has(selector)) {
       elementos.set(selector, {
-        content: '', textContent: '', value: '', hidden: false, dataset: {}, listeners: {}, children: [],
+        content: '', textContent: '', value: '', href: '', hidden: false, dataset: {}, listeners: {}, children: [],
         addEventListener(type, callback) { this.listeners[type] = callback; },
         setAttribute() {},
         replaceChildren(...children) { this.children = children; },
@@ -42,7 +43,8 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     return elementos.get(selector);
   };
   for (const pares of [
-    [['tab-analisis', 'panel-analisis'], ['tab-capturadores', 'panel-capturadores']],
+    [['tab-analisis', 'panel-analisis'], ['tab-resumen', 'panel-resumen'],
+      ['tab-capturadores', 'panel-capturadores']],
   ]) {
     const tabs = pares.map(([id, panel]) => {
       const tab = element(`#${id}`);
@@ -56,6 +58,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
   }
   element('#panel-capturadores').hidden = true;
   element('#panel-analisis').hidden = true;
+  element('#panel-resumen').hidden = true;
   const response = data => ({ ok: true, status: 200,
     headers: { get: () => 'application/json' }, json: async () => data });
   const llamadas = [];
@@ -78,6 +81,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     },
     matchMedia: () => ({ matches: false }),
     window: { location: { assign() {} } },
+    URL: { createObjectURL: () => 'blob:informe', revokeObjectURL() {} },
     navigator: {},
     confirm: () => true,
     FormData: class { constructor() { return new Map([['nombre', 'TEST'], ['bodega', '10']]); } },
@@ -87,7 +91,10 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       setData(data) { this.data = data; }
       redraw(force) { this.redraws = this.redraws || []; this.redraws.push(force); }
       getData(tipo) { return tipo === 'active' && this.filters.length ? this.data.filter(this.filters[0]) : this.data; }
-      setFilter(filtro) { this.filters = [filtro]; }
+      setFilter(campo, _tipo, valor) {
+        this.filters = [typeof campo === 'function' ? campo : (row) => row[campo] === valor];
+      }
+      clearFilter() { this.filters = []; }
       on() {}
     },
     QRCode: { async toCanvas(canvas, content) { canvas.scannedContent = content; } },
@@ -117,6 +124,11 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       if (url.includes('/asignaciones/') && url.endsWith('/reabrir/')) {
         return response({ reabierto: true, finalizado: false });
       }
+      if (url.includes('/informe.pdf')) {
+        return { ok: true, status: 200, headers: { get: () => 'application/pdf' },
+          blob: async () => ({ size: 42 }) };
+      }
+      if (url.endsWith('/validar/')) return response({ validado: true, estado: 'coincidente' });
       if (url.includes('/inventarios/123e4567-e89b-12d3-a456-426614174000/')) {
         return response({ id: '123e4567-e89b-12d3-a456-426614174000', nombre: 'Recordado',
           estado: 'abierto', bodega: '10', bodega_nombre: 'Principal',
@@ -126,9 +138,9 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       if (url.includes('/inventarios/inventario-uuid/')) {
         return response({ id: 'inventario-uuid', nombre: 'TEST', estado, bodega: '10',
           bodega_nombre: 'Principal', creado_en: '2026-11-17T14:00:00Z',
-          asignaciones: [{ id: 'turno-uuid', zona: 'Z1', tipo: 'a', usuario: 'Equipo',
+          asignaciones: asignaciones ?? [{ id: 'turno-uuid', zona: 'Z1', tipo: 'a', usuario: 'Equipo',
             capturador: 'device-uuid', finalizado }],
-          resultados: [{ zona: 'Z1', ubicacion_codigo: 'U1', producto: 'SKU1',
+          resultados: resultados ?? [{ zona: 'Z1', ubicacion_codigo: 'U1', producto: 'SKU1',
             descripcion: 'Jarro cervecero', a: '55.000', b: null, unico: null,
             contador_a: 'Equipo', contador_b: null, contador_unico: null, estado: 'pendiente' }] });
       }
@@ -389,6 +401,29 @@ test('el modal de alta propone la zona y el tipo que faltan en el inventario', a
   assert.match(element('#device-hint').textContent, /Contraparte B/);
 });
 
+test('el modal de alta permite elegir otra zona aunque la actual ya tenga A y B', async () => {
+  const asignaciones = [
+    { id: 'turno-a', zona: 'Z1', tipo: 'a', usuario: 'Rodrigo', capturador: 'device-uuid', finalizado: true },
+    { id: 'turno-b', zona: 'Z1', tipo: 'b', usuario: 'Victor', capturador: 'device-2', finalizado: true },
+  ];
+  const { element } = await setup({ asignaciones });
+  element('#open-device-modal').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  // La zona con A y B queda completa, pero el botón sigue disponible.
+  assert.match(element('#device-hint').textContent, /La contraprova de la zona Z1 está completa/);
+  assert.match(element('#device-hint').textContent, /Elige otra zona/);
+  assert.equal(element('#create-device button[type="submit"]').disabled, false);
+  // Al elegir otra zona se propone el tipo disponible en ella.
+  element('#device-zone').value = 'Z2';
+  element('#device-zone').listeners.change({ target: { value: 'Z2' } });
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#device-type').value, 'a');
+  assert.match(element('#device-hint').textContent, /zona Z2 y el tipo Parte A/);
+  assert.equal(element('#create-device button[type="submit"]').disabled, false);
+});
+
 test('eliminar un capturador llama a la API y recarga la tabla', async () => {
   const { element, llamadas } = await setup();
   accionar(element, { 'data-accion': 'eliminar', 'data-id': 'device-uuid' });
@@ -501,4 +536,84 @@ test('ignora un inventario guardado en sesión que no sea UUID', async () => {
   assert.equal(element('#inventory-select').value, '');
   assert.equal(llamadas.some((item) => item.url.includes('..')), false);
   assert.equal(llamadas.some((item) => item.url.endsWith('/inventarios/inventario-uuid/')), false);
+});
+
+const RESULTADOS_INFORME = [
+  { zona: 'Z1', ubicacion: 'ubic-uuid', ubicacion_codigo: 'U1', producto: 'SKU1',
+    descripcion: 'Jarro', a: '5', b: '5', unico: null, contador_a: 'A', contador_b: 'B',
+    contador_unico: null, estado: 'coincidente', estado_original: 'coincidente', validado: false },
+  { zona: 'Z1', ubicacion: 'ubic-uuid', ubicacion_codigo: 'U1', producto: 'SKU2',
+    descripcion: 'Taza', a: '2', b: '3', unico: null, contador_a: 'A', contador_b: 'B',
+    contador_unico: null, estado: 'diferencia', estado_original: 'diferencia', validado: false },
+  { zona: 'Z1', ubicacion: 'ubic-2', ubicacion_codigo: 'U2', producto: 'SKU3',
+    descripcion: 'Plato', a: null, b: '4', unico: null, contador_a: null, contador_b: 'B',
+    contador_unico: null, estado: 'faltante', estado_original: 'faltante', validado: false },
+];
+
+test('el filtro del análisis separa coincidentes, no coincidentes y faltantes', async () => {
+  const { element, tablas } = await setup({ resultados: RESULTADOS_INFORME });
+  const tabla = tablas.find((item) => item.selector === '#analysis-table');
+  assert.equal(tabla.filters.length, 0);
+  element('#analysis-filter').listeners.change({ target: { value: 'diferencia' } });
+  assert.equal(tabla.data.filter(tabla.filters[0]).length, 1);
+  assert.equal(tabla.data.filter(tabla.filters[0])[0].producto, 'SKU2');
+  element('#analysis-filter').listeners.change({ target: { value: 'faltante' } });
+  assert.equal(tabla.data.filter(tabla.filters[0])[0].producto, 'SKU3');
+  element('#analysis-filter').listeners.change({ target: { value: 'todos' } });
+  assert.equal(tabla.filters.length, 0);
+});
+
+test('el enlace de resumen lleva el inventario y la zona elegida', async () => {
+  const { element } = await setup({ resultados: RESULTADOS_INFORME });
+  assert.match(element('#open-summary').href, /\/inventarios\/resumen\/\?inventario=inventario-uuid/);
+  element('#analysis-zone').listeners.change({ target: { value: 'Z1' } });
+  assert.match(element('#open-summary').href, /inventario=inventario-uuid&zona=Z1/);
+});
+
+test('el informe PDF se descarga desde el inventario seleccionado', async () => {
+  const { element, llamadas } = await setup();
+  element('#download-report').listeners.click();
+  await esperar();
+  const informe = llamadas.find((item) => item.url.includes('/inventarios/inventario-uuid/informe.pdf'));
+  assert.ok(informe);
+  assert.match(informe.url, /informe\.pdf\?estado=diferencia$/);
+  assert.match(element('#toast-message').textContent, /Informe PDF descargado/);
+});
+
+test('se elige entre informe de no coincidentes o de faltantes', async () => {
+  const { element, llamadas } = await setup();
+  element('#analysis-report-type').listeners.change({ target: { value: 'faltante' } });
+  assert.equal(element('#summary-report-type').value, 'faltante');
+  element('#download-report').listeners.click();
+  await esperar();
+  const informe = llamadas.find((item) => item.url.includes('/informe.pdf'));
+  assert.ok(informe);
+  assert.match(informe.url, /informe\.pdf\?estado=faltante$/);
+  element('#summary-report-type').listeners.change({ target: { value: 'diferencia' } });
+  assert.equal(element('#analysis-report-type').value, 'diferencia');
+});
+
+test('el filtro de zona filtra el análisis y el informe PDF de esa zona', async () => {
+  const resultados = [
+    { zona: 'Z1', ubicacion: 'u1', ubicacion_codigo: 'U1', producto: 'SKU1', descripcion: 'Uno',
+      a: '1', b: '1', unico: null, contador_a: 'A', contador_b: 'B', contador_unico: null,
+      estado: 'coincidente', estado_original: 'coincidente', validado: false },
+    { zona: 'Z2', ubicacion: 'u2', ubicacion_codigo: 'U2', producto: 'SKU2', descripcion: 'Dos',
+      a: '1', b: '2', unico: null, contador_a: 'A', contador_b: 'B', contador_unico: null,
+      estado: 'diferencia', estado_original: 'diferencia', validado: false },
+  ];
+  const { element, tablas, llamadas } = await setup({ resultados });
+  const tabla = tablas.find((item) => item.selector === '#analysis-table');
+  assert.equal(element('#analysis-zone').children.length, 3);
+  element('#analysis-zone').listeners.change({ target: { value: 'Z2' } });
+  const visibles = tabla.data.filter(tabla.filters[0]);
+  assert.equal(visibles.length, 1);
+  assert.equal(visibles[0].producto, 'SKU2');
+  element('#analysis-filter').listeners.change({ target: { value: 'coincidente' } });
+  assert.equal(tabla.data.filter(tabla.filters[0]).length, 0);
+  element('#download-report').listeners.click();
+  await esperar();
+  const informe = llamadas.find((item) => item.url.includes('/informe.pdf'));
+  assert.ok(informe);
+  assert.match(informe.url, /informe\.pdf\?estado=diferencia&zona=Z2$/);
 });

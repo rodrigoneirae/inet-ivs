@@ -21,6 +21,9 @@ let selected = null;
 let devices = [];
 let analysisTable = null;
 let deviceTable = null;
+let analysisFilter = 'todos';
+let analysisZone = '';
+let reportType = 'diferencia';
 let toastTimer = null;
 let detailRequestVersion = 0;
 
@@ -241,6 +244,7 @@ function renderDetalle() {
   if (!selected) {
     vacio.hidden = false;
     contenido.hidden = true;
+    actualizarEnlaceResumen();
     return;
   }
   vacio.hidden = true;
@@ -252,42 +256,49 @@ function renderDetalle() {
   $('#detail-meta').textContent = `Bodegas para stock: ${resumenBodegas(selected)} · creado el ${fechaCorta(selected.creado_en)}`;
   $('#detail-close').hidden = selected.estado !== 'abierto';
   renderAnalisis();
+  actualizarEnlaceResumen();
 }
 
 /**
- * Los turnos A/B de un inventario comparten zona y no repiten tipo. La web
- * propone la combinación legal para que el supervisor no choque con la regla;
- * el backend la valida igualmente.
+ * Cada zona del inventario admite su propio par A/B. La web propone la
+ * combinación legal dentro de la zona elegida para que el supervisor no choque
+ * con la regla; el backend la valida igualmente.
  */
-function sugerirTurno(turnos) {
+function sugerirTurno(turnos, zonaElegida = '') {
+  const zona = (zonaElegida || turnos[0]?.zona || '').trim();
+  const de_la_zona = turnos.filter((turno) => (turno.zona || '') === zona);
+  const detalleGeneral = turnos.map((turno) => `${turno.usuario} · ${turno.zona} · ${etiquetaTipo(turno.tipo)}`).join(' · ');
   if (turnos.length === 0) {
     return { zona: '', tipo: 'a', disponible: true,
       pista: 'Sin conteos todavía. Define la zona de conteo: el capturador la recibe configurada y no la escribe.' };
   }
-  const zona = turnos[0].zona || '';
-  const usados = new Set(turnos.map((turno) => turno.tipo));
-  const detalle = turnos.map((turno) => `${turno.usuario} · ${turno.zona} · ${etiquetaTipo(turno.tipo)}`).join(' · ');
+  if (!zona) {
+    return { zona: '', tipo: '', disponible: false,
+      pista: `Define la zona de conteo. Conteos actuales: ${detalleGeneral}.` };
+  }
+  const usados = new Set(de_la_zona.map((turno) => turno.tipo));
+  const detalle = de_la_zona.map((turno) => `${turno.usuario} · ${turno.zona} · ${etiquetaTipo(turno.tipo)}`).join(' · ');
   if (usados.has('unico')) {
     return { zona, tipo: 'unico', disponible: false,
-      pista: `Conteo único (${detalle}): este inventario no admite un segundo turno.` };
+      pista: `La zona ${zona} ya tiene un conteo único (${detalle}): no admite un segundo turno.` };
   }
   const libre = !usados.has('a') ? 'a' : !usados.has('b') ? 'b' : null;
   if (!libre) {
     return { zona, tipo: '', disponible: false,
-      pista: `La contraprova está completa (${detalle}). Cierra el inventario cuando los capturadores terminen.` };
+      pista: `La contraprova de la zona ${zona} está completa (${detalle}). Elige otra zona para sumar capturadores.` };
   }
   return { zona, tipo: libre, disponible: true,
-    pista: `Conteos actuales: ${detalle}. El siguiente conteo usa la zona ${zona} y el tipo ${etiquetaTipo(libre)}: los conteos se comparan dentro de la misma zona.` };
+    pista: `Conteos actuales: ${detalleGeneral}. El siguiente conteo usa la zona ${zona} y el tipo ${etiquetaTipo(libre)}: los conteos se comparan dentro de la misma zona.` };
 }
 
-function aplicarSugerenciaTurno(turnos, campos) {
-  const sugerencia = sugerirTurno(turnos);
-  campos.zona.value = sugerencia.zona;
-  campos.zona.readOnly = !sugerencia.disponible;
+function aplicarSugerenciaTurno(turnos, campos, zonaElegida = '') {
+  const sugerencia = sugerirTurno(turnos, zonaElegida);
+  if (!zonaElegida && sugerencia.zona) campos.zona.value = sugerencia.zona;
+  campos.zona.readOnly = false;
+  campos.tipo.disabled = false;
   if (sugerencia.tipo) campos.tipo.value = sugerencia.tipo;
-  campos.tipo.disabled = !sugerencia.disponible;
-  if (campos.boton) campos.boton.disabled = !sugerencia.disponible;
   campos.pista.textContent = sugerencia.pista;
+  if (campos.boton) campos.boton.disabled = false;
 }
 
 function renderAnalisis() {
@@ -299,16 +310,113 @@ function renderAnalisis() {
     conteos[fila.estado] = (conteos[fila.estado] ?? 0) + 1;
   }
   if (resultados.length > 0) {
+    const validados = resultados.filter((fila) => fila.validado).length;
     if (conteos.coincidente) resumen.append(chip(`${conteos.coincidente} coincidentes`, 'chip-success'));
-    if (conteos.diferencia) resumen.append(chip(`${conteos.diferencia} diferencias`, 'chip-warning'));
+    if (conteos.diferencia) resumen.append(chip(`${conteos.diferencia} no coincidentes`, 'chip-warning'));
     if (conteos.faltante) resumen.append(chip(`${conteos.faltante} faltantes`, 'chip-danger'));
     if (conteos.pendiente) resumen.append(chip(`${conteos.pendiente} pendientes`, 'chip-neutral'));
+    if (validados) resumen.append(chip(`${validados} validados`, 'chip-primary'));
   }
   $('#analysis-empty').hidden = resultados.length > 0;
-  if (analysisTable) analysisTable.setData(resultados.map((fila) => ({
-    ...fila,
-    contadores: mostrarContadores(fila),
-  })));
+  renderZonasAnalisis(resultados);
+  if (analysisTable) {
+    analysisTable.setData(resultados.map((fila) => ({
+      ...fila,
+      contadores: mostrarContadores(fila),
+    })));
+    aplicarFiltroAnalisis();
+  }
+}
+
+function actualizarEnlaceResumen() {
+  const enlace = $('#open-summary');
+  if (!enlace) return;
+  if (!selected) {
+    enlace.href = '/inventarios/resumen/';
+    return;
+  }
+  const parametros = [`inventario=${encodeURIComponent(selected.id)}`];
+  if (analysisZone) parametros.push(`zona=${encodeURIComponent(analysisZone)}`);
+  enlace.href = `/inventarios/resumen/?${parametros.join('&')}`;
+}
+
+function renderZonasAnalisis(resultados) {
+  const select = $('#analysis-zone');
+  if (!select) return;
+  const zonas = [...new Set(resultados.map((fila) => fila.zona).filter(Boolean))].sort();
+  if (!zonas.includes(analysisZone)) analysisZone = '';
+  select.replaceChildren();
+  const todas = document.createElement('option');
+  todas.value = '';
+  todas.textContent = 'Todas las zonas';
+  select.append(todas);
+  for (const zona of zonas) {
+    const option = document.createElement('option');
+    option.value = zona;
+    option.textContent = zona;
+    select.append(option);
+  }
+  select.value = analysisZone;
+  actualizarEnlaceResumen();
+}
+
+function aplicarFiltroAnalisis() {
+  if (!analysisTable) return;
+  if (analysisFilter === 'todos' && !analysisZone) {
+    analysisTable.clearFilter();
+    return;
+  }
+  analysisTable.setFilter((fila) => (
+    (analysisFilter === 'todos' || fila.estado === analysisFilter)
+    && (!analysisZone || fila.zona === analysisZone)
+  ));
+}
+
+function resultadoHtml(fila) {
+  const estado = fila.estado;
+  const variantes = { coincidente: 'chip-success', diferencia: 'chip-warning', faltante: 'chip-danger', pendiente: 'chip-neutral' };
+  const textos = { coincidente: 'Coincidente', diferencia: 'No coincidente', faltante: 'Faltante', pendiente: 'Pendiente' };
+  if (estado === 'coincidente' && fila.validado) {
+    return `<span class="chip chip-success" title="Validado por ${escapar(fila.validado_por || 'supervisor')}">Coincidente · validado</span>`;
+  }
+  return `<span class="chip ${variantes[estado] ?? 'chip-neutral'}">${textos[estado] ?? estado}</span>`;
+}
+
+async function descargarInforme() {
+  if (!selected) {
+    toast('Selecciona primero un inventario.', 'error');
+    return;
+  }
+  const parametros = [`estado=${encodeURIComponent(reportType)}`];
+  if (analysisZone) parametros.push(`zona=${encodeURIComponent(analysisZone)}`);
+  const url = `${apiBase}/api/v1/inventarios/${selected.id}/informe.pdf?${parametros.join('&')}`;
+  try {
+    const response = await fetch(url, { credentials: apiBase ? 'include' : 'same-origin' });
+    if (!response.ok) {
+      let mensaje = `Error HTTP ${response.status} al generar el informe.`;
+      try {
+        const data = await response.json();
+        if (data?.error) mensaje = data.error;
+      } catch { /* La respuesta de error no trae JSON. */ }
+      throw new Error(mensaje);
+    }
+    const blob = await response.blob();
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      toast('El navegador no permite descargar el informe.', 'error');
+      return;
+    }
+    const enlace = document.createElement('a');
+    const enlaceUrl = URL.createObjectURL(blob);
+    enlace.href = enlaceUrl;
+    enlace.download = `informe-${reportType}${analysisZone ? `-${analysisZone}` : ''}-${selected.id}.pdf`;
+    document.body?.append?.(enlace);
+    enlace.click?.();
+    enlace.remove?.();
+    URL.revokeObjectURL?.(enlaceUrl);
+    toast('Informe PDF descargado.', 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 }
 
 function renderCapturadores() {
@@ -672,12 +780,7 @@ async function init() {
       {
         title: 'Resultado',
         field: 'estado',
-        formatter: (cell) => {
-          const estado = cell.getValue();
-          const variantes = { coincidente: 'chip-success', diferencia: 'chip-warning', faltante: 'chip-danger', pendiente: 'chip-neutral' };
-          const textos = { coincidente: 'Coincidente', diferencia: 'Diferencia', faltante: 'Faltante', pendiente: 'Pendiente' };
-          return `<span class="chip ${variantes[estado] ?? 'chip-neutral'}">${textos[estado] ?? estado}</span>`;
-        },
+        formatter: (cell) => resultadoHtml(cell.getData()),
       },
     ],
   });
@@ -806,7 +909,7 @@ async function actualizarTurnoNuevo() {
   try {
     const detalle = await api(`${id}/`);
     if (token !== deviceTurnoToken) return;
-    aplicarSugerenciaTurno(detalle.asignaciones || [], { zona, tipo, pista, boton });
+    aplicarSugerenciaTurno(detalle.asignaciones || [], { zona, tipo, pista, boton }, zona.value.trim());
   } catch (error) {
     if (token !== deviceTurnoToken) return;
     toast(error.message, 'error');
@@ -825,6 +928,19 @@ $('#open-device-modal').addEventListener('click', () => {
 });
 $('#device-inventory').addEventListener('change', () => {
   actualizarTurnoNuevo().catch((error) => toast(error.message, 'error'));
+});
+// La zona elegida manda: al cambiarla se recalcula el tipo de conteo disponible.
+$('#device-zone').addEventListener('change', () => {
+  actualizarTurnoNuevo().catch((error) => toast(error.message, 'error'));
+});
+$('#device-zone').addEventListener('input', () => {
+  const pista = $('#device-hint');
+  const zona = $('#device-zone').value.trim();
+  if (!zona) {
+    pista.textContent = 'Define la zona de conteo: el capturador la recibe configurada y no la escribe.';
+    return;
+  }
+  pista.textContent = `Zona ${zona}: cada zona admite su propio par Parte A / Contraparte B.`;
 });
 $('#close-inventory-modal').addEventListener('click', () => cerrarDialogo('modal-inventario'));
 $('#close-device-modal').addEventListener('click', () => cerrarDialogo('modal-device'));
@@ -871,6 +987,27 @@ $('#tab-analisis').addEventListener('click', mostrarAnalisis);
 $('#device-table').addEventListener('click', (event) => {
   const boton = event.target?.closest?.('button[data-accion]');
   if (boton) ejecutarAccionCapturador(boton);
+});
+
+$('#analysis-filter').addEventListener('change', (event) => {
+  analysisFilter = event.target.value || 'todos';
+  aplicarFiltroAnalisis();
+});
+$('#analysis-zone').addEventListener('change', (event) => {
+  analysisZone = event.target.value || '';
+  aplicarFiltroAnalisis();
+  actualizarEnlaceResumen();
+});
+$('#download-report').addEventListener('click', () => {
+  descargarInforme();
+});
+$('#analysis-report-type').addEventListener('change', (event) => {
+  reportType = event.target.value === 'faltante' ? 'faltante' : 'diferencia';
+  $('#summary-report-type').value = reportType;
+});
+$('#summary-report-type').addEventListener('change', (event) => {
+  reportType = event.target.value === 'faltante' ? 'faltante' : 'diferencia';
+  $('#analysis-report-type').value = reportType;
 });
 
 $('#create-inventory').addEventListener('submit', async (event) => {

@@ -63,14 +63,6 @@ def asignar_turno(inventario: Inventario, usuario: object, tipo: str, codigo_zon
         raise ErrorTurno('El capturador pertenece a otro inventario.')
     existentes = _turnos_del_inventario(inventario)
     if codigo_zona:
-        otras = [e for e in existentes if e.zona_id is None or e.zona.codigo != codigo_zona]
-        if otras:
-            zona_del_inventario = next((e.zona.codigo for e in existentes if e.zona_id), None)
-            detalle = (f'Este inventario ya tiene turnos en la zona {zona_del_inventario}. '
-                       'Los turnos A/B deben compartir zona: usa esa zona o reconfigura el turno existente.'
-                       if zona_del_inventario else
-                       'Este inventario ya tiene turnos sin zona: reasigna ese turno antes de agregar otro.')
-            raise ErrorTurno(detalle)
         mismo_ambito = [e for e in existentes if e.zona_id and e.zona.codigo == codigo_zona]
     else:
         if any(e.zona_id or e.ubicacion_id for e in existentes):
@@ -90,9 +82,8 @@ def asignar_turno(inventario: Inventario, usuario: object, tipo: str, codigo_zon
 def actualizar_turno(turno: Asignacion, codigo_zona: str, tipo: str | None) -> tuple[Asignacion, int]:
     """Reconfigura la zona y el tipo de un turno ya asignado.
 
-    Los turnos A/B de un inventario comparten zona, así que mover la zona arrastra
-    al turno homólogo de esa misma zona: de lo contrario el inventario quedaría
-    con conteos de zonas distintas y el análisis no podría compararlos.
+    Mover la zona arrastra al turno homólogo de esa misma zona: la contraprova
+    A/B debe seguir compartiendo zona para que el análisis pueda compararla.
     """
     inventario = turno.inventario
     if inventario.estado != Inventario.Estado.ABIERTO:
@@ -112,8 +103,9 @@ def actualizar_turno(turno: Asignacion, codigo_zona: str, tipo: str | None) -> t
     if any(t.conteos.exists() for t in movibles):
         raise ErrorTurno('El turno ya tiene conteos; no se puede cambiar su configuración.')
     otros = [e for e in _turnos_del_inventario(inventario) if e.pk not in {t.pk for t in movibles}]
-    if any(e.zona_id is None or e.zona.codigo != destino_codigo for e in otros):
-        raise ErrorTurno('Los turnos del inventario deben compartir la misma zona.')
+    sin_zona = [e for e in otros if e.zona_id is None and e.ubicacion_id is None]
+    if sin_zona:
+        raise ErrorTurno('Hay turnos sin zona en este inventario: reasígnalos antes de mover este turno.')
     en_destino = [e for e in otros if e.zona_id and e.zona.codigo == destino_codigo]
     tipo_destino = tipo or turno.tipo
     conflicto = _conflictos_de_tipo(en_destino, tipo_destino, turno.usuario_id)

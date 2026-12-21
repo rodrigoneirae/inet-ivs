@@ -111,6 +111,34 @@ class Conteo(models.Model):
         indexes = [models.Index(fields=['asignacion', 'producto_codigo'])]
 
 
+class ValidacionConteo(models.Model):
+    """Revisión del supervisor sobre un resultado con diferencia o faltante.
+
+    Al validar, el análisis presenta el resultado como coincidente. Las
+    cantidades se guardan como instantánea: si un turno se reabre y el conteo
+    cambia, la validación deja de aplicar y el resultado vuelve a su estado real.
+    """
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    inventario = models.ForeignKey(Inventario, on_delete=models.PROTECT, related_name='validaciones')
+    zona = models.ForeignKey(Zona, on_delete=models.PROTECT)
+    ubicacion = models.ForeignKey(Ubicacion, on_delete=models.PROTECT, related_name='validaciones')
+    producto_codigo = models.CharField(max_length=30)
+    estado_original = models.CharField(max_length=10)
+    cantidad_a = models.DecimalField(max_digits=15, decimal_places=3, null=True, blank=True)
+    cantidad_b = models.DecimalField(max_digits=15, decimal_places=3, null=True, blank=True)
+    origen_validado = models.CharField(max_length=5, choices=Asignacion.Tipo.choices, blank=True, default='')
+    cantidad_validada = models.DecimalField(max_digits=15, decimal_places=3, null=True, blank=True)
+    cantidad_corregida = models.DecimalField(max_digits=15, decimal_places=3, null=True, blank=True)
+    validado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    validado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['inventario', 'ubicacion', 'producto_codigo'],
+                                               name='inv_validacion_unica')]
+        ordering = ['-validado_en']
+
+
 class ProductoSnapshot(models.Model):
     codigo = models.CharField(max_length=30, primary_key=True)
     descripcion = models.CharField(max_length=120)

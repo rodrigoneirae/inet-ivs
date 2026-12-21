@@ -30,7 +30,7 @@ test('cada sección del panel muestra un icono propio y un nombre en el menú co
 test('inventarios y el panel comparten navegación y controles compactos', () => {
   assert.match(panel, /<GlobalSidebar \/>/);
   assert.match(inventarios, /<GlobalSidebar inventarios \/>/);
-  assert.match(menu, /id="nav-inventarios"[^>]*aria-current=\{inventarios \? 'page'/);
+  assert.match(menu, /id="nav-inventarios"[^>]*aria-current=\{inventarios && !resumen \? 'page'/);
   assert.match(inventariosJs, /\$\('#nav-orders'\)\.hidden = !session\.puede_ver_pedidos/);
   assert.match(inventariosJs, /\$\('#nav-stock'\)\.hidden = !session\.puede_ver_stock/);
   assert.match(inventariosJs, /\$\('#nav-documentos-inet'\)\.hidden = !session\.puede_ver_documentos_inet/);

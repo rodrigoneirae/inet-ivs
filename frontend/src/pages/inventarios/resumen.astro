@@ -1,0 +1,203 @@
+---
+import '../../styles/main.css';
+import GlobalSidebar from '../../components/GlobalSidebar.astro';
+import Modal from '../../components/Modal.astro';
+
+const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="description" content="Resumen y validación de conteos por zona del inventario físico" />
+    <meta name="api-base" content={apiBase} />
+    <title>Resumen y validación · INET IVS</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    <svg class="hidden" aria-hidden="true" focusable="false">
+      <symbol id="icon-inicio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125v-6.75c0-.621-.504-1.125-1.125-1.125H6.75c-.621 0-1.125.504-1.125 1.125z" />
+      </symbol>
+      <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+      </symbol>
+      <symbol id="icon-cerrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 18L18 6M6 6l12 12" />
+      </symbol>
+      <symbol id="icon-izquierda" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15.75 19.5L8.25 12l7.5-7.5" />
+      </symbol>
+      <symbol id="icon-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+      </symbol>
+      <symbol id="icon-luna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21.752 15.002A9.72 9.72 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+      </symbol>
+      <symbol id="icon-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 8.25v.008M12 11.25v.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </symbol>
+      <symbol id="icon-alerta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 12.75l6 6 9-13.5" />
+      </symbol>
+      <symbol id="icon-documentos" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3.75h8.25L19.5 9v11.25H6a1.5 1.5 0 01-1.5-1.5V5.25A1.5 1.5 0 016 3.75zM14.25 3.75V9h5.25M8.25 13.5h7.5m-7.5 3h7.5" />
+      </symbol>
+    </svg>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" data-variant="info" hidden>
+      <span class="toast-icon" aria-hidden="true">
+        <svg class="size-4" viewBox="0 0 24 24"><use id="toast-icon" href="#icon-info"></use></svg>
+      </span>
+      <p id="toast-message" class="min-w-0 flex-1 leading-relaxed"></p>
+      <button id="toast-close" class="icon-btn -mt-1 -mr-1 size-7" type="button" aria-label="Cerrar notificación">
+        <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-cerrar"></use></svg>
+      </button>
+    </div>
+
+    <div class="app-shell">
+      <GlobalSidebar inventarios resumen />
+
+      <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="topbar flex h-16 shrink-0 items-center gap-3 px-4 md:px-6">
+          <button id="menu-toggle" class="icon-btn md:hidden" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar u ocultar el menú">
+            <svg class="size-5" viewBox="0 0 24 24"><use href="#icon-menu"></use></svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <h1 class="truncate text-sm font-semibold tracking-tight text-ink md:text-base">Resumen y validación</h1>
+            <p class="hidden truncate text-xs text-ink-subtle md:block">INET IVS · Conteo de bodegas</p>
+          </div>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Cambiar entre tema claro y oscuro">
+            <svg class="size-5 dark:hidden" viewBox="0 0 24 24"><use href="#icon-sol"></use></svg>
+            <svg class="hidden size-5 dark:block" viewBox="0 0 24 24"><use href="#icon-luna"></use></svg>
+          </button>
+          <a id="nav-configuracion" class="btn btn-secondary btn-sm shrink-0" href="/configuracion/" hidden>
+            <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-candado"></use></svg>
+            <span>Configuración</span>
+          </a>
+          <button id="logout" class="btn btn-secondary btn-sm" type="button">Cerrar sesión</button>
+        </header>
+
+        <main id="contenido" class="flex-1">
+          <div class="w-full min-w-0 px-4 py-6 md:px-8 md:py-8">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-primary">Módulo de inventario</p>
+                <h2 class="mt-1 text-2xl font-bold tracking-tight text-ink">Resumen y validación por zona</h2>
+                <p class="mt-1 max-w-2xl text-sm text-ink-muted">
+                  Elige el inventario y la zona: verás el resumen de coincidentes, no coincidentes y faltantes, y podrás
+                  validar qué conteo corresponde en cada diferencia o faltante.
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <a class="btn btn-secondary btn-sm" href="/inventarios/">Volver a inventarios</a>
+              </div>
+            </div>
+
+            <section class="mt-6">
+              <div class="card flex flex-wrap items-end gap-3 p-4 md:p-5">
+                <div class="min-w-0 flex-1 basis-full sm:basis-72">
+                  <label class="field-label" for="summary-inventory">Inventario</label>
+                  <select id="summary-inventory" class="field w-full">
+                    <option value="">Selecciona un inventario</option>
+                  </select>
+                </div>
+                <div class="min-w-0 flex-1 basis-full sm:basis-48">
+                  <label class="field-label" for="summary-zone">Zona</label>
+                  <select id="summary-zone" class="field w-full" disabled>
+                    <option value="">Selecciona una zona</option>
+                  </select>
+                </div>
+                <div class="min-w-0 flex-1 basis-full sm:basis-48">
+                  <label class="field-label" for="summary-report-type">Informe PDF de</label>
+                  <select id="summary-report-type" class="field w-full">
+                    <option value="diferencia">No coincidentes</option>
+                    <option value="faltante">Faltantes</option>
+                  </select>
+                </div>
+                <button id="download-report-summary" class="btn btn-secondary btn-sm" type="button">
+                  <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-documentos"></use></svg>
+                  <span>Descargar PDF</span>
+                </button>
+              </div>
+
+              <article class="card mt-5 min-w-0 w-full p-5 md:p-6">
+                <div id="summary-empty" class="py-12 text-center">
+                  <p class="text-sm font-medium text-ink">Selecciona un inventario y una zona</p>
+                  <p class="mt-1 text-sm text-ink-muted">El resumen y la validación se muestran solo de la zona elegida.</p>
+                </div>
+
+                <div id="summary-content" hidden>
+                  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 id="summary-title" class="text-lg font-semibold text-ink"></h3>
+                        <span id="summary-state" class="chip chip-neutral"></span>
+                      </div>
+                      <p id="summary-meta" class="mt-1 text-sm text-ink-muted"></p>
+                    </div>
+                  </header>
+
+                  <div id="summary-chips" class="mt-4 flex flex-wrap gap-2" aria-live="polite"></div>
+
+                  <div class="mt-4 overflow-hidden rounded-xl border border-line">
+                    <h4 class="border-b border-line px-4 py-3 text-sm font-semibold text-ink">Validación de conteos</h4>
+                    <div id="validation-table" class="p-2 sm:p-3" aria-label="Validación de resultados"></div>
+                  </div>
+
+                  <p id="validation-empty" class="mt-3 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted" hidden>
+                    No hay resultados pendientes de validar en esta zona.
+                  </p>
+                </div>
+              </article>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <Modal id="modal-confirmar" title="Confirmar conteo" description="Revisa el conteo y la cantidad real antes de validar el resultado.">
+      <form id="confirm-form" class="space-y-4">
+        <dl class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt class="field-label">Ubicación</dt>
+            <dd id="confirm-ubicacion" class="text-sm font-medium text-ink"></dd>
+          </div>
+          <div>
+            <dt class="field-label">Producto</dt>
+            <dd id="confirm-producto" class="text-sm font-medium text-ink"></dd>
+          </div>
+          <div>
+            <dt class="field-label">Conteo elegido</dt>
+            <dd id="confirm-origen" class="text-sm font-medium text-ink"></dd>
+          </div>
+          <div>
+            <dt class="field-label">Cantidad registrada</dt>
+            <dd id="confirm-registrada" class="text-sm font-medium text-ink"></dd>
+          </div>
+        </dl>
+        <div>
+          <label class="field-label" for="confirm-cantidad">Cantidad real</label>
+          <input id="confirm-cantidad" name="cantidad" type="number" inputmode="decimal" step="0.001" min="0.001" class="field w-full" />
+          <p class="mt-1 text-xs text-ink-muted">Si el conteo fue 45 pero en realidad son 46, escribe 46. Déjalo vacío para confirmar el conteo registrado.</p>
+        </div>
+      </form>
+      <Fragment slot="actions">
+        <button id="close-confirm" class="btn btn-secondary" type="button">Cancelar</button>
+        <button id="confirm-accept" class="btn btn-primary" type="button">Confirmar conteo</button>
+      </Fragment>
+    </Modal>
+
+    <noscript>Esta interfaz requiere JavaScript para consultar el resumen del inventario.</noscript>
+    <script src="../../scripts/inventario-resumen.js"></script>
+  </body>
+</html>

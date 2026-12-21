@@ -17,11 +17,13 @@ modulo/inventario/
 ├── views/api.py              # API web (sesión + CSRF) y API móvil (Bearer)
 ├── urls/api.py               # Rutas bajo /api/v1/inventarios/
 ├── services/analisis.py      # Compara A/B por zona + ubicación + producto
+├── services/validaciones.py  # Validación del supervisor: diferencia/faltante pasa a coincidente
+├── services/informe.py       # Informe PDF del análisis por zona y ubicación (reportlab)
 ├── services/capturadores.py  # Alta de equipos, huellas de token, vinculación por QR
 └── tests/test_inventario.py  # Pruebas del módulo
 ```
 
-`modulo.inventario` está en `INSTALLED_APPS` y sus rutas bajo `/api/v1/inventarios/`. El frontend vive en `frontend/src/pages/inventarios.astro` y `frontend/src/scripts/inventarios.js`; la app Android en `inventario_movil/`.
+`modulo.inventario` está en `INSTALLED_APPS` y sus rutas bajo `/api/v1/inventarios/`. El frontend vive en `frontend/src/pages/inventarios.astro` y `frontend/src/scripts/inventarios.js`; el resumen y la validación por zona, en `frontend/src/pages/inventarios/resumen.astro` y `frontend/src/scripts/inventario-resumen.js`; la app Android en `inventario_movil/`.
 
 ## Modelo de dominio
 
@@ -38,7 +40,7 @@ modulo/inventario/
 3. **Los tokens se guardan solo como huellas.** Nunca guardes el token en claro en el backend ni lo muestres después de emitirlo. Compara con `secrets.compare_digest`.
 4. **Un capturador ve solo lo suyo.** Las rutas móviles filtran por `request.user` (la cuenta interna del equipo). Mantén ese filtro en toda vista que devuelva inventarios, turnos o conteos.
 5. **El conteo es idempotente.** Confirma por UUID y borra el evento local solo cuando el servidor confirma ese UUID.
-6. **La zona pertenece a la bodega del inventario.** `Asignacion.clean()` valida esa coherencia; los turnos A/B de un inventario deben compartir zona, porque el análisis compara dentro de la misma zona.
+6. **La zona pertenece a la bodega del inventario.** `Asignacion.clean()` valida esa coherencia. Un inventario puede tener varias zonas: cada zona admite su propio par A/B (o un conteo único), y el análisis compara siempre dentro de la misma zona.
 7. **No se modifica el stock en I-NET.** El módulo solo lee de `PRODVENT` y `BODEGAS`.
 
 ## Autenticación de la API

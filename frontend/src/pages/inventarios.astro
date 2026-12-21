@@ -181,7 +181,46 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                     </div>
 
                     <section id="panel-analisis" class="mt-5" role="tabpanel" aria-labelledby="tab-analisis">
-                      <div id="analysis-summary" class="flex flex-wrap gap-2" aria-live="polite"></div>
+                      <div class="flex flex-wrap items-end justify-between gap-3">
+                        <div id="analysis-summary" class="flex flex-wrap gap-2" aria-live="polite"></div>
+                        <div class="flex flex-wrap items-end gap-2">
+                          <div class="min-w-40">
+                            <label class="field-label" for="analysis-zone">Zona</label>
+                            <select id="analysis-zone" class="field">
+                              <option value="">Todas las zonas</option>
+                            </select>
+                          </div>
+                          <div class="min-w-44">
+                            <label class="field-label" for="analysis-filter">Filtrar resultados</label>
+                            <select id="analysis-filter" class="field">
+                              <option value="todos">Todos</option>
+                              <option value="coincidente">Coincidentes</option>
+                              <option value="diferencia">No coincidentes</option>
+                              <option value="faltante">Faltantes</option>
+                              <option value="pendiente">Pendientes</option>
+                            </select>
+                          </div>
+                          <div class="min-w-44">
+                            <label class="field-label" for="analysis-report-type">Informe PDF de</label>
+                            <select id="analysis-report-type" class="field">
+                              <option value="diferencia">No coincidentes</option>
+                              <option value="faltante">Faltantes</option>
+                            </select>
+                          </div>
+                          <button id="download-report" class="btn btn-secondary btn-sm" type="button">
+                            <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-documentos"></use></svg>
+                            <span>Descargar PDF</span>
+                          </button>
+                          <a id="open-summary" class="btn btn-primary btn-sm" href="/inventarios/resumen/">
+                            <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-check"></use></svg>
+                            <span>Resumen y validación</span>
+                          </a>
+                        </div>
+                      </div>
+                      <p class="mt-2 text-sm text-ink-muted">
+                        Por zona y ubicación: coincidentes, no coincidentes (ambos conteos) y faltantes (ambos conteos con «—» en el lado no contado).
+                        «Resumen y validación» abre la vista por zona para validar qué conteo corresponde.
+                      </p>
                       <div id="analysis-table" class="mt-3" aria-label="Análisis de conteos"></div>
                       <p id="analysis-empty" class="mt-3 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted" hidden>
                         Todavía no hay conteos sincronizados. El análisis aparece cuando los capturadores registren productos.
@@ -325,6 +364,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
         </div>
         <p class="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-muted">
           Mover la zona de un conteo A/B arrastra al conteo homólogo: el análisis compara dentro de la misma zona.
+          Cada zona del inventario admite su propio par Parte A / Contraparte B, así que puedes sumar capturadores en otra zona.
         </p>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <button id="close-turn-modal" class="btn btn-secondary" type="button">Cancelar</button>

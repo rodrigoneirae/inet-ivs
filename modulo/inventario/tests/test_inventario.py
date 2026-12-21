@@ -1,5 +1,6 @@
 import importlib
 import json
+import re
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -12,7 +13,7 @@ from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from modulo.inventario.models import (Asignacion, Bodega, Conteo, Inventario, ProductoBarra,
-                                       ProductoSnapshot, TokenMovil, Ubicacion, Zona)
+                                       ProductoSnapshot, TokenMovil, Ubicacion, ValidacionConteo, Zona)
 from modulo.inventario.services.capturadores import huella
 from modulo.inventario.services.catalogo import CatalogoNoDisponible
 
@@ -216,6 +217,10 @@ class InventarioApiTests(TestCase):
         self.assertEqual(movido.json()['zona'], 'Z2')
         self.assertEqual(movido.json()['turnos_movidos'], 2)
         self.assertEqual(Asignacion.objects.get(public_id=b['id']).zona.codigo, 'Z2')
+        # La zona destino no puede repetir un tipo ya usado en ella.
+        tercero = self.create_device('Tercero')['id']
+        self.assertEqual(self.post(self.supervisor, url,
+                                   {'dispositivo': tercero, 'tipo': 'a', 'zona': 'Z2'}).status_code, 409)
         # Con conteos registrados la configuración ya no se toca.
         evento = {'evento': str(uuid.uuid4()), 'zona': 'Z2', 'ubicacion': 'E1',
                   'producto': 'SKU1', 'cantidad': '1'}
@@ -428,16 +433,20 @@ class InventarioApiTests(TestCase):
         self.assertEqual(self.post(self.supervisor, url, {**body, 'usuario': self.b.username, 'tipo': 'unico'}).status_code, 409)
         self.assertEqual(self.post(self.supervisor, url, {**body, 'usuario': ''}).status_code, 400)
 
-    def test_capturador_exige_zona_y_no_mezcla_zonas(self) -> None:
+    def test_capturador_exige_zona_y_cada_zona_admite_su_par(self) -> None:
         device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a'}).status_code, 400)
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).status_code, 201)
         otro = self.create_device('Otro')['id']
-        self.assertEqual(self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z2'}).status_code, 409)
-        self.assertEqual(self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z1'}).status_code, 201)
+        # Otra zona del mismo inventario admite su propio par A/B.
+        self.assertEqual(self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z2'}).status_code, 201)
+        # En la misma zona no se repite el tipo ya usado.
+        tercero = self.create_device('Tercero')['id']
+        self.assertEqual(self.post(self.supervisor, url, {'dispositivo': tercero, 'tipo': 'a', 'zona': 'Z1'}).status_code, 409)
+        self.assertEqual(self.post(self.supervisor, url, {'dispositivo': tercero, 'tipo': 'b', 'zona': 'Z1'}).status_code, 201)
         self.assertEqual(Zona.objects.filter(codigo='Z1', bodega=self.bodega).count(), 1)
-        self.assertFalse(Zona.objects.filter(codigo='Z2', bodega=self.bodega).exists())
+        self.assertEqual(Zona.objects.filter(codigo='Z2', bodega=self.bodega).count(), 1)
 
     def test_reintento_mismo_evento_y_conflicto(self) -> None:
         turno = self.assign(self.a, 'unico')
@@ -695,3 +704,234 @@ class InventarioApiTests(TestCase):
         ruta = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         self.assertEqual(self.post(self.supervisor, ruta, {'usuario': self.a.username, 'tipo': 'a'}).status_code, 201)
         self.assertEqual(self.post(self.supervisor, ruta, {'usuario': self.a.username, 'tipo': 'b'}).status_code, 409)
+
+    def _dos_conteos_finalizados(self, cantidad_a: str | None, cantidad_b: str | None) -> Asignacion:
+        a = self.assign(self.a, 'a')
+        b = self.assign(self.b, 'b')
+        for turno, usuario, cantidad in ((a, self.a, cantidad_a), (b, self.b, cantidad_b)):
+            if cantidad is not None:
+                url = f'/api/v1/inventarios/asignaciones/{turno.public_id}/sincronizar/'
+                evento = {'evento': str(uuid.uuid4()), 'producto': 'SKU1', 'cantidad': cantidad}
+                self.assertEqual(self.post(usuario, url, {'eventos': [evento]}).status_code, 200)
+        for turno, usuario in ((a, self.a), (b, self.b)):
+            self.assertEqual(self.post(usuario, f'/api/v1/inventarios/asignaciones/{turno.public_id}/finalizar/',
+                                       {}).status_code, 200)
+        return a
+
+    def test_validar_no_coincidente_lo_deja_coincidente(self) -> None:
+        self._dos_conteos_finalizados('2', '3')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(fila['estado'], 'diferencia')
+        self.assertFalse(fila['validado'])
+        validar = f'{detalle}validar/'
+        base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        self.assertEqual(Client().post(validar, json.dumps({**base, 'origen': 'a'}),
+                                       content_type='application/json').status_code, 401)
+        self.assertEqual(self.post(self.a, validar, {**base, 'origen': 'a'}).status_code, 403)
+        self.assertEqual(self.post(self.supervisor, validar, {'ubicacion': 'invalid', 'producto': 'SKU1'}).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, validar,
+                                   {'ubicacion': str(uuid.uuid4()), 'producto': 'SKU1'}).status_code, 404)
+        self.assertEqual(self.post(self.supervisor, validar,
+                                   {'ubicacion': fila['ubicacion'], 'producto': 'OTRO'}).status_code, 404)
+        # En una diferencia el supervisor debe indicar qué conteo corresponde.
+        self.assertEqual(self.post(self.supervisor, validar, base).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, validar, {**base, 'origen': 'unico'}).status_code, 400)
+        cuerpo = {**base, 'origen': 'b'}
+        respuesta = self.post(self.supervisor, validar, cuerpo)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['estado'], 'coincidente')
+        self.assertTrue(respuesta.json()['resultado']['validado'])
+        self.assertEqual(respuesta.json()['resultado']['origen_validado'], 'b')
+        self.assertEqual(respuesta.json()['resultado']['cantidad_validada'], '3.000')
+        validada = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(validada['estado'], 'coincidente')
+        self.assertEqual(validada['estado_original'], 'diferencia')
+        self.assertTrue(validada['validado'])
+        self.assertEqual(validada['validado_por'], 'supervisor')
+        self.assertEqual(validada['a'], '2.000')
+        self.assertEqual(validada['b'], '3.000')
+        self.assertEqual(validada['origen_validado'], 'b')
+        self.assertEqual(validada['cantidad_validada'], '3.000')
+        # Repetir la validación es idempotente y no duplica el registro.
+        self.assertEqual(self.post(self.supervisor, validar, cuerpo).status_code, 200)
+        self.assertEqual(ValidacionConteo.objects.count(), 1)
+
+    def test_validar_con_cantidad_corregida(self) -> None:
+        self._dos_conteos_finalizados('45', '46')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        validar = f'{detalle}validar/'
+        base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        # La cantidad corregida se guarda y el resultado queda coincidente.
+        respuesta = self.post(self.supervisor, validar, {**base, 'origen': 'b', 'cantidad': '47'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['resultado']['cantidad_corregida'], '47.000')
+        self.assertEqual(respuesta.json()['resultado']['cantidad_validada'], '46.000')
+        validada = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(validada['estado'], 'coincidente')
+        self.assertEqual(validada['cantidad_corregida'], '47.000')
+        self.assertEqual(ValidacionConteo.objects.get().cantidad_corregida, Decimal('47'))
+        # Revalidar es idempotente: conserva la corrección ya registrada.
+        otro = self.post(self.supervisor, validar, {**base, 'origen': 'b'})
+        self.assertEqual(otro.status_code, 200)
+        self.assertEqual(otro.json()['resultado']['cantidad_corregida'], '47.000')
+        self.assertEqual(ValidacionConteo.objects.count(), 1)
+        # Cantidades inválidas se rechazan en la primera validación.
+        self.assertEqual(self.post(self.supervisor, validar,
+                                   {**base, 'origen': 'b', 'cantidad': '0'}).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, validar,
+                                   {**base, 'origen': 'b', 'cantidad': '-2'}).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, validar,
+                                   {**base, 'origen': 'b', 'cantidad': 'muchos'}).status_code, 400)
+
+    def test_validar_cantidad_corregida_sin_correccion_no_registra(self) -> None:
+        self._dos_conteos_finalizados('45', '46')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        validar = f'{detalle}validar/'
+        base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        respuesta = self.post(self.supervisor, validar, {**base, 'origen': 'b'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIsNone(respuesta.json()['resultado']['cantidad_corregida'])
+        self.assertIsNone(ValidacionConteo.objects.get().cantidad_corregida)
+        # Una cantidad igual a la registrada tampoco cuenta como corrección.
+        repetida = self.post(self.supervisor, validar, {**base, 'origen': 'b', 'cantidad': '46'})
+        self.assertEqual(repetida.status_code, 200)
+        self.assertIsNone(repetida.json()['resultado']['cantidad_corregida'])
+
+    def test_validar_faltante_y_rechazos_pendiente_o_coincidente(self) -> None:
+        self._dos_conteos_finalizados('4', None)
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(fila['estado'], 'faltante')
+        self.assertIsNone(fila['b'])
+        base = {'ubicacion': fila['ubicacion'], 'producto': fila['producto']}
+        self.assertEqual(self.post(self.supervisor, f'{detalle}validar/', {**base, 'origen': 'b'}).status_code, 400)
+        validado = self.post(self.supervisor, f'{detalle}validar/', base)
+        self.assertEqual(validado.status_code, 200)
+        fila_validada = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(fila_validada['estado'], 'coincidente')
+        self.assertEqual(fila_validada['origen_validado'], 'a')
+        self.assertEqual(fila_validada['cantidad_validada'], '4.000')
+        # Pendiente: falta finalizar un turno.
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Pendiente', creado_por=self.supervisor)
+        a = Asignacion.objects.create(inventario=otro, ubicacion=self.ubicacion, usuario=self.a, tipo='a')
+        b = Asignacion.objects.create(inventario=otro, ubicacion=self.ubicacion, usuario=self.b, tipo='b')
+        for turno, usuario, cantidad in ((a, self.a, '1'), (b, self.b, '1')):
+            self.post(usuario, f'/api/v1/inventarios/asignaciones/{turno.public_id}/sincronizar/',
+                      {'eventos': [{'evento': str(uuid.uuid4()), 'producto': 'SKU1', 'cantidad': cantidad}]})
+        ruta_otro = f'/api/v1/inventarios/{otro.public_id}/'
+        pendiente = client.get(ruta_otro).json()['resultados'][0]
+        self.assertEqual(pendiente['estado'], 'pendiente')
+        rechazo = self.post(self.supervisor, f'{ruta_otro}validar/',
+                            {'ubicacion': pendiente['ubicacion'], 'producto': 'SKU1'})
+        self.assertEqual(rechazo.status_code, 409)
+        for turno, usuario in ((a, self.a), (b, self.b)):
+            self.post(usuario, f'/api/v1/inventarios/asignaciones/{turno.public_id}/finalizar/', {})
+        coincidente = client.get(ruta_otro).json()['resultados'][0]
+        self.assertEqual(coincidente['estado'], 'coincidente')
+        self.assertEqual(self.post(self.supervisor, f'{ruta_otro}validar/',
+                                   {'ubicacion': coincidente['ubicacion'], 'producto': 'SKU1'}).status_code, 409)
+        # Inventario cerrado: no admite validaciones.
+        self.assertEqual(self.post(self.supervisor, f'{ruta_otro}cerrar/', {}).status_code, 200)
+        self.assertEqual(self.post(self.supervisor, f'{ruta_otro}validar/',
+                                   {'ubicacion': coincidente['ubicacion'], 'producto': 'SKU1'}).status_code, 409)
+
+    def test_validacion_queda_obsoleta_si_el_conteo_cambia(self) -> None:
+        self._dos_conteos_finalizados('2', '3')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        cuerpo = {'ubicacion': fila['ubicacion'], 'producto': 'SKU1', 'origen': 'a'}
+        self.assertEqual(self.post(self.supervisor, f'{detalle}validar/', cuerpo).status_code, 200)
+        b = Asignacion.objects.get(inventario=self.inventario, tipo='b')
+        self.assertEqual(self.post(self.supervisor, f'/api/v1/inventarios/asignaciones/{b.public_id}/reabrir/',
+                                   {}).status_code, 200)
+        self.assertEqual(self.post(self.b, f'/api/v1/inventarios/asignaciones/{b.public_id}/sincronizar/',
+                                   {'eventos': [{'evento': str(uuid.uuid4()), 'producto': 'SKU1',
+                                                 'cantidad': '1'}]}).status_code, 200)
+        self.assertEqual(self.post(self.b, f'/api/v1/inventarios/asignaciones/{b.public_id}/finalizar/',
+                                   {}).status_code, 200)
+        actualizada = client.get(detalle).json()['resultados'][0]
+        self.assertEqual(actualizada['estado'], 'diferencia')
+        self.assertFalse(actualizada['validado'])
+        self.assertEqual(actualizada['b'], '4.000')
+        self.assertEqual(self.post(self.supervisor, f'{detalle}validar/', cuerpo).status_code, 200)
+        self.assertEqual(ValidacionConteo.objects.count(), 1)
+        self.assertEqual(ValidacionConteo.objects.get().cantidad_b, Decimal('4'))
+        self.assertEqual(ValidacionConteo.objects.get().cantidad_validada, Decimal('2'))
+
+    def test_informe_pdf_por_zona_y_ubicacion(self) -> None:
+        self._dos_conteos_finalizados('2', '3')
+        detalle = f'/api/v1/inventarios/{self.inventario.public_id}/'
+        client = Client()
+        client.force_login(self.supervisor)
+        fila = client.get(detalle).json()['resultados'][0]
+        self.post(self.supervisor, f'{detalle}validar/',
+                  {'ubicacion': fila['ubicacion'], 'producto': 'SKU1', 'origen': 'b'})
+        url = f'{detalle}informe.pdf'
+        self.assertEqual(Client().get(url).status_code, 401)
+        sin_permiso = Client()
+        sin_permiso.force_login(self.a)
+        self.assertEqual(sin_permiso.get(url).status_code, 403)
+        self.assertEqual(client.get(f'/api/v1/inventarios/{uuid.uuid4()}/informe.pdf').status_code, 404)
+        respuesta = client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta['Content-Type'], 'application/pdf')
+        self.assertIn('attachment', respuesta['Content-Disposition'])
+        self.assertTrue(respuesta.content.startswith(b'%PDF'))
+        self.assertGreater(len(respuesta.content), 1000)
+        # Página vertical: la altura del MediaBox supera el ancho.
+        caja = re.search(rb'/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)', respuesta.content)
+        self.assertIsNotNone(caja)
+        self.assertLess(float(caja.group(1)), float(caja.group(2)))
+
+    def test_informe_pdf_incluye_faltantes_con_ambas_columnas(self) -> None:
+        self._dos_conteos_finalizados('4', None)
+        client = Client()
+        client.force_login(self.supervisor)
+        base = f'/api/v1/inventarios/{self.inventario.public_id}/informe.pdf'
+        self.assertEqual(client.get(f'{base}?estado=otro').status_code, 400)
+        respuesta = client.get(f'{base}?estado=faltante')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta['Content-Type'], 'application/pdf')
+        self.assertIn('faltante', respuesta['Content-Disposition'])
+        self.assertTrue(respuesta.content.startswith(b'%PDF'))
+        distinta = client.get(f'{base}?estado=diferencia')
+        self.assertEqual(distinta.status_code, 200)
+        self.assertNotEqual(respuesta.content, distinta.content)
+
+    def test_informe_filtra_por_zona(self) -> None:
+        zona2 = Zona.objects.create(bodega=self.bodega, codigo='Z2', nombre='Norte')
+        ubicacion2 = Ubicacion.objects.create(zona=zona2, codigo='U2')
+        ahora = timezone.now()
+        a = Asignacion.objects.create(inventario=self.inventario, usuario=self.a, tipo='a', finalizada_en=ahora)
+        b = Asignacion.objects.create(inventario=self.inventario, usuario=self.b, tipo='b', finalizada_en=ahora)
+        for turno, cantidad in ((a, '2'), (b, '3')):
+            Conteo.objects.create(asignacion=turno, ubicacion=self.ubicacion, producto_codigo='SKU1',
+                                  cantidad=cantidad)
+            Conteo.objects.create(asignacion=turno, ubicacion=ubicacion2, producto_codigo='SKU1',
+                                  cantidad='5')
+        client = Client()
+        client.force_login(self.supervisor)
+        url = f'/api/v1/inventarios/{self.inventario.public_id}/informe.pdf'
+        completa = client.get(url)
+        self.assertEqual(completa.status_code, 200)
+        filtrada = client.get(f'{url}?zona=Z2')
+        self.assertEqual(filtrada.status_code, 200)
+        self.assertEqual(filtrada['Content-Type'], 'application/pdf')
+        self.assertIn('Z2', filtrada['Content-Disposition'])
+        self.assertTrue(filtrada.content.startswith(b'%PDF'))
+        self.assertNotEqual(filtrada.content, completa.content)
+        self.assertEqual(client.get(f'{url}?zona=inexistente').status_code, 200)
+        self.assertEqual(client.get(f'{url}?zona={"Z" * 31}').status_code, 400)

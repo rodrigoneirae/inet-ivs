@@ -1,5 +1,5 @@
 ---
-const { inventarios = false } = Astro.props;
+const { inventarios = false, resumen = false } = Astro.props;
 ---
 <aside id="sidebar" class="sidebar" data-state="closed" data-collapsed="false" aria-label="Navegación principal">
   <div class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-4">
@@ -68,9 +68,13 @@ const { inventarios = false } = Astro.props;
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
       <span class="nav-label">Pedidos y atenciones</span>
     </a>
-    <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios ? 'page' : undefined} hidden={!inventarios}>
+    <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios && !resumen ? 'page' : undefined} hidden={!inventarios}>
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
       <span class="nav-label">Inventarios</span>
+    </a>
+    <a id="nav-inventario-resumen" class="nav-link" href="/inventarios/resumen/" title="Resumen y validación" aria-current={resumen ? 'page' : undefined} hidden={!inventarios}>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-check"></use></svg>
+      <span class="nav-label">Resumen y validación</span>
     </a>
     {inventarios ? (
       <a id="nav-catalogo" class="nav-link" href="/catalogo/" title="Catálogo" hidden>

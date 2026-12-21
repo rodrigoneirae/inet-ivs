@@ -7,6 +7,7 @@ from .inventario import (
     ProductoSnapshot,
     TokenMovil,
     Ubicacion,
+    ValidacionConteo,
     Zona,
 )
 
@@ -19,5 +20,6 @@ __all__ = [
     'ProductoSnapshot',
     'TokenMovil',
     'Ubicacion',
+    'ValidacionConteo',
     'Zona',
 ]

@@ -64,6 +64,13 @@ class ConteoForm(forms.Form):
     cantidad = forms.DecimalField(max_digits=15, decimal_places=3, min_value=0.001)
 
 
+class ValidacionForm(forms.Form):
+    ubicacion = forms.UUIDField()
+    producto = forms.CharField(max_length=30, strip=True)
+    origen = forms.ChoiceField(choices=Asignacion.Tipo.choices, required=False)
+    cantidad = forms.DecimalField(max_digits=15, decimal_places=3, min_value=0.001, required=False)
+
+
 class PaginaForm(forms.Form):
     pagina = forms.IntegerField(min_value=1, required=False)
     tamano = forms.IntegerField(min_value=1, max_value=500, required=False)
