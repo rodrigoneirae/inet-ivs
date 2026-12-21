@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from ..models import DocumentoPdf
+from ..services.autenticacion import autorizar_pdf
 from ..services.indice import NOMBRE, raiz_pdf
 
 logger = logging.getLogger(__name__)
@@ -16,10 +17,8 @@ NUMERO = re.compile(r'^[0-9]{1,20}$')
 @require_GET
 @never_cache
 def pdf_nc(request: HttpRequest) -> HttpResponse:
-    if not request.user.is_authenticated:
-        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
-    if not request.user.has_perm('dte_pdf.view_documentopdf'):
-        return JsonResponse({'error': 'No tienes permiso para consultar PDF.'}, status=403)
+    if (error := autorizar_pdf(request)) is not None:
+        return error
     tipo = request.GET.get('tipo_doc', '')
     folio = request.GET.get('folio', '')
     return servir_pdf_nc(tipo, folio)

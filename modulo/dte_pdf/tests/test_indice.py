@@ -1,14 +1,18 @@
 import tempfile
+from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from redis.exceptions import RedisError
 
-from modulo.dte_pdf.models import DocumentoPdf
+from modulo.dte_pdf.models import DocumentoPdf, TokenConsultaPdf
 from modulo.dte_pdf.services.indice import indexar_pdf
 from modulo.anymarket.models import Pedido
 
@@ -125,3 +129,78 @@ class IndicePdfTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 503)
         tipo_sii.return_value = None
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+@override_settings(CACHES={'api_rate_limit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class TokenPdfTests(TestCase):
+    def setUp(self) -> None:
+        temporal = tempfile.TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        raiz = Path(temporal.name)
+        configuracion = override_settings(DTE_PDF_SOURCE_DIR=str(raiz))
+        configuracion.enable()
+        self.addCleanup(configuracion.disable)
+        carpeta = raiz / '2026' / '12' / '14'
+        carpeta.mkdir(parents=True)
+        (carpeta / 'DTE_33_501_NC_upload.PDF').write_bytes(b'%PDF-1.4\nprueba')
+        indexar_pdf()
+        self.url = reverse('dte_pdf:pdf_nc')
+        self.usuario = get_user_model().objects.create_user(username='lector-token', password='clave-de-prueba')
+        self.registro, self.secreto = TokenConsultaPdf.emitir('Integración externa')
+
+    def test_bearer_descarga_sin_sesion_y_no_da_acceso_a_pedidos(self) -> None:
+        cabecera = {'HTTP_AUTHORIZATION': f'Bearer {self.secreto}'}
+        respuesta = self.client.get(self.url, {'tipo_doc': '33', 'folio': '501'}, **cabecera)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(b''.join(respuesta.streaming_content), b'%PDF-1.4\nprueba')
+        self.assertEqual(self.client.get(
+            reverse('pedido_factura_pdf', args=[self.registro.uuid]), **cabecera,
+        ).status_code, 401)
+        self.assertNotEqual(self.registro.token_hash, self.secreto)
+
+    def test_invalido_revocado_vencido_y_sesion_no_eluden_bearer(self) -> None:
+        consulta = {'tipo_doc': '33', 'folio': '501'}
+        self.assertEqual(self.client.get(
+            self.url, consulta, HTTP_AUTHORIZATION='Bearer ' + 'x' * 64,
+        ).status_code, 401)
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.client.get(
+            self.url, consulta, HTTP_AUTHORIZATION='Bearer inválido',
+        ).status_code, 401)
+        self.usuario.user_permissions.add(Permission.objects.get(codename='view_documentopdf'))
+        self.assertEqual(self.client.get(self.url, consulta).status_code, 200)
+        TokenConsultaPdf.objects.filter(pk=self.registro.pk).update(expira_en=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.client.get(
+            self.url, consulta, HTTP_AUTHORIZATION=f'Bearer {self.secreto}',
+        ).status_code, 401)
+        self.registro.expira_en = timezone.now() + timedelta(days=1)
+        self.registro.save(update_fields=['expira_en'])
+        call_command('revocar_token_pdf', str(self.registro.uuid), stdout=StringIO())
+        self.assertEqual(self.client.get(
+            self.url, consulta, HTTP_AUTHORIZATION=f'Bearer {self.secreto}',
+        ).status_code, 401)
+
+    def test_limite_compartido_por_token_y_por_ip(self) -> None:
+        consulta = {'tipo_doc': '33', 'folio': '501'}
+        cabecera = {'HTTP_AUTHORIZATION': f'Bearer {self.secreto}'}
+        for _ in range(60):
+            respuesta = self.client.get(self.url, consulta, **cabecera)
+            self.assertEqual(respuesta.status_code, 200)
+            b''.join(respuesta.streaming_content)
+        self.assertEqual(self.client.get(self.url, consulta, **cabecera).status_code, 429)
+
+    @patch('modulo.dte_pdf.services.autenticacion._limitar', side_effect=RedisError('indisponible'))
+    def test_sin_cache_denega_bearer(self, limitar: MagicMock) -> None:
+        respuesta = self.client.get(
+            self.url, {'tipo_doc': '33', 'folio': '501'},
+            HTTP_AUTHORIZATION=f'Bearer {self.secreto}',
+        )
+        self.assertEqual(respuesta.status_code, 503)
+        self.assertNotIn(self.secreto, respuesta.content.decode())
+
+    def test_comando_muestra_secreto_una_vez_y_valida_vigencia(self) -> None:
+        salida = StringIO()
+        call_command('crear_token_pdf', nombre='Otro servicio', dias=30, stdout=salida)
+        self.assertIn('Token (se muestra una sola vez):', salida.getvalue())
+        self.assertEqual(TokenConsultaPdf.objects.count(), 2)
+        self.assertNotIn(self.secreto, salida.getvalue())

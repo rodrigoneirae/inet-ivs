@@ -1,8 +1,10 @@
 # PDF DTE no cedibles
 
 La API `GET /api/v1/dte-pdf/nc/?tipo_doc=33&folio=501` sirve exclusivamente
-PDF `NC` de INVERSIERRA. Requiere sesión autenticada y el permiso Django
-`dte_pdf.view_documentopdf`; no acepta rutas ni nombres de empresa del cliente.
+PDF `NC` de INVERSIERRA. La web usa sesión autenticada y el permiso Django
+`dte_pdf.view_documentopdf`. Una integración externa puede usar un Bearer token
+de solo lectura exclusivo para este endpoint; no acepta rutas ni nombres de
+empresa del cliente.
 En `/pedidos/`, el botón de factura exige también `anymarket.view_pedido`.
 El servidor resuelve nuevamente el folio SII y traduce el tipo interno I-NET
 mediante `TIPDOC.DOCCODSII` (facturas 33/34) antes de abrir el índice, sin
@@ -12,6 +14,33 @@ se puede asignar a un perfil personalizado en `/usuarios/`; el comando
 Devuelve 400 por parámetros inválidos, 401/403 por acceso, 404 si no está
 indexado, 409 si hay varios NC para la misma clave y 503 si el archivo
 indexado no puede abrirse.
+
+## Integraciones externas
+
+Tras ejecutar las migraciones, emitir el token en una terminal protegida del
+contenedor web (o worker):
+
+```bash
+python manage.py crear_token_pdf --nombre "Integración externa" --dias 90
+```
+
+Se muestra **una sola vez**; guardar el secreto en un gestor seguro. Enviar
+desde Postman o la aplicación externa únicamente por HTTPS:
+
+```http
+GET /api/v1/dte-pdf/nc/?tipo_doc=33&folio=21
+Authorization: Bearer <token>
+```
+
+No enviar el token como parámetro de URL ni incluirlo en logs. No concede
+acceso al endpoint por UUID de pedido ni a otras API. La caducidad es obligatoria
+(1–365 días), se puede emitir otro token antes de que venza y revocar el
+anterior con `python manage.py revocar_token_pdf <UUID_DEL_TOKEN>`. La base de
+datos guarda solo SHA-256 del secreto; cualquier copia temporal del valor
+emitido debe tratarse como credencial. El límite compartido Redis es 60
+consultas/minuto por token y 120/minuto por IP, con denegación si Redis no
+está disponible. La sesión web sigue funcionando sin header Authorization;
+si el header está presente, debe contener un Bearer válido.
 
 La raíz se configura con `DTE_PDF_SOURCE_DIR` (vacía fuera del despliegue).
 En Compose, `web` y `worker` montan
