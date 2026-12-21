@@ -115,7 +115,7 @@ def _movil(view: object, *, usuario: bool = False) -> object:
 
 class CapturadorForm(forms.Form):
     nombre = forms.CharField(max_length=80, strip=True)
-    inventario = forms.UUIDField(required=False)
+    inventario = forms.UUIDField()
     zona = forms.CharField(max_length=30, strip=True, required=False)
     tipo = forms.ChoiceField(choices=Asignacion.Tipo.choices, required=False)
 
@@ -125,8 +125,16 @@ def capturadores(request: HttpRequest) -> JsonResponse:
     denegado = _acceso(request, 'supervisar_inventario')
     if denegado:
         return denegado
-    dispositivos = list(TokenMovil.objects.filter(usuario__isnull=False).select_related('usuario')
-                        .order_by('nombre')[:500])
+    inventario_id = request.GET.get('inventario')
+    if inventario_id:
+        try:
+            inventario_id = UUID(inventario_id)
+        except ValueError:
+            return JsonResponse({'error': 'Inventario inválido.'}, status=400)
+    consulta = TokenMovil.objects.filter(usuario__isnull=False)
+    if inventario_id:
+        consulta = consulta.filter(inventario__public_id=inventario_id)
+    dispositivos = list(consulta.select_related('usuario', 'inventario').order_by('nombre')[:500])
     turnos_por_usuario: dict[int, list[Asignacion]] = {}
     for dispositivo in dispositivos:
         if dispositivo.usuario_id is None:
@@ -134,6 +142,7 @@ def capturadores(request: HttpRequest) -> JsonResponse:
         turnos_por_usuario[dispositivo.usuario_id] = list(turnos_de_capturador(dispositivo.usuario_id)[:50])
     return JsonResponse({'capturadores': [{
         'id': str(item.public_id), 'nombre': item.nombre, 'activo': item.activo,
+        'inventario': str(item.inventario.public_id) if item.inventario_id else None,
         'vinculado': item.vinculado_en is not None,
         'turnos': [{**_configuracion_turno(turno, item.nombre),
                     'finalizado': turno.finalizada_en is not None,
@@ -145,7 +154,7 @@ def capturadores(request: HttpRequest) -> JsonResponse:
 @require_POST
 @never_cache
 def crear_dispositivo(request: HttpRequest) -> JsonResponse:
-    """Registra el capturador y, si se indica el inventario, crea su turno.
+    """Registra el capturador en un inventario y, si se indica, crea su turno.
 
     El supervisor define zona y tipo en el mismo paso: el capturador recibe esa
     configuración y no la escribe. Todo ocurre en una transacción: si el turno
@@ -157,24 +166,20 @@ def crear_dispositivo(request: HttpRequest) -> JsonResponse:
     form = CapturadorForm(_datos(request))
     if not form.is_valid():
         return _invalidos(form)
-    inventario = None
-    if form.cleaned_data['inventario'] is not None:
-        inventario = Inventario.objects.filter(public_id=form.cleaned_data['inventario']).first()
-        if inventario is None:
-            return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
-        if inventario.estado != Inventario.Estado.ABIERTO:
-            return JsonResponse({'error': 'Inventario cerrado.'}, status=409)
-        if not form.cleaned_data['zona']:
-            return JsonResponse({'error': 'Indica la zona de conteo del capturador.'}, status=400)
-        if not form.cleaned_data['tipo']:
-            return JsonResponse({'error': 'Indica el tipo de conteo del capturador.'}, status=400)
+    inventario = Inventario.objects.filter(public_id=form.cleaned_data['inventario']).first()
+    if inventario is None:
+        return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+    if inventario.estado != Inventario.Estado.ABIERTO:
+        return JsonResponse({'error': 'Inventario cerrado.'}, status=409)
+    if form.cleaned_data['tipo'] and not form.cleaned_data['zona']:
+        return JsonResponse({'error': 'Indica la zona de conteo del capturador.'}, status=400)
+    if form.cleaned_data['zona'] and not form.cleaned_data['tipo']:
+        return JsonResponse({'error': 'Indica el tipo de conteo del capturador.'}, status=400)
     try:
         with transaction.atomic():
-            dispositivo = crear_capturador(form.cleaned_data['nombre'])
-            turno = None
-            if inventario is not None:
-                turno = asignar_turno(inventario, dispositivo.usuario, form.cleaned_data['tipo'],
-                                      form.cleaned_data['zona'])
+            dispositivo = crear_capturador(form.cleaned_data['nombre'], inventario)
+            turno = (asignar_turno(inventario, dispositivo.usuario, form.cleaned_data['tipo'],
+                                   form.cleaned_data['zona']) if form.cleaned_data['tipo'] else None)
     except ErrorTurno as error:
         return JsonResponse({'error': error.mensaje}, status=error.estado)
     respuesta = {'id': str(dispositivo.public_id), 'nombre': dispositivo.nombre}
@@ -306,7 +311,7 @@ def configuracion_equipo_movil(request: HttpRequest) -> JsonResponse:
     if denegado:
         return denegado
     turno = Asignacion.objects.filter(pk=dispositivo.vinculacion_asignacion_id,
-                                      usuario=request.user).select_related(
+                                       usuario=request.user, inventario_id=dispositivo.inventario_id).select_related(
         'inventario__bodega', 'zona').first()
     if turno is None:
         return JsonResponse({'error': 'Configuración no disponible.'}, status=404)
@@ -324,11 +329,13 @@ def lista_movil(request: HttpRequest) -> JsonResponse:
     inicio = (pagina - 1) * 100
     inventarios = Inventario.objects.filter(estado=Inventario.Estado.ABIERTO)
     if getattr(request, 'capturador', None) is not None:
-        inventarios = inventarios.filter(asignaciones__usuario=request.user).distinct()
-    filas = list(inventarios.select_related('bodega')
-                 .order_by('-creado_en', '-pk')[inicio:inicio + 101])
+        inventarios = inventarios.filter(pk=request.capturador.inventario_id,
+                                         asignaciones__usuario=request.user).distinct()
+    filas = list(inventarios.select_related('bodega').prefetch_related('bodegas')
+                  .order_by('-creado_en', '-pk')[inicio:inicio + 101])
     return JsonResponse({'inventarios': [{'id': str(item.public_id), 'nombre': item.nombre,
-                                          'bodega': item.bodega.codigo} for item in filas[:100]],
+                                          'bodega': item.bodega.codigo,
+                                          'bodegas': [b.codigo for b in item.bodegas.all()]} for item in filas[:100]],
                          'hay_mas': len(filas) > 100})
 
 
@@ -337,7 +344,8 @@ def lista_movil(request: HttpRequest) -> JsonResponse:
 def configuracion_movil(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
     disponibles = Inventario.objects.filter(public_id=inventario_id, estado=Inventario.Estado.ABIERTO)
     if getattr(request, 'capturador', None) is not None:
-        disponibles = disponibles.filter(asignaciones__usuario=request.user)
+        disponibles = disponibles.filter(pk=request.capturador.inventario_id,
+                                         asignaciones__usuario=request.user)
     inventario = disponibles.select_related('bodega').first()
     if inventario is None:
         return JsonResponse({'error': 'Inventario no disponible.'}, status=404)
@@ -478,6 +486,10 @@ def sincronizar(request: HttpRequest, asignacion_id: UUID) -> JsonResponse:
         inventario = Inventario.objects.select_for_update().filter(
             asignaciones__public_id=asignacion_id, asignaciones__usuario=request.user,
         ).first()
+        if getattr(request, 'capturador', None) is not None and (
+            inventario is None or inventario.pk != request.capturador.inventario_id
+        ):
+            return JsonResponse({'error': 'Asignación no encontrada.'}, status=404)
         if inventario is None:
             return JsonResponse({'error': 'Asignación no encontrada.'}, status=404)
         turno = Asignacion.objects.select_related('inventario').select_for_update().filter(
@@ -566,6 +578,10 @@ def finalizar(request: HttpRequest, asignacion_id: UUID) -> JsonResponse:
         inventario = Inventario.objects.select_for_update().filter(
             asignaciones__public_id=asignacion_id, asignaciones__usuario=request.user,
         ).first()
+        if getattr(request, 'capturador', None) is not None and (
+            inventario is None or inventario.pk != request.capturador.inventario_id
+        ):
+            return JsonResponse({'error': 'Asignación no encontrada.'}, status=404)
         if inventario is None:
             return JsonResponse({'error': 'Asignación no encontrada.'}, status=404)
         turno = Asignacion.objects.select_related('inventario').select_for_update().filter(
@@ -634,10 +650,12 @@ def inventarios(request: HttpRequest) -> JsonResponse:
         return _invalidos(form)
     pagina, tamano = form.cleaned_data['pagina'] or 1, min(form.cleaned_data['tamano'] or 25, 100)
     inicio = (pagina - 1) * tamano
-    filas = list(Inventario.objects.select_related('bodega').order_by('-creado_en', '-pk')[inicio:inicio + tamano + 1])
+    filas = list(Inventario.objects.select_related('bodega').prefetch_related('bodegas')
+                 .order_by('-creado_en', '-pk')[inicio:inicio + tamano + 1])
     return JsonResponse({'inventarios': [{
         'id': str(i.public_id), 'nombre': i.nombre, 'bodega': i.bodega.codigo,
         'bodega_nombre': i.bodega.nombre,
+        'bodegas': [{'codigo': b.codigo, 'nombre': b.nombre} for b in i.bodegas.all()],
         'estado': i.estado, 'creado_en': i.creado_en.isoformat(),
     } for i in filas[:tamano]], 'pagina': pagina, 'hay_mas': len(filas) > tamano})
 
@@ -651,22 +669,32 @@ def crear_inventario(request: HttpRequest) -> JsonResponse:
     form = InventarioForm(_datos(request))
     if not form.is_valid():
         return _invalidos(form)
-    codigo = form.cleaned_data['bodega'].strip()
-    try:
-        bodega_inet = buscar_bodega(codigo)
-    except BodegasNoDisponibles:
-        return JsonResponse({'error': 'No fue posible validar la bodega en I-NET.'}, status=503)
-    if bodega_inet is None:
-        return JsonResponse({'error': 'La bodega no existe en I-NET.'}, status=400)
+    validadas: list[dict[str, str]] = []
+    for codigo in form.cleaned_data['bodegas']:
+        try:
+            bodega_inet = buscar_bodega(codigo)
+        except BodegasNoDisponibles:
+            return JsonResponse({'error': 'No fue posible validar las bodegas en I-NET.'}, status=503)
+        if bodega_inet is None:
+            return JsonResponse({'error': 'La bodega no existe en I-NET.'}, status=400)
+        validadas.append(bodega_inet)
+    if len({bodega['codigo'] for bodega in validadas}) != len(validadas):
+        return JsonResponse({'error': 'Selecciona bodegas distintas.'}, status=400)
     with transaction.atomic():
-        bodega, _ = Bodega.objects.get_or_create(codigo=bodega_inet['codigo'],
-                                                  defaults={'nombre': bodega_inet['nombre']})
-        if not bodega.activa:
-            return JsonResponse({'error': 'Bodega desactivada.'}, status=409)
-        if bodega.nombre != bodega_inet['nombre']:
-            bodega.nombre = bodega_inet['nombre']
-            bodega.save(update_fields=['nombre'])
-        objeto = Inventario.objects.create(nombre=form.cleaned_data['nombre'], bodega=bodega, creado_por=request.user)
+        bodegas: list[Bodega] = []
+        for datos_bodega in validadas:
+            bodega, _ = Bodega.objects.get_or_create(codigo=datos_bodega['codigo'],
+                                                      defaults={'nombre': datos_bodega['nombre']})
+            if not bodega.activa:
+                transaction.set_rollback(True)
+                return JsonResponse({'error': 'Bodega desactivada.'}, status=409)
+            if bodega.nombre != datos_bodega['nombre']:
+                bodega.nombre = datos_bodega['nombre']
+                bodega.save(update_fields=['nombre'])
+            bodegas.append(bodega)
+        objeto = Inventario.objects.create(nombre=form.cleaned_data['nombre'],
+                                            bodega=bodegas[0], creado_por=request.user)
+        objeto.bodegas.set(bodegas)
     return JsonResponse({'id': str(objeto.public_id)}, status=201)
 
 
@@ -687,10 +715,13 @@ def asignar(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
             return JsonResponse({'error': 'Inventario cerrado.'}, status=409)
         if form.cleaned_data['dispositivo']:
             dispositivo = TokenMovil.objects.filter(public_id=form.cleaned_data['dispositivo'], activo=True,
+                                                     inventario=inventario,
                                                      usuario__is_active=True).select_related('usuario').first()
             usuario = dispositivo.usuario if dispositivo else None
         else:
             usuario = get_user_model().objects.filter(username=form.cleaned_data['usuario'], is_active=True).first()
+            if usuario is not None and TokenMovil.objects.filter(usuario=usuario).exclude(inventario=inventario).exists():
+                return JsonResponse({'error': 'Capturador asociado a otro inventario.'}, status=409)
         if usuario is None or not usuario.has_perm('inventario.contar_inventario'):
             return JsonResponse({'error': 'Contador no disponible.'}, status=400)
         codigo_zona = form.cleaned_data['zona'].strip()
@@ -732,15 +763,17 @@ def detalle(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
     denegado = _acceso(request, 'supervisar_inventario')
     if denegado:
         return denegado
-    inventario = Inventario.objects.filter(public_id=inventario_id).first()
+    inventario = Inventario.objects.select_related('bodega').prefetch_related('bodegas').filter(
+        public_id=inventario_id).first()
     if inventario is None:
         return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
     turnos = inventario.asignaciones.select_related('ubicacion', 'zona', 'usuario',
                                                      'usuario__capturador_inventario').order_by('tipo')
     return JsonResponse({'id': str(inventario.public_id), 'nombre': inventario.nombre, 'estado': inventario.estado,
-                         'bodega': inventario.bodega.codigo, 'bodega_nombre': inventario.bodega.nombre,
+                          'bodega': inventario.bodega.codigo, 'bodega_nombre': inventario.bodega.nombre,
+                          'bodegas': [{'codigo': b.codigo, 'nombre': b.nombre} for b in inventario.bodegas.all()],
                          'creado_en': inventario.creado_en.isoformat(),
-                         'asignaciones': [{'id': str(t.public_id), 'zona': t.zona.codigo if t.zona_id else (t.ubicacion.zona.codigo if t.ubicacion_id else 'Todas'),
+                          'asignaciones': [{'id': str(t.public_id), 'zona': t.zona.codigo if t.zona_id else (t.ubicacion.zona.codigo if t.ubicacion_id else 'Todas'),
                                            'tipo': t.tipo, 'usuario': _nombre_contador(t.usuario),
                                            'capturador': str(t.usuario.capturador_inventario.public_id)
                                            if getattr(t.usuario, 'capturador_inventario', None) else None,

@@ -133,25 +133,25 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
             <div class="mt-6 border-b border-line">
               <div class="flex gap-2" role="tablist" aria-label="Secciones de inventario">
                 <button id="tab-inventarios" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="vista-inventarios" tabindex="0">Inventarios</button>
-                <button id="tab-capturadores" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="vista-capturadores" tabindex="-1">Capturadores <span id="tab-capturadores-count" class="user-tab-count">0</span></button>
+                <button id="tab-capturadores" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="vista-capturadores" tabindex="-1" disabled>Capturadores <span id="tab-capturadores-count" class="user-tab-count">0</span></button>
               </div>
             </div>
 
             <section id="vista-inventarios" class="mt-6" role="tabpanel" aria-labelledby="tab-inventarios">
-              <div class="grid items-start gap-5 xl:grid-cols-[minmax(19rem,23rem)_minmax(0,1fr)]">
-                <aside class="card overflow-hidden" aria-label="Lista de inventarios">
-                  <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-                    <h3 class="card-title">Inventarios</h3>
-                    <span id="inventory-count" class="chip chip-neutral">0</span>
+              <div class="space-y-5">
+                <div class="card flex flex-wrap items-end gap-3 p-4 md:p-5">
+                  <div class="min-w-0 flex-1 basis-full sm:basis-80">
+                    <label class="field-label" for="inventory-select">Seleccionar inventario</label>
+                    <select id="inventory-select" class="field w-full">
+                      <option value="">Selecciona un inventario</option>
+                    </select>
                   </div>
-                  <ul id="inventory-list" class="max-h-[28rem] overflow-y-auto p-2"></ul>
-                  <p id="inventory-empty" class="px-4 py-6 text-center text-sm text-ink-muted" hidden>Todavía no hay inventarios. Crea el primero para empezar.</p>
-                  <div id="inventory-more" class="border-t border-line px-4 py-3" hidden>
-                    <button id="more-inventories" class="btn btn-secondary btn-sm w-full" type="button">Cargar más</button>
-                  </div>
-                </aside>
+                  <span id="inventory-count" class="chip chip-neutral mb-2" aria-label="Inventarios cargados">0</span>
+                  <button id="more-inventories" class="btn btn-secondary btn-sm" type="button" hidden>Cargar más</button>
+                  <p id="inventory-empty" class="w-full text-sm text-ink-muted" hidden>Todavía no hay inventarios. Crea el primero para empezar.</p>
+                </div>
 
-                <article id="inventory-detail" class="card min-w-0 p-5 md:p-6" aria-label="Detalle del inventario">
+                <article id="inventory-detail" class="card min-w-0 w-full p-5 md:p-6" aria-label="Detalle del inventario">
                   <div id="detail-empty" class="py-12 text-center">
                     <p class="text-sm font-medium text-ink">Selecciona un inventario</p>
                     <p class="mt-1 text-sm text-ink-muted">Verás sus conteos, la configuración de cada capturador y el análisis A/B.</p>
@@ -200,13 +200,10 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
             </section>
 
             <section id="vista-capturadores" class="mt-6" role="tabpanel" aria-labelledby="tab-capturadores" hidden>
-              <div class="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h3 class="card-title">Capturadores</h3>
-                  <p class="card-subtitle">Genera el QR junto al nombre del operador, también para volver a vincularlo. «Vinculación emitida» no confirma que la app siga vinculada: el equipo puede haberse desvinculado localmente.</p>
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                  <p class="card-subtitle max-w-3xl">Genera el QR junto al nombre del operador, también para volver a vincularlo. «Vinculación emitida» no confirma que la app siga vinculada: el equipo puede haberse desvinculado localmente.</p>
+                  <button id="open-device-modal" class="btn btn-primary" type="button">Registrar capturador</button>
                 </div>
-                <button id="open-device-modal" class="btn btn-primary" type="button">Registrar capturador</button>
-              </div>
 
               <div class="card mt-4 overflow-hidden">
                 <div class="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
@@ -224,17 +221,18 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
       </div>
     </div>
 
-    <Modal id="modal-inventario" title="Nuevo inventario" description="Elige la bodega del maestro de I-NET y nombra el ciclo de conteo.">
+    <Modal id="modal-inventario" title="Nuevo inventario" description="Selecciona las bodegas para consultar el stock del sistema; el conteo no se divide por bodega.">
       <form id="create-inventory" class="space-y-4">
         <div>
           <label class="field-label" for="inventory-name">Nombre del inventario</label>
           <input id="inventory-name" name="nombre" class="field" maxlength="120" required />
         </div>
         <div>
-          <label class="field-label" for="inventory-warehouse">Bodega de I-NET</label>
-          <select id="inventory-warehouse" name="bodega" class="field" required>
+          <label class="field-label" for="inventory-warehouse">Bodegas de I-NET para stock</label>
+          <select id="inventory-warehouse" name="bodegas" class="field min-h-40" multiple size="6" required aria-describedby="inventory-warehouse-hint">
             <option value="">Cargando bodegas…</option>
           </select>
+          <p id="inventory-warehouse-hint" class="mt-1 text-sm text-ink-subtle">En móvil, toca las bodegas que necesitas; en escritorio usa Ctrl o ⌘. La selección no crea turnos por bodega.</p>
         </div>
         <div class="flex flex-wrap justify-end gap-2 pt-2">
           <button id="close-inventory-modal" class="btn btn-secondary" type="button">Cancelar</button>
@@ -243,7 +241,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
       </form>
     </Modal>
 
-    <Modal id="modal-device" title="Registrar capturador" description="Asigna el inventario, la zona y el tipo de conteo: el equipo recibirá esa configuración por QR y no la escribe.">
+    <Modal id="modal-device" title="Registrar capturador" description="El equipo pertenecerá únicamente al inventario seleccionado. Define zona y tipo para vincularlo mediante QR.">
       <form id="create-device" class="space-y-4">
         <div>
           <label class="field-label" for="device-name">Nombre del operador</label>
@@ -251,7 +249,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
         </div>
         <div>
           <label class="field-label" for="device-inventory">Inventario</label>
-          <select id="device-inventory" name="inventario" class="field">
+          <select id="device-inventory" name="inventario" class="field" required disabled>
             <option value="">Cargando inventarios…</option>
           </select>
         </div>

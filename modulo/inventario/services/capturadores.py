@@ -16,14 +16,14 @@ def huella(valor: str) -> str:
 
 
 @transaction.atomic
-def crear_capturador(nombre: str) -> TokenMovil:
+def crear_capturador(nombre: str, inventario: Inventario) -> TokenMovil:
     identificador = secrets.token_hex(16)
     usuario = get_user_model().objects.create_user(username=f'capturador_{identificador}')
     usuario.set_unusable_password()
     usuario.save(update_fields=['password'])
     usuario.user_permissions.add(Permission.objects.get(content_type__app_label='inventario',
                                                         codename='contar_inventario'))
-    return TokenMovil.objects.create(nombre=nombre, usuario=usuario,
+    return TokenMovil.objects.create(nombre=nombre, usuario=usuario, inventario=inventario,
                                      token_hash=huella(secrets.token_urlsafe(48)))
 
 
@@ -32,7 +32,7 @@ def identificar_capturador(token: str) -> TokenMovil | None:
         return None
     dispositivo = TokenMovil.objects.filter(token_hash=huella(token), activo=True,
                                             usuario__is_active=True).select_related('usuario').first()
-    if dispositivo is None or dispositivo.usuario_id is None:
+    if dispositivo is None or dispositivo.usuario_id is None or dispositivo.inventario_id is None:
         return None
     return dispositivo if secrets.compare_digest(dispositivo.token_hash, huella(token)) else None
 
@@ -41,11 +41,14 @@ def identificar_capturador(token: str) -> TokenMovil | None:
 def vincular_capturador(codigo: str) -> tuple[TokenMovil, str] | None:
     if not 40 <= len(codigo) <= 128:
         return None
-    dispositivo = TokenMovil.objects.select_for_update().filter(vinculacion_hash=huella(codigo), activo=True,
+    dispositivo = TokenMovil.objects.select_for_update(of=('self',)).filter(vinculacion_hash=huella(codigo), activo=True,
                                                                  vinculacion_vence__gt=timezone.now(),
                                                                  vinculacion_asignacion__isnull=False,
-                                                                 usuario__is_active=True).first()
+                                                                 usuario__is_active=True).select_related(
+                                                                     'vinculacion_asignacion').first()
     if dispositivo is None or dispositivo.usuario_id is None:
+        return None
+    if dispositivo.inventario_id != dispositivo.vinculacion_asignacion.inventario_id:
         return None
     if not secrets.compare_digest(dispositivo.vinculacion_hash or '', huella(codigo)):
         return None
@@ -68,10 +71,12 @@ def generar_vinculacion(public_id: UUID, inventario_id: UUID,
     reinstalar la app); el anterior queda invalidado y el nuevo vence en 10
     minutos y es de un solo uso.
     """
-    dispositivo = TokenMovil.objects.select_for_update().filter(public_id=public_id, activo=True,
-                                                                 usuario__isnull=False,
-                                                                 usuario__is_active=True).first()
+    dispositivo = TokenMovil.objects.select_for_update(of=('self',)).filter(public_id=public_id, activo=True,
+                                                                  usuario__isnull=False,
+                                                                  usuario__is_active=True).select_related('inventario').first()
     if dispositivo is None:
+        return None
+    if dispositivo.inventario_id is None or dispositivo.inventario.public_id != inventario_id:
         return None
     turnos = Asignacion.objects.filter(usuario=dispositivo.usuario, inventario__public_id=inventario_id,
                                         inventario__estado=Inventario.Estado.ABIERTO,

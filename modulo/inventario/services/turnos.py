@@ -8,7 +8,7 @@ zona y tipo de conteo. Estas reglas no deben relajarse.
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 
-from modulo.inventario.models import Asignacion, Inventario, Zona
+from modulo.inventario.models import Asignacion, Inventario, TokenMovil, Zona
 
 
 class ErrorTurno(Exception):
@@ -51,12 +51,16 @@ def _turnos_del_inventario(inventario: Inventario) -> list[Asignacion]:
     return list(Asignacion.objects.filter(inventario=inventario).select_related('zona'))
 
 
+@transaction.atomic
 def asignar_turno(inventario: Inventario, usuario: object, tipo: str, codigo_zona: str) -> Asignacion:
     """Asigna un turno a un capturador respetando el alcance de zonas y tipos.
 
     ``codigo_zona`` vacío crea un turno global (histórico); los capturadores
     exigen siempre zona porque el análisis compara dentro de la misma zona.
     """
+    dispositivo = TokenMovil.objects.select_for_update().filter(usuario=usuario).first()
+    if dispositivo is not None and dispositivo.inventario_id != inventario.pk:
+        raise ErrorTurno('El capturador pertenece a otro inventario.')
     existentes = _turnos_del_inventario(inventario)
     if codigo_zona:
         otras = [e for e in existentes if e.zona_id is None or e.zona.codigo != codigo_zona]

@@ -1,9 +1,11 @@
+import importlib
 import json
 import uuid
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import Mock, patch
 
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase, override_settings
@@ -40,6 +42,12 @@ class InventarioApiTests(TestCase):
     def assign(self, user: object, tipo: str) -> Asignacion:
         return Asignacion.objects.create(inventario=self.inventario, ubicacion=self.ubicacion, usuario=user, tipo=tipo)
 
+    def create_device(self, nombre: str = 'Equipo', inventario: Inventario | None = None) -> dict[str, object]:
+        response = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
+                             {'nombre': nombre, 'inventario': str((inventario or self.inventario).public_id)})
+        self.assertEqual(response.status_code, 201)
+        return response.json()
+
     @override_settings(INVENTARIO_APP_TOKEN='a' * 48,
                        CACHES={'api_rate_limit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
     def test_vinculacion_capturador_turnos_aislamiento_y_revocacion(self) -> None:
@@ -47,7 +55,7 @@ class InventarioApiTests(TestCase):
         url = '/api/v1/inventarios/capturadores/crear/'
         self.assertEqual(Client().post(url, json.dumps({'nombre': 'Equipo'}), content_type='application/json').status_code, 401)
         self.assertEqual(mobile.post(url, json.dumps({'nombre': 'Equipo'}), content_type='application/json').status_code, 403)
-        created = self.post(self.supervisor, url, {'nombre': 'Equipo'})
+        created = self.post(self.supervisor, url, {'nombre': 'Equipo', 'inventario': str(self.inventario.public_id)})
         self.assertEqual(created.status_code, 201)
         device_id = created.json()['id']
         device = TokenMovil.objects.get(public_id=device_id)
@@ -111,8 +119,9 @@ class InventarioApiTests(TestCase):
         client.force_login(self.supervisor)
         self.assertEqual(client.get(f'/api/v1/inventarios/{self.inventario.public_id}/')
                          .json()['asignaciones'][0]['usuario'], 'Equipo')
-        other = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/', {'nombre': 'Otro'})
         other_inventory = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        other = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
+                          {'nombre': 'Otro', 'inventario': str(other_inventory.public_id)})
         self.assertEqual(self.post(self.supervisor, f'/api/v1/inventarios/{other_inventory.public_id}/asignar/',
                                    {'dispositivo': other.json()['id'], 'tipo': 'unico', 'zona': 'Z2'}).status_code, 201)
         other_qr = self.post(self.supervisor, f"/api/v1/inventarios/capturadores/{other.json()['id']}/qr/",
@@ -135,7 +144,9 @@ class InventarioApiTests(TestCase):
         self.assertEqual(mobile.post(sync, json.dumps({'eventos': [event]}),
                                      content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {other_pair}').status_code, 404)
         self.assertEqual(mobile.post(sync, json.dumps({'eventos': [event]}),
-                                     content_type='application/json', **headers).json()['confirmados'], [event['evento']])
+                                      content_type='application/json', **headers).json()['confirmados'], [event['evento']])
+        resultado = client.get(f'/api/v1/inventarios/{self.inventario.public_id}/').json()['resultados'][0]
+        self.assertEqual(resultado['contador_unico'], 'Equipo')
         self.assertEqual(self.post(self.supervisor, f'/api/v1/inventarios/capturadores/{device_id}/revocar/', {}).status_code, 200)
         self.assertEqual(mobile.get(listing, **headers).status_code, 401)
         self.assertEqual(mobile.get(own_config, **headers).status_code, 401)
@@ -143,8 +154,7 @@ class InventarioApiTests(TestCase):
                                      content_type='application/json', **headers).status_code, 401)
 
     def test_ficha_de_capturador_expone_la_configuracion(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         turno = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         client = Client()
@@ -163,12 +173,15 @@ class InventarioApiTests(TestCase):
         self.assertEqual(configuracion['tipo_nombre'], 'Parte A')
         self.assertEqual(configuracion['inventario'], str(self.inventario.public_id))
         self.assertEqual(configuracion['turno'], turno['id'])
+        self.assertEqual(ficha['inventario'], str(self.inventario.public_id))
+        self.assertEqual(client.get('/api/v1/inventarios/capturadores/?inventario=invalido').status_code, 400)
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        self.assertEqual(client.get(f'/api/v1/inventarios/capturadores/?inventario={otro.public_id}')
+                         .json()['capturadores'], [])
 
     def test_qr_por_turno_rechaza_un_turno_ajeno(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
-        otro = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                         {'nombre': 'Otro'}).json()['id']
+        device = self.create_device()['id']
+        otro = self.create_device('Otro')['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         turno = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         ajeno = self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z1'}).json()
@@ -185,16 +198,14 @@ class InventarioApiTests(TestCase):
                                                               'asignacion': 'no-uuid'}).status_code, 400)
 
     def test_reconfigurar_turno_zona_tipo_y_conflictos(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         a = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         route = f'/api/v1/inventarios/asignaciones/{a["id"]}/turno/'
         # Solo el supervisor reconfigura.
         self.assertEqual(self.post(self.a, route, {'zona': 'Z2', 'tipo': 'a'}).status_code, 403)
         # Cambiar el tipo a uno ya usado en la misma zona es un conflicto.
-        otro = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                         {'nombre': 'Otro'}).json()['id']
+        otro = self.create_device('Otro')['id']
         b = self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z1'}).json()
         self.assertEqual(self.post(self.supervisor, route, {'zona': 'Z1', 'tipo': 'b'}).status_code, 409)
         # Un conteo único no puede compartir zona con otro turno.
@@ -217,8 +228,7 @@ class InventarioApiTests(TestCase):
     @override_settings(INVENTARIO_APP_TOKEN='d' * 48,
                        CACHES={'api_rate_limit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
     def test_configuracion_movil_incluye_nombres_de_la_configuracion(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         turno = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         qr_url = f'/api/v1/inventarios/capturadores/{device}/qr/'
@@ -242,8 +252,7 @@ class InventarioApiTests(TestCase):
         self.assertEqual(datos['turnos'][0]['id'], turno['id'])
 
     def test_eliminar_capturador_exige_supervisor_y_libera_su_historial(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         turno = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         eliminar = f'/api/v1/inventarios/capturadores/{device}/eliminar/'
@@ -268,8 +277,7 @@ class InventarioApiTests(TestCase):
         self.assertFalse(Asignacion.objects.filter(public_id=creado['turno']['id']).exists())
 
     def test_capturador_con_conteos_no_se_elimina(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         turno = self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).json()
         evento = {'evento': str(uuid.uuid4()), 'zona': 'Z1', 'ubicacion': 'U1',
@@ -306,13 +314,80 @@ class InventarioApiTests(TestCase):
         self.assertEqual(choque.status_code, 409)
         self.assertIn('Parte A', choque.json()['error'])
         self.assertEqual(TokenMovil.objects.count(), antes)
-        # Sin inventario solo se registra el equipo.
-        sin_turno = self.post(self.supervisor, url, {'nombre': 'Solo'})
+        # Sin inventario no se registra; sin turno conserva su inventario fijo.
+        self.assertEqual(self.post(self.supervisor, url, {'nombre': 'Solo'}).status_code, 400)
+        sin_turno = self.post(self.supervisor, url, {'nombre': 'Solo', 'inventario': inventario})
         self.assertEqual(sin_turno.status_code, 201)
         self.assertNotIn('turno', sin_turno.json())
+        self.assertEqual(TokenMovil.objects.get(public_id=sin_turno.json()['id']).inventario, self.inventario)
         self.assertFalse(Asignacion.objects.filter(
             usuario__username__startswith='capturador_',
             usuario__capturador_inventario__nombre='Solo').exists())
+
+    def test_capturador_no_puede_asignarse_a_otro_inventario(self) -> None:
+        device = self.create_device()['id']
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        ruta = f'/api/v1/inventarios/{otro.public_id}/asignar/'
+        respuesta = self.post(self.supervisor, ruta, {'dispositivo': device, 'tipo': 'unico', 'zona': 'Z1'})
+        self.assertEqual(respuesta.status_code, 400)
+        usuario = TokenMovil.objects.get(public_id=device).usuario
+        self.assertEqual(self.post(self.supervisor, ruta, {'usuario': usuario.username,
+                                                         'tipo': 'unico', 'zona': 'Z1'}).status_code, 409)
+        self.assertEqual(self.post(self.supervisor, f'/api/v1/inventarios/capturadores/{device}/qr/',
+                                   {'inventario': str(otro.public_id)}).status_code, 409)
+        self.assertFalse(Asignacion.objects.filter(inventario=otro, usuario=usuario).exists())
+
+    def test_token_de_equipo_no_accede_a_turnos_historicos_ajenos(self) -> None:
+        dispositivo = TokenMovil.objects.create(nombre='Equipo', usuario=self.a, inventario=self.inventario,
+                                                token_hash=huella('x' * 48))
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        turno = Asignacion.objects.create(inventario=otro, usuario=self.a, zona=self.zona, tipo='a')
+        mobile = Client()
+        headers = {'HTTP_AUTHORIZATION': f"Bearer {'x' * 48}"}
+        self.assertEqual(mobile.get('/api/v1/inventarios/movil/', **headers).json()['inventarios'], [])
+        self.assertEqual(mobile.get(f'/api/v1/inventarios/movil/{otro.public_id}/configuracion/',
+                                    **headers).status_code, 404)
+        sync = f'/api/v1/inventarios/movil/asignaciones/{turno.public_id}/sincronizar/'
+        evento = {'evento': str(uuid.uuid4()), 'zona': 'Z', 'ubicacion': 'U',
+                  'producto': 'SKU1', 'cantidad': '1'}
+        self.assertEqual(mobile.post(sync, json.dumps({'eventos': [evento]}),
+                                     content_type='application/json', **headers).status_code, 404)
+        self.assertEqual(mobile.post(
+            f'/api/v1/inventarios/movil/asignaciones/{turno.public_id}/finalizar/',
+            content_type='application/json', **headers).status_code, 404)
+        self.assertFalse(Conteo.objects.filter(asignacion=turno).exists())
+        self.assertIsNone(dispositivo.vinculacion_asignacion_id)
+
+    def test_migracion_revoca_multinventario_sin_borrar_conteos(self) -> None:
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        primero = Asignacion.objects.create(inventario=self.inventario, usuario=self.a,
+                                            zona=self.zona, tipo='a')
+        Asignacion.objects.create(inventario=otro, usuario=self.a, zona=self.zona, tipo='a')
+        Conteo.objects.create(asignacion=primero, ubicacion=self.ubicacion,
+                              producto_codigo='SKU1', cantidad=1)
+        dispositivo = TokenMovil.objects.create(nombre='Equipo anterior', usuario=self.a,
+                                                token_hash=huella('token-anterior'))
+        migracion = importlib.import_module('modulo.inventario.migrations.0007_tokenmovil_inventario')
+        migracion.vincular_inventarios(django_apps, None)
+        dispositivo.refresh_from_db()
+        self.assertFalse(dispositivo.activo)
+        self.assertIsNone(dispositivo.inventario_id)
+        self.assertEqual(Conteo.objects.filter(asignacion=primero).count(), 1)
+
+    def test_migracion_vincula_inventario_unico_y_revoca_sin_turnos(self) -> None:
+        Asignacion.objects.create(inventario=self.inventario, usuario=self.a, zona=self.zona, tipo='a')
+        equipo = TokenMovil.objects.create(nombre='Con turno', usuario=self.a,
+                                           token_hash=huella('anterior-a'))
+        sin_turno = TokenMovil.objects.create(nombre='Sin turno', usuario=self.b,
+                                              token_hash=huella('anterior-b'))
+        migracion = importlib.import_module('modulo.inventario.migrations.0007_tokenmovil_inventario')
+        migracion.vincular_inventarios(django_apps, None)
+        equipo.refresh_from_db()
+        sin_turno.refresh_from_db()
+        self.assertEqual(equipo.inventario, self.inventario)
+        self.assertTrue(equipo.activo)
+        self.assertFalse(sin_turno.activo)
+        self.assertIsNone(sin_turno.inventario_id)
 
     def test_importar_catalogo_movil_exige_token_de_equipo(self) -> None:
         """La importación desde I-NET se hace desde la app, no desde la web."""
@@ -324,8 +399,7 @@ class InventarioApiTests(TestCase):
                 HTTP_AUTHORIZATION=f'Bearer {"a" * 48}',
             )
         self.assertEqual(aplicacion.status_code, 401)
-        creado = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()
+        creado = self.create_device()
         token = 'k' * 48
         TokenMovil.objects.filter(public_id=creado['id']).update(token_hash=huella(token))
         client = Client(enforce_csrf_checks=True)
@@ -355,13 +429,11 @@ class InventarioApiTests(TestCase):
         self.assertEqual(self.post(self.supervisor, url, {**body, 'usuario': ''}).status_code, 400)
 
     def test_capturador_exige_zona_y_no_mezcla_zonas(self) -> None:
-        device = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                           {'nombre': 'Equipo'}).json()['id']
+        device = self.create_device()['id']
         url = f'/api/v1/inventarios/{self.inventario.public_id}/asignar/'
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a'}).status_code, 400)
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': device, 'tipo': 'a', 'zona': 'Z1'}).status_code, 201)
-        otro = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',
-                         {'nombre': 'Otro'}).json()['id']
+        otro = self.create_device('Otro')['id']
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z2'}).status_code, 409)
         self.assertEqual(self.post(self.supervisor, url, {'dispositivo': otro, 'tipo': 'b', 'zona': 'Z1'}).status_code, 201)
         self.assertEqual(Zona.objects.filter(codigo='Z1', bodega=self.bodega).count(), 1)
@@ -388,7 +460,12 @@ class InventarioApiTests(TestCase):
         detail = f'/api/v1/inventarios/{self.inventario.public_id}/'
         client = Client()
         client.force_login(self.supervisor)
-        self.assertEqual(client.get(detail).json()['resultados'][0]['estado'], 'pendiente')
+        resultado = client.get(detail).json()['resultados'][0]
+        self.assertEqual(resultado['estado'], 'pendiente')
+        self.assertEqual(resultado['descripcion'], 'Prueba')
+        self.assertEqual(resultado['contador_a'], self.a.username)
+        self.assertEqual(resultado['contador_b'], self.b.username)
+        self.assertIsNone(resultado['contador_unico'])
         self.assertEqual(self.post(self.supervisor, f'{detail}cerrar/', {}).status_code, 409)
         for turno, user in ((a, self.a), (b, self.b)):
             self.assertEqual(self.post(user, f'/api/v1/inventarios/asignaciones/{turno.public_id}/finalizar/', {}).status_code, 200)
@@ -397,6 +474,8 @@ class InventarioApiTests(TestCase):
         self.assertEqual(client.get(detail).json()['resultados'][0]['estado'], 'diferencia')
         self.assertEqual(self.post(self.a, f'/api/v1/inventarios/asignaciones/{a.public_id}/sincronizar/',
                                    {'eventos': [{'evento': str(uuid.uuid4()), 'producto': 'SKU1', 'cantidad': '1'}]}).status_code, 409)
+        ProductoSnapshot.objects.filter(codigo='SKU1').delete()
+        self.assertEqual(client.get(detail).json()['resultados'][0]['descripcion'], '')
 
     def test_solo_conteo_coincide_y_ausencia_en_b_es_faltante(self) -> None:
         solo = self.assign(self.a, 'unico')
@@ -430,6 +509,33 @@ class InventarioApiTests(TestCase):
         self.assertEqual(client.post(url, json.dumps({
             'nombre': 'Sin CSRF', 'bodega': '1',
         }), content_type='application/json').status_code, 403)
+
+    @patch('modulo.inventario.views.api.buscar_bodega')
+    def test_varias_bodegas_para_stock_no_dividen_el_conteo(self, buscar: Mock) -> None:
+        buscar.side_effect = lambda codigo: {'codigo': codigo, 'nombre': f'Bodega {codigo}'}
+        url = '/api/v1/inventarios/crear/'
+        datos = {'nombre': 'Ciclo múltiple', 'bodegas': ['01', '02']}
+        self.assertEqual(self.post(self.supervisor, url, {**datos, 'bodegas': []}).status_code, 400)
+        self.assertEqual(self.post(self.supervisor, url, {**datos, 'bodegas': ['01', '01']}).status_code, 400)
+        creado = self.post(self.supervisor, url, datos)
+        self.assertEqual(creado.status_code, 201)
+        inventario = Inventario.objects.get(public_id=creado.json()['id'])
+        self.assertEqual(set(inventario.bodegas.values_list('codigo', flat=True)), {'01', '02'})
+        cliente = Client()
+        cliente.force_login(self.supervisor)
+        detalle = cliente.get(f'/api/v1/inventarios/{inventario.public_id}/').json()
+        self.assertEqual({b['codigo'] for b in detalle['bodegas']}, {'01', '02'})
+        self.assertEqual(Inventario.objects.filter(pk=inventario.pk).count(), 1)
+        asignado = self.post(self.supervisor, f'/api/v1/inventarios/{inventario.public_id}/asignar/',
+                             {'usuario': self.a.username, 'tipo': 'unico', 'zona': 'Z1'})
+        self.assertEqual(asignado.status_code, 201)
+        self.assertEqual(Asignacion.objects.filter(inventario=inventario).count(), 1)
+
+    def test_migracion_bodegas_stock_preserva_inventario_anterior(self) -> None:
+        migracion = importlib.import_module('modulo.inventario.migrations.0008_inventario_bodegas')
+        migracion.asociar_bodegas(django_apps, Mock(connection=Mock(alias='default')))
+        self.assertEqual(list(self.inventario.bodegas.values_list('codigo', flat=True)), ['01'])
+        self.assertEqual(self.inventario.bodega, self.bodega)
 
     def test_sincronizacion_todo_o_nada_y_codigo_barra_ambiguo(self) -> None:
         turno = self.assign(self.a, 'unico')
@@ -506,6 +612,10 @@ class InventarioApiTests(TestCase):
         rows = client.get(f'/api/v1/inventarios/{self.inventario.public_id}/').json()['resultados']
         self.assertEqual({row['ubicacion_codigo']: row['estado'] for row in rows},
                          {'NUEVA': 'coincidente', 'FALTA': 'faltante'})
+        por_ubicacion = {row['ubicacion_codigo']: row for row in rows}
+        self.assertEqual(por_ubicacion['NUEVA']['contador_a'], self.a.username)
+        self.assertEqual(por_ubicacion['NUEVA']['contador_b'], self.b.username)
+        self.assertIsNone(por_ubicacion['FALTA']['contador_b'])
 
     def test_lote_invalido_no_crea_ubicacion(self) -> None:
         a = Asignacion.objects.create(inventario=self.inventario, zona=self.zona, usuario=self.a, tipo='unico')

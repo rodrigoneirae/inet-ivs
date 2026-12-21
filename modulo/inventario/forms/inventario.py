@@ -20,8 +20,20 @@ class UbicacionForm(forms.Form):
 
 
 class InventarioForm(forms.Form):
-    bodega = forms.CharField(max_length=30)
     nombre = forms.CharField(max_length=120)
+
+    def clean(self) -> dict[str, object]:
+        data = super().clean()
+        bodegas = self.data.get('bodegas', self.data.get('bodega'))
+        if isinstance(bodegas, str):
+            bodegas = [bodegas]
+        if (not isinstance(bodegas, list) or not 1 <= len(bodegas) <= 20
+                or any(not isinstance(codigo, str) or not codigo.strip()
+                       or len(codigo.strip()) > 30 for codigo in bodegas)
+                or len({codigo.strip() for codigo in bodegas}) != len(bodegas)):
+            raise forms.ValidationError('Selecciona entre 1 y 20 bodegas distintas.')
+        data['bodegas'] = [codigo.strip() for codigo in bodegas]
+        return data
 
 
 class AsignacionForm(forms.Form):

@@ -10,4 +10,13 @@ test('el contenido de inventario ocupa todo el ancho disponible', () => {
   assert.ok(contenedor.split(' ').includes('w-full'));
   assert.ok(!contenedor.includes('max-w-'));
   assert.ok(!contenedor.includes('mx-auto'));
+  assert.match(pagina, /<select id="inventory-select"/);
+  assert.match(pagina, /id="inventory-detail" class="[^"]*\bw-full\b/);
+  assert.doesNotMatch(pagina, /id="inventory-list"/);
+});
+
+test('Capturadores usa la pestaña como título sin repetir encabezado', () => {
+  assert.match(pagina, /id="tab-capturadores"[^>]*>Capturadores/);
+  assert.doesNotMatch(pagina, /<h3[^>]*>Capturadores<\/h3>/);
+  assert.match(pagina, /id="open-device-modal"[^>]*>Registrar capturador/);
 });

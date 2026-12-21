@@ -19,6 +19,7 @@ let devices = [];
 let analysisTable = null;
 let deviceTable = null;
 let toastTimer = null;
+let detailRequestVersion = 0;
 
 function toast(message, variant = 'info') {
   const element = $('#toast');
@@ -80,6 +81,26 @@ function fechaCorta(iso) {
   const fecha = new Date(iso);
   if (Number.isNaN(fecha.getTime())) return '';
   return fecha.toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function resumenBodegas(inventario) {
+  const bodegas = inventario.bodegas || [];
+  return bodegas.length ? bodegas.map((bodega) => bodega.codigo).join(', ') : inventario.bodega;
+}
+
+function mostrarCantidad(valor) {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  const texto = String(valor);
+  return texto.includes('.') ? texto.replace(/0+$/, '').replace(/\.$/, '') : texto;
+}
+
+function mostrarContadores(fila) {
+  const partes = [
+    ['A', fila.contador_a],
+    ['B', fila.contador_b],
+    ['Único', fila.contador_unico],
+  ];
+  return partes.filter(([, nombre]) => nombre).map(([tipo, nombre]) => `${tipo}: ${nombre}`).join(' · ') || '—';
 }
 
 async function readJson(response, route) {
@@ -149,13 +170,26 @@ async function cargarInventarios(reiniciar = false) {
   renderInventarios();
 }
 
-async function cargarDetalle(id) {
-  selected = await api(`${id}/`);
+async function cargarDetalle(id, { abrirAnalisis = false } = {}) {
+  const version = ++detailRequestVersion;
+  const detail = await api(`${id}/`);
+  if (version !== detailRequestVersion) return;
+  selected = detail;
   renderDetalle();
+  renderInventarios();
+  await cargarCapturadores();
+  if (abrirAnalisis) mostrarAnalisis();
 }
 
 async function cargarCapturadores() {
-  const data = await api('capturadores/');
+  const inventario = selected?.id;
+  if (!inventario) {
+    devices = [];
+    renderCapturadores();
+    return;
+  }
+  const data = await api(`capturadores/?inventario=${encodeURIComponent(inventario)}`);
+  if (selected?.id !== inventario) return;
   devices = data.capturadores;
   renderCapturadores();
 }
@@ -163,32 +197,35 @@ async function cargarCapturadores() {
 /* ------------------------------------------------------------- renders --- */
 
 function renderInventarios() {
-  const lista = $('#inventory-list');
-  lista.replaceChildren();
-  for (const row of inventoryRows) {
-    const item = nodo('li');
-    const activo = selected && selected.id === row.id;
-    const enlace = nodo('button', `w-full rounded-lg p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary${activo ? ' bg-primary-soft' : ''}`);
-    enlace.type = 'button';
-    const titulo = nodo('div', 'flex items-start justify-between gap-2');
-    titulo.append(nodo('span', 'font-medium text-ink', row.nombre));
-    titulo.append(chip(row.estado === 'abierto' ? 'Abierto' : 'Cerrado', row.estado === 'abierto' ? 'chip-success' : 'chip-neutral'));
-    const meta = nodo('p', 'mt-1 text-xs text-ink-subtle', `Bodega ${row.bodega} · ${fechaCorta(row.creado_en)}`);
-    enlace.append(titulo, meta);
-    enlace.addEventListener('click', () => {
-      cargarDetalle(row.id).catch((error) => toast(error.message, 'error'));
-    });
-    item.append(enlace);
-    lista.append(item);
+  const select = $('#inventory-select');
+  select.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Selecciona un inventario';
+  select.append(placeholder);
+  if (selected && !inventoryRows.some((row) => row.id === selected.id)) {
+    const actual = document.createElement('option');
+    actual.value = selected.id;
+    actual.textContent = `${selected.nombre} · Stock: ${resumenBodegas(selected)}`;
+    select.append(actual);
   }
+  for (const row of inventoryRows) {
+    const option = document.createElement('option');
+    option.value = row.id;
+    option.textContent = `${row.nombre} · Stock: ${resumenBodegas(row)} · ${row.estado === 'abierto' ? 'Abierto' : 'Cerrado'} · ${fechaCorta(row.creado_en)}`;
+    select.append(option);
+  }
+  select.value = selected?.id ?? '';
   $('#inventory-count').textContent = String(inventoryRows.length);
   $('#inventory-empty').hidden = inventoryRows.length > 0;
-  $('#inventory-more').hidden = !inventoryHasMore;
+  $('#more-inventories').hidden = !inventoryHasMore;
 }
 
 function renderDetalle() {
   const vacio = $('#detail-empty');
   const contenido = $('#detail-content');
+  $('#tab-capturadores').disabled = !selected;
+  renderCapturadores();
   if (!selected) {
     vacio.hidden = false;
     contenido.hidden = true;
@@ -200,7 +237,7 @@ function renderDetalle() {
   const estado = $('#detail-state');
   estado.textContent = selected.estado === 'abierto' ? 'Abierto' : 'Cerrado';
   estado.className = `chip ${selected.estado === 'abierto' ? 'chip-success' : 'chip-neutral'}`;
-  $('#detail-meta').textContent = `Bodega ${selected.bodega} · ${selected.bodega_nombre} · creado el ${fechaCorta(selected.creado_en)}`;
+  $('#detail-meta').textContent = `Bodegas para stock: ${resumenBodegas(selected)} · creado el ${fechaCorta(selected.creado_en)}`;
   $('#detail-close').hidden = selected.estado !== 'abierto';
   renderTurnos();
   renderAnalisis();
@@ -276,12 +313,15 @@ function renderAnalisis() {
     if (conteos.pendiente) resumen.append(chip(`${conteos.pendiente} pendientes`, 'chip-neutral'));
   }
   $('#analysis-empty').hidden = resultados.length > 0;
-  if (analysisTable) analysisTable.setData(resultados);
+  if (analysisTable) analysisTable.setData(resultados.map((fila) => ({
+    ...fila,
+    contadores: mostrarContadores(fila),
+  })));
 }
 
 function renderCapturadores() {
   if (!deviceTable) return;
-  deviceTable.setData(devices.map((device) => {
+  deviceTable.setData(devices.filter((device) => selected && device.inventario === selected.id).map((device) => {
     const turnos = (device.turnos || []).map((turno) => ({ ...turno, capturador_id: device.id }));
     return {
       ...device,
@@ -305,9 +345,9 @@ function textoBusqueda(device) {
 }
 
 function actualizarContadorCapturadores() {
-  const visibles = deviceTable ? deviceTable.getData('active').length : devices.length;
+  const visibles = deviceTable ? deviceTable.getData('active').length : 0;
   $('#device-count').textContent = String(visibles);
-  $('#tab-capturadores-count').textContent = String(devices.length);
+  $('#tab-capturadores-count').textContent = String(visibles);
 }
 
 function zonasHtml(zonas) {
@@ -465,15 +505,20 @@ async function mostrarQr(resultado) {
 }
 
 function activarPestana(tabActivo, panelActivo) {
-  for (const tab of document.querySelectorAll('[role="tab"]')) {
+  const grupo = document.getElementById(tabActivo).closest('[role="tablist"]');
+  for (const tab of grupo.querySelectorAll('[role="tab"]')) {
     const activo = tab.id === tabActivo;
     tab.classList.toggle('is-active', activo);
     tab.setAttribute('aria-selected', String(activo));
     tab.tabIndex = activo ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    panel.hidden = tab.getAttribute('aria-controls') !== panelActivo;
   }
-  for (const panel of document.querySelectorAll('[role="tabpanel"]')) {
-    panel.hidden = panel.id !== panelActivo;
-  }
+}
+
+function mostrarAnalisis() {
+  activarPestana('tab-analisis', 'panel-analisis');
+  if (analysisTable) analysisTable.redraw(true);
 }
 
 /* ---------------------------------------------------------------- init --- */
@@ -504,9 +549,11 @@ async function init() {
       { title: 'Zona', field: 'zona' },
       { title: 'Ubicación', field: 'ubicacion_codigo' },
       { title: 'Producto', field: 'producto' },
-      { title: 'A', field: 'a' },
-      { title: 'B', field: 'b' },
-      { title: 'Único', field: 'unico' },
+      { title: 'Descripción', field: 'descripcion', minWidth: 220, formatter: 'plaintext' },
+      { title: 'Contó', field: 'contadores', minWidth: 220, formatter: 'plaintext' },
+      { title: 'A', field: 'a', formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'B', field: 'b', formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Único', field: 'unico', formatter: (cell) => mostrarCantidad(cell.getValue()) },
       {
         title: 'Resultado',
         field: 'estado',
@@ -627,33 +674,23 @@ if (document.readyState === 'loading') document.addEventListener?.('DOMContentLo
 else arrancar();
 
 $('#open-inventory-modal').addEventListener('click', () => abrirDialogo('modal-inventario'));
-// El alta del capturador puede incluir su turno: el supervisor elige inventario,
-// zona y tipo en el mismo paso. Si el turno choca con las reglas, la API rechaza
+// El alta del capturador fija el inventario seleccionado y puede incluir su turno.
+// Si el turno choca con las reglas, la API rechaza
 // la operación completa y el equipo no queda creado.
 let deviceTurnoToken = 0;
 
 async function prepararNuevoCapturador() {
+  if (!selected || selected.estado !== 'abierto') {
+    toast('Selecciona primero un inventario abierto.', 'error');
+    return;
+  }
   const select = $('#device-inventory');
   select.replaceChildren();
-  const sinTurno = document.createElement('option');
-  sinTurno.value = '';
-  sinTurno.textContent = 'Sin conteo por ahora';
-  select.append(sinTurno);
-  let abiertos = [];
-  try {
-    const data = await api('?pagina=1&tamano=100');
-    abiertos = data.inventarios.filter((item) => item.estado === 'abierto');
-  } catch (error) {
-    toast(error.message, 'error');
-  }
-  for (const item of abiertos) {
-    const option = document.createElement('option');
-    option.value = item.id;
-    option.textContent = `${item.nombre} · bodega ${item.bodega}`;
-    select.append(option);
-  }
-  if (selected && abiertos.some((item) => item.id === selected.id)) select.value = selected.id;
-  else if (abiertos.length > 0) select.value = abiertos[0].id;
+  const option = document.createElement('option');
+  option.value = selected.id;
+  option.textContent = `${selected.nombre} · bodega ${selected.bodega}`;
+  select.append(option);
+  select.value = selected.id;
   await actualizarTurnoNuevo();
 }
 
@@ -664,15 +701,6 @@ async function actualizarTurnoNuevo() {
   const pista = $('#device-hint');
   const boton = $('#create-device button[type="submit"]');
   const token = (deviceTurnoToken += 1);
-  if (!id) {
-    zona.value = '';
-    zona.readOnly = true;
-    zona.required = false;
-    tipo.disabled = true;
-    boton.disabled = false;
-    pista.textContent = 'Sin inventario: el capturador queda registrado y podrás asignarle su conteo cuando lo necesites.';
-    return;
-  }
   zona.readOnly = false;
   zona.required = true;
   tipo.disabled = false;
@@ -691,6 +719,10 @@ async function actualizarTurnoNuevo() {
 }
 
 $('#open-device-modal').addEventListener('click', () => {
+  if (!selected || selected.estado !== 'abierto') {
+    toast('Selecciona primero un inventario abierto.', 'error');
+    return;
+  }
   prepararNuevoCapturador().catch((error) => toast(error.message, 'error'));
   abrirDialogo('modal-device');
 });
@@ -712,25 +744,39 @@ $('#toast-close').addEventListener('click', () => { $('#toast').hidden = true; }
 $('#more-inventories').addEventListener('click', () => {
   cargarInventarios().catch((error) => toast(error.message, 'error'));
 });
+$('#inventory-select').addEventListener('change', (event) => {
+  const id = event.target.value;
+  if (!id) {
+    detailRequestVersion += 1;
+    selected = null;
+    renderDetalle();
+    return;
+  }
+  cargarDetalle(id, { abrirAnalisis: true }).catch((error) => {
+    renderInventarios();
+    toast(error.message, 'error');
+  });
+});
 
 $('#tab-inventarios').addEventListener('click', () => activarPestana('tab-inventarios', 'vista-inventarios'));
 $('#tab-capturadores').addEventListener('click', () => activarPestana('tab-capturadores', 'vista-capturadores'));
 $('#tab-turnos').addEventListener('click', () => activarPestana('tab-turnos', 'panel-turnos'));
-$('#tab-analisis').addEventListener('click', () => {
-  activarPestana('tab-analisis', 'panel-analisis');
-  if (analysisTable) analysisTable.redraw(true);
-});
+$('#tab-analisis').addEventListener('click', mostrarAnalisis);
 
 $('#create-inventory').addEventListener('submit', async (event) => {
   event.preventDefault();
   const nombre = $('#inventory-name').value.trim();
-  const bodega = $('#inventory-warehouse').value;
+  const bodegas = Array.from($('#inventory-warehouse').selectedOptions || [], (option) => option.value);
+  if (!bodegas.length) {
+    toast('Selecciona al menos una bodega para consultar el stock.', 'error');
+    return;
+  }
   try {
-    const creado = await api('crear/', { nombre, bodega });
+    const creado = await api('crear/', { nombre, bodegas });
     cerrarDialogo('modal-inventario');
     $('#create-inventory').reset();
     await cargarInventarios(true);
-    await cargarDetalle(creado.id);
+    await cargarDetalle(creado.id, { abrirAnalisis: true });
     toast(`Inventario «${nombre}» creado. Registra capturadores con su zona y tipo para empezar.`, 'success');
   } catch (error) {
     toast(error.message, 'error');
@@ -740,13 +786,12 @@ $('#create-inventory').addEventListener('submit', async (event) => {
 $('#create-device').addEventListener('submit', async (event) => {
   event.preventDefault();
   const nombre = $('#device-name').value.trim();
-  const inventario = $('#device-inventory').value;
-  const datos = { nombre };
-  if (inventario) {
-    datos.inventario = inventario;
-    datos.zona = $('#device-zone').value.trim();
-    datos.tipo = $('#device-type').value;
+  if (!selected || selected.estado !== 'abierto') {
+    toast('Selecciona primero un inventario abierto.', 'error');
+    return;
   }
+  const inventario = selected.id;
+  const datos = { nombre, inventario, zona: $('#device-zone').value.trim(), tipo: $('#device-type').value };
   try {
     const creado = await api('capturadores/crear/', datos);
     cerrarDialogo('modal-device');
@@ -756,7 +801,7 @@ $('#create-device').addEventListener('submit', async (event) => {
       toast(`Capturador «${creado.nombre}» registrado con su conteo: zona ${creado.turno.zona} · ${etiquetaTipo(creado.turno.tipo)}. Genera su QR para vincular el equipo.`, 'success');
       if (selected && selected.id === inventario) await cargarDetalle(selected.id);
     } else {
-      toast(`Capturador «${creado.nombre}» registrado sin conteo. Asígnale inventario, zona y tipo cuando lo necesites.`, 'success');
+      toast(`Capturador «${creado.nombre}» registrado en este inventario sin conteo. Asígnale zona y tipo cuando lo necesites.`, 'success');
     }
   } catch (error) {
     toast(error.message, 'error');

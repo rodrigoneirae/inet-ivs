@@ -23,7 +23,7 @@ function textoDe(elemento) {
   return texto;
 }
 
-async function setup() {
+async function setup({ seleccionar = true } = {}) {
   const elementos = new Map();
   const tablas = [];
   const element = selector => {
@@ -39,6 +39,22 @@ async function setup() {
     }
     return elementos.get(selector);
   };
+  for (const pares of [
+    [['tab-inventarios', 'vista-inventarios'], ['tab-capturadores', 'vista-capturadores']],
+    [['tab-turnos', 'panel-turnos'], ['tab-analisis', 'panel-analisis']],
+  ]) {
+    const tabs = pares.map(([id, panel]) => {
+      const tab = element(`#${id}`);
+      tab.id = id;
+      tab.getAttribute = () => panel;
+      tab.classList = { toggle() {} };
+      return tab;
+    });
+    const grupo = { querySelectorAll: () => tabs };
+    for (const tab of tabs) tab.closest = () => grupo;
+  }
+  element('#vista-capturadores').hidden = true;
+  element('#panel-analisis').hidden = true;
   const response = data => ({ ok: true, status: 200,
     headers: { get: () => 'application/json' }, json: async () => data });
   const llamadas = [];
@@ -47,6 +63,7 @@ async function setup() {
       readyState: 'complete',
       querySelector: element,
       querySelectorAll: () => [],
+      getElementById: id => element(`#${id}`),
       documentElement: { classList: { toggle() {}, contains: () => false } },
       createElement: tag => ({ tag, children: [], listeners: {}, value: '',
         append(...children) { this.children.push(...children); },
@@ -79,10 +96,14 @@ async function setup() {
       if (url.includes('/capturadores/') && url.endsWith('/eliminar/')) return response({ eliminado: true });
       if (url.includes('/capturadores/crear/')) return response({ id: 'device-uuid', nombre: 'Equipo' });
       if (url.includes('/capturadores/')) {
-        return response({ capturadores: [{
-          id: 'device-uuid', nombre: 'Equipo', activo: true, vinculado: false,
-          turnos: [{ ...CONFIGURACION, finalizado: false, inventario_estado: 'abierto' }],
-        }] });
+        return response({ capturadores: [
+          {
+            id: 'device-uuid', nombre: 'Equipo', inventario: 'inventario-uuid', activo: true, vinculado: false,
+            turnos: [{ ...CONFIGURACION, finalizado: false, inventario_estado: 'abierto' }],
+          },
+          { id: 'otro-device', nombre: 'Ajeno', inventario: 'otro-inventario', activo: true,
+            vinculado: false, turnos: [] },
+        ] });
       }
       if (url.includes('/asignaciones/') && url.endsWith('/turno/')) {
         return response({ id: 'turno-uuid', zona: 'Z2', tipo: 'a', turnos_movidos: 1 });
@@ -92,7 +113,10 @@ async function setup() {
         return response({ id: 'inventario-uuid', nombre: 'TEST', estado: 'abierto', bodega: '10',
           bodega_nombre: 'Principal', creado_en: '2026-11-17T14:00:00Z',
           asignaciones: [{ id: 'turno-uuid', zona: 'Z1', tipo: 'a', usuario: 'Equipo',
-            capturador: 'device-uuid', finalizado: false }], resultados: [] });
+            capturador: 'device-uuid', finalizado: false }],
+          resultados: [{ zona: 'Z1', ubicacion_codigo: 'U1', producto: 'SKU1',
+            descripcion: 'Jarro cervecero', a: '55.000', b: null, unico: null,
+            contador_a: 'Equipo', contador_b: null, contador_unico: null, estado: 'pendiente' }] });
       }
       if (url.includes('/inventarios/?')) {
         return response({ inventarios: [{ id: 'inventario-uuid', nombre: 'TEST', bodega: '10',
@@ -106,6 +130,10 @@ async function setup() {
     .replace("import QRCode from 'qrcode';", '');
   vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
+  if (seleccionar) {
+    element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
+    await new Promise(resolve => setImmediate(resolve));
+  }
   return { element, llamadas, tablas };
 }
 
@@ -113,19 +141,86 @@ function columna(tabla, titulo) {
   return tabla.options.columns.find((item) => item.title === titulo);
 }
 
-test('la lista de inventarios se pinta con bodega y estado', async () => {
-  const { element } = await setup();
+test('el selector muestra inventarios y carga sus conteos en toda la vista', async () => {
+  const { element, tablas, llamadas } = await setup({ seleccionar: false });
   assert.equal(element('#inventory-count').textContent, '1');
-  assert.match(textoDe(element('#inventory-list')), /TEST/);
-  assert.match(textoDe(element('#inventory-list')), /Bodega 10/);
+  assert.match(textoDe(element('#inventory-select')), /TEST/);
+  assert.match(textoDe(element('#inventory-select')), /Stock: 10/);
   assert.equal(element('#detail-empty').hidden, false);
+  element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#inventory-select').value, 'inventario-uuid');
+  assert.equal(element('#detail-content').hidden, false);
+  assert.equal(element('#tab-capturadores').disabled, false);
+  assert.equal(element('#panel-turnos').hidden, true);
+  assert.equal(element('#panel-analisis').hidden, false);
+  assert.equal(element('#vista-inventarios').hidden, false);
+  assert.ok(llamadas.some(item => item.url.endsWith('/inventarios/inventario-uuid/')));
+  const analisis = tablas.find(item => item.selector === '#analysis-table');
+  assert.equal(analisis.data[0].descripcion, 'Jarro cervecero');
+  assert.equal(columna(analisis, 'Descripción').field, 'descripcion');
+  assert.equal(analisis.data[0].contadores, 'A: Equipo');
+  assert.equal(columna(analisis, 'Contó').formatter, 'plaintext');
+});
+
+test('nuevo inventario envía todas las bodegas elegidas para stock', async () => {
+  const { element, llamadas } = await setup();
+  element('#inventory-name').value = 'Ciclo';
+  element('#inventory-warehouse').selectedOptions = [{ value: '10' }, { value: '20' }];
+  await element('#create-inventory').listeners.submit({ preventDefault() {} });
+  const creacion = llamadas.find((item) => item.url.endsWith('/inventarios/crear/'));
+  assert.deepEqual(JSON.parse(creacion.body), {
+    nombre: 'Ciclo', bodegas: ['10', '20'],
+  });
+});
+
+test('abrir análisis conserva visible el panel padre de inventarios', async () => {
+  const { element } = await setup();
+  element('#vista-inventarios').hidden = false;
+  element('#panel-turnos').hidden = false;
+  element('#panel-analisis').hidden = true;
+  element('#tab-analisis').listeners.click();
+  assert.equal(element('#vista-inventarios').hidden, false);
+  assert.equal(element('#panel-turnos').hidden, true);
+  assert.equal(element('#panel-analisis').hidden, false);
+  element('#tab-capturadores').listeners.click();
+  assert.equal(element('#vista-inventarios').hidden, true);
+  assert.equal(element('#vista-capturadores').hidden, false);
+  element('#tab-inventarios').listeners.click();
+  assert.equal(element('#vista-inventarios').hidden, false);
+  assert.equal(element('#panel-analisis').hidden, false);
+});
+
+test('recargar un inventario no cambia una pestaña elegida manualmente', async () => {
+  const { element } = await setup({ seleccionar: false });
+  element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
+  await new Promise(resolve => setImmediate(resolve));
+  element('#tab-turnos').listeners.click();
+  assert.equal(element('#panel-turnos').hidden, false);
+  element('#detail-close').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#panel-turnos').hidden, false);
+  assert.equal(element('#panel-analisis').hidden, true);
+});
+
+test('el análisis muestra enteros sin ceros decimales y conserva fracciones', async () => {
+  const { tablas } = await setup();
+  const tabla = tablas.find((item) => item.selector === '#analysis-table');
+  for (const titulo of ['A', 'B', 'Único']) {
+    const formato = columna(tabla, titulo).formatter;
+    assert.equal(formato({ getValue: () => '55.000' }), '55');
+    assert.equal(formato({ getValue: () => '12.500' }), '12.5');
+    assert.equal(formato({ getValue: () => null }), '—');
+  }
 });
 
 test('los capturadores se listan con zona, tipo y estado separados', async () => {
-  const { tablas } = await setup();
+  const { tablas, element } = await setup();
   const tabla = tablas.find((item) => item.selector === '#device-table');
   assert.ok(tabla);
   assert.equal(tabla.data.length, 1);
+  assert.equal(element('#tab-capturadores-count').textContent, '1');
   const fila = tabla.data[0];
   assert.equal(fila.nombre, 'Equipo');
   assert.equal(fila.turnos[0].zona, 'Z1');

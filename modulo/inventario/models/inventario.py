@@ -51,6 +51,7 @@ class Inventario(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombre = models.CharField(max_length=120)
     bodega = models.ForeignKey(Bodega, on_delete=models.PROTECT)
+    bodegas = models.ManyToManyField(Bodega, related_name='inventarios', blank=True)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ABIERTO)
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     creado_en = models.DateTimeField(auto_now_add=True)
@@ -132,6 +133,8 @@ class ProductoBarra(models.Model):
 class TokenMovil(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombre = models.CharField(max_length=80)
+    inventario = models.ForeignKey(Inventario, on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name='capturadores')
     token_hash = models.CharField(max_length=128, unique=True)
     usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
                                    related_name='capturador_inventario')
