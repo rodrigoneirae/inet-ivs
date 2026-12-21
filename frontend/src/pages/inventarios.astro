@@ -147,7 +147,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 <article id="inventory-detail" class="card min-w-0 w-full p-5 md:p-6" aria-label="Detalle del inventario">
                   <div id="detail-empty" class="py-12 text-center">
                     <p class="text-sm font-medium text-ink">Selecciona un inventario</p>
-                    <p class="mt-1 text-sm text-ink-muted">Verás sus conteos, la configuración de cada capturador y el análisis A/B.</p>
+                    <p class="mt-1 text-sm text-ink-muted">Verás la configuración de cada capturador, sus conteos y el análisis A/B.</p>
                   </div>
 
                   <div id="detail-content" hidden>
@@ -166,22 +166,12 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
                     <div class="mt-4 border-b border-line">
                        <div class="flex flex-wrap gap-2" role="tablist" aria-label="Detalle del inventario">
-                         <button id="tab-turnos" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-turnos" tabindex="0">Conteos y configuración</button>
-                         <button id="tab-analisis" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-analisis" tabindex="-1">Análisis A/B</button>
+                         <button id="tab-analisis" class="user-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-analisis" tabindex="0">Análisis A/B</button>
                          <button id="tab-capturadores" class="user-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-capturadores" tabindex="-1">Capturadores <span id="tab-capturadores-count" class="user-tab-count">0</span></button>
                       </div>
                     </div>
 
-                    <section id="panel-turnos" class="mt-5" role="tabpanel" aria-labelledby="tab-turnos">
-                      <h4 class="font-semibold text-ink">Conteos configurados</h4>
-                       <p class="mt-1 text-sm text-ink-muted">Los define el registro del capturador: la zona y el tipo se eligen al darlo de alta en la pestaña Capturadores de este inventario.</p>
-                      <ul id="assignments-list" class="mt-3 space-y-3"></ul>
-                      <p id="assignments-empty" class="mt-3 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted" hidden>
-                         Sin conteos. Registra o reconfigura un capturador desde la pestaña Capturadores de este inventario para generar su QR.
-                      </p>
-                    </section>
-
-                    <section id="panel-analisis" class="mt-5" role="tabpanel" aria-labelledby="tab-analisis" hidden>
+                    <section id="panel-analisis" class="mt-5" role="tabpanel" aria-labelledby="tab-analisis">
                       <div id="analysis-summary" class="flex flex-wrap gap-2" aria-live="polite"></div>
                       <div id="analysis-table" class="mt-3" aria-label="Análisis de conteos"></div>
                       <p id="analysis-empty" class="mt-3 rounded-xl border border-dashed border-line bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted" hidden>
@@ -191,7 +181,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 
                     <section id="panel-capturadores" class="mt-5" role="tabpanel" aria-labelledby="tab-capturadores" hidden>
                       <div class="flex flex-wrap items-end justify-between gap-3">
-                        <p class="card-subtitle max-w-3xl">Genera el QR junto al nombre del operador, también para volver a vincularlo. «Vinculación emitida» no confirma que la app siga vinculada: el equipo puede haberse desvinculado localmente.</p>
+                        <p class="card-subtitle max-w-3xl">Cada operador muestra su zona, tipo y estado de conteo. Genera el QR junto a su nombre, también para volver a vincularlo; «Vinculación emitida» no confirma que la app siga vinculada. Aquí también editas la configuración o reabres un turno finalizado.</p>
                         <button id="open-device-modal" class="btn btn-primary" type="button">Registrar capturador</button>
                       </div>
                       <div class="mt-4 overflow-hidden rounded-xl border border-line">

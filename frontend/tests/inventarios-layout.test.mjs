@@ -24,3 +24,12 @@ test('Capturadores usa la pestaña como título sin repetir encabezado', () => {
   assert.doesNotMatch(pagina, /<h3[^>]*>Capturadores<\/h3>/);
   assert.match(pagina, /id="open-device-modal"[^>]*>Registrar capturador/);
 });
+
+test('Capturadores concentra la configuración sin la pestaña duplicada de conteos', () => {
+  assert.doesNotMatch(pagina, /Conteos y configuración/);
+  assert.doesNotMatch(pagina, /id="tab-turnos"/);
+  assert.doesNotMatch(pagina, /id="panel-turnos"/);
+  assert.doesNotMatch(pagina, /id="assignments-list"/);
+  assert.doesNotMatch(pagina, /id="assignments-empty"/);
+  assert.doesNotMatch(pagina, /Conteos configurados/);
+});

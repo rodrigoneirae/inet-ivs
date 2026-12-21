@@ -10,6 +10,9 @@ const TIPOS = [
   { valor: 'unico', etiqueta: 'Conteo único' },
 ];
 
+const CLAVE_INVENTARIO_SESION = 'inet-ivs:inventario-seleccionado';
+const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 let csrf = '';
 let inventoryRows = [];
 let inventoryPage = 1;
@@ -52,13 +55,6 @@ function nodo(tag, clase = '', texto = '') {
   const elemento = document.createElement(tag);
   if (clase) elemento.className = clase;
   if (texto) elemento.textContent = texto;
-  return elemento;
-}
-
-function boton(texto, clase, alPulsar) {
-  const elemento = nodo('button', clase, texto);
-  elemento.type = 'button';
-  elemento.addEventListener('click', alPulsar);
   return elemento;
 }
 
@@ -127,6 +123,22 @@ async function api(path, data) {
 }
 
 /* ---------------------------------------------------------------- datos --- */
+
+function inventarioEnSesion() {
+  try {
+    const id = sessionStorage.getItem(CLAVE_INVENTARIO_SESION) || '';
+    return PATRON_UUID.test(id) ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+function guardarInventarioEnSesion(id) {
+  try {
+    if (id) sessionStorage.setItem(CLAVE_INVENTARIO_SESION, id);
+    else sessionStorage.removeItem(CLAVE_INVENTARIO_SESION);
+  } catch { /* El navegador puede bloquear el almacenamiento de sesión. */ }
+}
 
 async function cargarBodegas() {
   const bodegas = [];
@@ -239,7 +251,6 @@ function renderDetalle() {
   estado.className = `chip ${selected.estado === 'abierto' ? 'chip-success' : 'chip-neutral'}`;
   $('#detail-meta').textContent = `Bodegas para stock: ${resumenBodegas(selected)} · creado el ${fechaCorta(selected.creado_en)}`;
   $('#detail-close').hidden = selected.estado !== 'abierto';
-  renderTurnos();
   renderAnalisis();
 }
 
@@ -277,26 +288,6 @@ function aplicarSugerenciaTurno(turnos, campos) {
   campos.tipo.disabled = !sugerencia.disponible;
   if (campos.boton) campos.boton.disabled = !sugerencia.disponible;
   campos.pista.textContent = sugerencia.pista;
-}
-
-function renderTurnos() {
-  const lista = $('#assignments-list');
-  lista.replaceChildren();
-  const turnos = (selected && selected.asignaciones) || [];
-  for (const turno of turnos) {
-    lista.append(filaTurno({
-      id: turno.id,
-      zona: turno.zona,
-      tipo: turno.tipo,
-      operador: turno.usuario,
-      finalizado: turno.finalizado,
-      capturador: turno.capturador,
-      inventarioId: selected.id,
-      bodega: selected.bodega_nombre ? `${selected.bodega} · ${selected.bodega_nombre}` : selected.bodega,
-      abierto: selected.estado === 'abierto',
-    }));
-  }
-  $('#assignments-empty').hidden = turnos.length > 0;
 }
 
 function renderAnalisis() {
@@ -388,42 +379,6 @@ function accionesHtml(device) {
   }
   partes.push(`<button type="button" class="btn btn-ghost btn-sm whitespace-nowrap text-danger hover:bg-danger/10 hover:text-danger" data-accion="eliminar" data-id="${escapar(device.id)}">Eliminar</button>`);
   return `<div class="flex flex-nowrap items-center gap-1">${partes.join('')}</div>`;
-}
-
-/**
- * Fila de un turno con su configuración (operador, bodega, zona y tipo) y las
- * acciones para emitir el QR o corregir la zona y el tipo.
- */
-function filaTurno({ id, zona, tipo, operador, finalizado, capturador, inventarioId, inventarioNombre, bodega, abierto }) {
-  const item = nodo('li', 'rounded-xl border border-line p-4');
-  const cabecera = nodo('div', 'flex flex-wrap items-start justify-between gap-3');
-  const datos = nodo('div', 'min-w-0');
-  datos.append(nodo('p', 'font-medium text-ink', operador || 'Sin operador'));
-  const configuracion = nodo('p', 'mt-1 text-sm text-ink-muted');
-  configuracion.append(nodo('span', '', `Zona ${zona || '—'}`));
-  configuracion.append(nodo('span', '', ` · ${etiquetaTipo(tipo)}`));
-  if (bodega) configuracion.append(nodo('span', '', ` · Bodega ${bodega}`));
-  datos.append(configuracion);
-  if (inventarioNombre) datos.append(nodo('p', 'mt-1 text-xs text-ink-subtle', `Inventario: ${inventarioNombre}`));
-
-  const acciones = nodo('div', 'flex flex-wrap items-center gap-2');
-  acciones.append(chip(finalizado ? 'Finalizado' : 'Pendiente', finalizado ? 'chip-success' : 'chip-warning'));
-  if (capturador) {
-    acciones.append(boton('Generar QR', 'btn btn-secondary btn-sm', () => {
-      generarQr(capturador, id, inventarioId);
-    }));
-  }
-  if (finalizado && abierto) {
-    acciones.append(boton('Reabrir', 'btn btn-secondary btn-sm', () => {
-      reabrirTurno(id, inventarioId);
-    }));
-  }
-  acciones.append(boton('Editar', 'btn btn-ghost btn-sm', () => {
-    abrirModalTurno({ id, zona, tipo, inventarioId });
-  }));
-  cabecera.append(datos, acciones);
-  item.append(cabecera);
-  return item;
 }
 
 function abrirModalTurno({ id, zona, tipo, inventarioId }) {
@@ -689,6 +644,15 @@ async function init() {
   deviceTable.on('dataFiltered', actualizarContadorCapturadores);
 
   await Promise.all([cargarBodegas(), cargarInventarios(true), cargarCapturadores()]);
+  const recordado = inventarioEnSesion();
+  if (recordado) {
+    try {
+      await cargarDetalle(recordado, { abrirAnalisis: true });
+    } catch (error) {
+      guardarInventarioEnSesion('');
+      toast(error.message, 'error');
+    }
+  }
 }
 
 document.addEventListener?.('DOMContentLoaded', () => {});
@@ -774,13 +738,18 @@ $('#inventory-select').addEventListener('change', (event) => {
   if (!id) {
     detailRequestVersion += 1;
     selected = null;
+    guardarInventarioEnSesion('');
     renderDetalle();
     return;
   }
-  cargarDetalle(id, { abrirAnalisis: true }).catch((error) => {
-    renderInventarios();
-    toast(error.message, 'error');
-  });
+  cargarDetalle(id, { abrirAnalisis: true })
+    .then(() => {
+      if (selected?.id === id) guardarInventarioEnSesion(id);
+    })
+    .catch((error) => {
+      renderInventarios();
+      toast(error.message, 'error');
+    });
 });
 
 $('#tab-capturadores').addEventListener('click', () => {
@@ -788,7 +757,6 @@ $('#tab-capturadores').addEventListener('click', () => {
   activarPestana('tab-capturadores', 'panel-capturadores');
   if (deviceTable) deviceTable.redraw(true);
 });
-$('#tab-turnos').addEventListener('click', () => activarPestana('tab-turnos', 'panel-turnos'));
 $('#tab-analisis').addEventListener('click', mostrarAnalisis);
 
 $('#create-inventory').addEventListener('submit', async (event) => {

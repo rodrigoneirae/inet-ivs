@@ -23,9 +23,11 @@ function textoDe(elemento) {
   return texto;
 }
 
-async function setup({ seleccionar = true, finalizado = false, estado = 'abierto' } = {}) {
+async function setup({ seleccionar = true, finalizado = false, estado = 'abierto', sesion = '' } = {}) {
   const elementos = new Map();
   const tablas = [];
+  const almacenSesion = new Map();
+  if (sesion) almacenSesion.set('inet-ivs:inventario-seleccionado', sesion);
   const element = selector => {
     if (!elementos.has(selector)) {
       elementos.set(selector, {
@@ -40,8 +42,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     return elementos.get(selector);
   };
   for (const pares of [
-    [['tab-turnos', 'panel-turnos'], ['tab-analisis', 'panel-analisis'],
-      ['tab-capturadores', 'panel-capturadores']],
+    [['tab-analisis', 'panel-analisis'], ['tab-capturadores', 'panel-capturadores']],
   ]) {
     const tabs = pares.map(([id, panel]) => {
       const tab = element(`#${id}`);
@@ -70,6 +71,11 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
         addEventListener(type, handler) { this.listeners[type] = handler; } }),
     },
     localStorage: { getItem: () => null, setItem() {} },
+    sessionStorage: {
+      getItem: (key) => almacenSesion.get(key) ?? null,
+      setItem: (key, value) => almacenSesion.set(key, String(value)),
+      removeItem: (key) => almacenSesion.delete(key),
+    },
     matchMedia: () => ({ matches: false }),
     window: { location: { assign() {} } },
     navigator: {},
@@ -111,6 +117,11 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       if (url.includes('/asignaciones/') && url.endsWith('/reabrir/')) {
         return response({ reabierto: true, finalizado: false });
       }
+      if (url.includes('/inventarios/123e4567-e89b-12d3-a456-426614174000/')) {
+        return response({ id: '123e4567-e89b-12d3-a456-426614174000', nombre: 'Recordado',
+          estado: 'abierto', bodega: '10', bodega_nombre: 'Principal',
+          creado_en: '2026-11-17T14:00:00Z', asignaciones: [], resultados: [] });
+      }
       if (url.includes('/inventarios/crear/')) return response({ id: 'inventario-uuid' });
       if (url.includes('/inventarios/inventario-uuid/')) {
         return response({ id: 'inventario-uuid', nombre: 'TEST', estado, bodega: '10',
@@ -137,20 +148,11 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
     await new Promise(resolve => setImmediate(resolve));
   }
-  return { element, llamadas, tablas };
+  return { element, llamadas, tablas, almacenSesion };
 }
 
 function columna(tabla, titulo) {
   return tabla.options.columns.find((item) => item.title === titulo);
-}
-
-function buscarBoton(elemento, texto) {
-  if (elemento.textContent === texto && elemento.listeners?.click) return elemento;
-  for (const hijo of elemento.children || []) {
-    const hallado = buscarBoton(hijo, texto);
-    if (hallado) return hallado;
-  }
-  return null;
 }
 
 async function esperar() {
@@ -170,7 +172,7 @@ test('el selector muestra inventarios y carga sus conteos en toda la vista', asy
   assert.equal(element('#inventory-select').value, 'inventario-uuid');
   assert.equal(element('#detail-content').hidden, false);
   assert.equal(element('#tab-capturadores').disabled, false);
-  assert.equal(element('#panel-turnos').hidden, true);
+  assert.equal(element('#panel-capturadores').hidden, true);
   assert.equal(element('#panel-analisis').hidden, false);
   assert.equal(element('#vista-inventarios').hidden, false);
   assert.ok(llamadas.some(item => item.url.endsWith('/inventarios/inventario-uuid/')));
@@ -192,34 +194,29 @@ test('nuevo inventario envía todas las bodegas elegidas para stock', async () =
   });
 });
 
-test('Capturadores es una pestaña interna del inventario seleccionado', async () => {
+test('Capturadores y Análisis A/B son las pestañas internas del inventario', async () => {
   const { element } = await setup();
   element('#vista-inventarios').hidden = false;
-  element('#panel-turnos').hidden = false;
-  element('#panel-analisis').hidden = true;
-  element('#tab-analisis').listeners.click();
-  assert.equal(element('#vista-inventarios').hidden, false);
-  assert.equal(element('#panel-turnos').hidden, true);
   assert.equal(element('#panel-analisis').hidden, false);
+  assert.equal(element('#panel-capturadores').hidden, true);
   element('#tab-capturadores').listeners.click();
   assert.equal(element('#vista-inventarios').hidden, false);
   assert.equal(element('#panel-capturadores').hidden, false);
   assert.equal(element('#panel-analisis').hidden, true);
-  element('#tab-turnos').listeners.click();
+  element('#tab-analisis').listeners.click();
   assert.equal(element('#panel-capturadores').hidden, true);
-  assert.equal(element('#panel-turnos').hidden, false);
+  assert.equal(element('#panel-analisis').hidden, false);
 });
 
 test('recargar un inventario no cambia una pestaña elegida manualmente', async () => {
   const { element } = await setup({ seleccionar: false });
   element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
   await new Promise(resolve => setImmediate(resolve));
-  element('#tab-turnos').listeners.click();
-  assert.equal(element('#panel-turnos').hidden, false);
+  element('#tab-capturadores').listeners.click();
+  assert.equal(element('#panel-capturadores').hidden, false);
   element('#detail-close').listeners.click();
-  await new Promise(resolve => setImmediate(resolve));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(element('#panel-turnos').hidden, false);
+  await esperar();
+  assert.equal(element('#panel-capturadores').hidden, false);
   assert.equal(element('#panel-analisis').hidden, true);
 });
 
@@ -394,37 +391,58 @@ test('registrar un capturador mantiene la referencia del formulario', async () =
   assert.match(element('#toast-message').textContent, /registrado/);
 });
 
-test('el detalle permite reabrir un turno finalizado y recarga el inventario', async () => {
-  const { element, llamadas } = await setup({ finalizado: true });
-  const boton = buscarBoton(element('#assignments-list'), 'Reabrir');
-  assert.ok(boton);
-  boton.listeners.click();
+test('un turno en curso o en inventario cerrado no ofrece Reabrir', async () => {
+  const enCurso = await setup();
+  let tabla = enCurso.tablas.find((item) => item.selector === '#device-table');
+  let html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.doesNotMatch(html, /data-accion="reabrir"/);
+  const cerrado = await setup({ finalizado: true, estado: 'cerrado' });
+  tabla = cerrado.tablas.find((item) => item.selector === '#device-table');
+  html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.doesNotMatch(html, /data-accion="reabrir"/);
+});
+
+test('la tabla de capturadores permite reabrir un turno finalizado y recarga el inventario', async () => {
+  const { element, tablas, llamadas } = await setup({ finalizado: true });
+  const tabla = tablas.find((item) => item.selector === '#device-table');
+  const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
+  assert.match(html, /data-accion="reabrir"/);
+  const atributos = { 'data-accion': 'reabrir', 'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' };
+  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
+  const antes = llamadas.filter((item) => item.url.endsWith('/inventarios/inventario-uuid/')).length;
+  columna(tabla, 'Acciones').cellClick({ target: { closest: () => botonAccion } }, {});
   await esperar();
   const peticion = llamadas.find((item) => item.url.endsWith('/asignaciones/turno-uuid/reabrir/'));
   assert.ok(peticion);
   assert.equal(peticion.method, 'POST');
   assert.match(element('#toast-message').textContent, /Conteo reabierto/);
   assert.match(element('#toast-message').textContent, /Actualizar conteos/);
+  assert.ok(llamadas.filter((item) => item.url.endsWith('/inventarios/inventario-uuid/')).length > antes);
 });
 
-test('un turno en curso o en inventario cerrado no ofrece Reabrir', async () => {
-  const enCurso = await setup();
-  assert.equal(buscarBoton(enCurso.element('#assignments-list'), 'Reabrir'), null);
-  const cerrado = await setup({ finalizado: true, estado: 'cerrado' });
-  assert.equal(buscarBoton(cerrado.element('#assignments-list'), 'Reabrir'), null);
-  const tabla = cerrado.tablas.find((item) => item.selector === '#device-table');
-  const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
-  assert.doesNotMatch(html, /data-accion="reabrir"/);
-});
-
-test('la tabla de capturadores permite reabrir un turno finalizado', async () => {
-  const { tablas, llamadas } = await setup({ finalizado: true });
-  const tabla = tablas.find((item) => item.selector === '#device-table');
-  const html = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
-  assert.match(html, /data-accion="reabrir"/);
-  const atributos = { 'data-accion': 'reabrir', 'data-turno': 'turno-uuid', 'data-inventario': 'inventario-uuid' };
-  const botonAccion = { getAttribute: (nombre) => atributos[nombre] };
-  columna(tabla, 'Acciones').cellClick({ target: { closest: () => botonAccion } }, {});
+test('la web guarda en la sesión el último inventario seleccionado', async () => {
+  const { element, almacenSesion } = await setup({ seleccionar: false });
+  element('#inventory-select').listeners.change({ target: { value: 'inventario-uuid' } });
   await esperar();
-  assert.ok(llamadas.some((item) => item.url.endsWith('/asignaciones/turno-uuid/reabrir/')));
+  assert.equal(almacenSesion.get('inet-ivs:inventario-seleccionado'), 'inventario-uuid');
+  element('#inventory-select').listeners.change({ target: { value: '' } });
+  assert.equal(almacenSesion.has('inet-ivs:inventario-seleccionado'), false);
+});
+
+test('al recargar recupera el inventario guardado en la sesión', async () => {
+  const recordado = '123e4567-e89b-12d3-a456-426614174000';
+  const { element, llamadas } = await setup({ seleccionar: false, sesion: recordado });
+  await esperar();
+  assert.equal(element('#inventory-select').value, recordado);
+  assert.equal(element('#detail-content').hidden, false);
+  assert.equal(element('#panel-analisis').hidden, false);
+  assert.ok(llamadas.some((item) => item.url.endsWith(`/inventarios/${recordado}/`)));
+});
+
+test('ignora un inventario guardado en sesión que no sea UUID', async () => {
+  const { element, llamadas } = await setup({ seleccionar: false, sesion: '../capturadores' });
+  await esperar();
+  assert.equal(element('#inventory-select').value, '');
+  assert.equal(llamadas.some((item) => item.url.includes('..')), false);
+  assert.equal(llamadas.some((item) => item.url.endsWith('/inventarios/inventario-uuid/')), false);
 });
