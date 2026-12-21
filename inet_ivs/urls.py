@@ -26,6 +26,7 @@ urlpatterns = [
     path('api/v1/catalogo/', include('modulo.catalogo.urls')),
     path('api/v1/inventarios/', include('modulo.inventario.urls.api')),
     path('api/v1/documentos-inet/', include('modulo.pedidos_inet.urls')),
+    path('api/v1/dte-pdf/', include('modulo.dte_pdf.urls')),
     path('api/v1/shopify/', include('modulo.shopify.urls')),
     path('admin/', admin.site.urls),
     path('', views.inicio, name='inicio'),

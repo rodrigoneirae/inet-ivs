@@ -11,6 +11,7 @@ class ConfigurarPerfilesTests(TestCase):
         permisos = set(grupo.permissions.values_list('content_type__app_label', 'codename'))
         self.assertEqual(permisos, {
             ('anymarket', 'view_pedido'),
+            ('dte_pdf', 'view_documentopdf'),
             ('anymarket', 'change_pedido'),
             ('anymarket', 'administrar_canales_inet'),
             ('pedidos_inet', 'view_encpedidoapi'),
@@ -34,7 +35,7 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
         call_command('configurar_perfiles')
 
-        self.assertEqual(grupo.permissions.count(), 13)
+        self.assertEqual(grupo.permissions.count(), 14)
 
 
 class PerfilesEcommerceTests(TestCase):

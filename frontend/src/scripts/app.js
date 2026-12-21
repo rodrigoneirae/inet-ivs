@@ -28,6 +28,7 @@ let ordersRequest = 0;
 let searchTimer;
 let puedeCrearInet = false;
 let puedeDescargarCatalogo = false;
+let puedeDescargarFacturas = false;
 let perfilesPagina = 1;
 let perfilesBusqueda = '';
 let perfilesRequest = 0;
@@ -204,6 +205,7 @@ function displaySession(data) {
   $('#documentos-inet').hidden = true;
   puedeCrearInet = Boolean(data.puede_sincronizar);
   puedeDescargarCatalogo = Boolean(data.puede_ver_catalogo_web && data.puede_descargar_catalogo);
+  puedeDescargarFacturas = Boolean(data.puede_descargar_facturas);
   $('#login-screen').hidden = Boolean(data.usuario);
   $('#app').hidden = !data.usuario;
   if (data.usuario) {
@@ -377,6 +379,7 @@ function renderTable(data) {
       tipo: row.inet_estado === 'creado' ? row.inet_tipo_documento || 'No disponible' : '—',
       atencion: row.inet_estado === 'creado' ? row.inet_numero || '—' : '—',
       folio_sii: row.folio_sii === null ? 'No disponible' : String(row.folio_sii ?? 0),
+      es_factura: row.documento_solicitado === 'factura',
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
         : row.documento_solicitado === 'boleta'
           ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
@@ -410,7 +413,33 @@ function renderTable(data) {
     }, {
       title: 'Tipo', field: 'tipo', minWidth: 110, headerSort: false, headerClick: () => {},
     }, {
-      title: 'Folio SII', field: 'folio_sii', minWidth: 105, headerSort: false, headerClick: () => {},
+      title: 'Folio SII', field: 'folio_sii', minWidth: 155, headerSort: false, headerClick: () => {},
+      formatter: cell => {
+        const row = cell.getRow().getData();
+        const container = document.createElement('div');
+        const folio = document.createElement('span');
+        folio.textContent = row.folio_sii;
+        container.append(folio);
+        if (!puedeDescargarFacturas || !row.es_factura || row.inet_estado !== 'creado'
+            || !/^[1-9][0-9]*$/.test(row.folio_sii)) return container;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary btn-sm ml-2';
+        button.textContent = 'Descargar PDF';
+        button.setAttribute('aria-label', `Descargar factura no cedible del pedido ${row.pedido}, folio ${row.folio_sii}`);
+        button.addEventListener('click', async event => {
+          event.stopPropagation();
+          button.disabled = true;
+          try {
+            const respuesta = await request(`/api/v1/pedidos/${row.uuid}/factura/`);
+            const guardado = await guardarArchivo(`factura_${row.folio_sii}_NC.pdf`, await respuesta.blob());
+            if (!guardado.cancelado) toast('Factura descargada.', 'success');
+          } catch (error) { toast(error.message, 'error'); }
+          finally { button.disabled = false; }
+        });
+        container.append(button);
+        return container;
+      },
     }, {
       title: 'I-NET', field: 'inet_estado', minWidth: 190, headerSort: false,
       formatter: cell => {

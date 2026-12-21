@@ -1,0 +1,70 @@
+"""Índice de PDFs NC de una empresa; el recurso SMB nunca se busca por petición."""
+
+import logging
+import os
+import re
+import uuid
+from datetime import date
+from pathlib import Path
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+
+from ..models import DocumentoPdf
+
+logger = logging.getLogger(__name__)
+NOMBRE = re.compile(r'^DTE_(?P<tipo>[0-9]{1,3})_(?P<folio>[0-9]{1,20})_NC_[^/\\]+\.pdf$', re.IGNORECASE)
+
+
+def raiz_pdf() -> Path:
+    configuracion = settings.DTE_PDF_SOURCE_DIR
+    if not configuracion:
+        raise ImproperlyConfigured('DTE_PDF_SOURCE_DIR no está configurado.')
+    return Path(configuracion).resolve(strict=True)
+
+
+def indexar_pdf() -> int:
+    """Actualiza el índice y desactiva ausentes solo después de un recorrido completo no vacío."""
+    raiz = raiz_pdf()
+    if not raiz.is_dir():
+        raise NotADirectoryError(raiz)
+    recorrido = uuid.uuid4()
+    encontrados = 0
+
+    def error_recorrido(error: OSError) -> None:
+        raise error
+
+    for carpeta, _, nombres in os.walk(raiz, onerror=error_recorrido, followlinks=False):
+        directorio = Path(carpeta)
+        partes = directorio.relative_to(raiz).parts
+        if (len(partes) != 3
+                or [len(item) for item in partes] != [4, 2, 2]
+                or any(not item.isdigit() for item in partes)):
+            continue
+        try:
+            date(int(partes[0]), int(partes[1]), int(partes[2]))
+        except ValueError:
+            continue
+        for nombre in nombres:
+            coincidencia = NOMBRE.fullmatch(nombre)
+            if coincidencia is None:
+                continue
+            archivo = directorio / nombre
+            if not archivo.is_file() or not archivo.resolve().is_relative_to(raiz):
+                continue
+            ruta = archivo.relative_to(raiz).as_posix()
+            DocumentoPdf.objects.update_or_create(
+                ruta_relativa=ruta,
+                defaults={
+                    'tipo_doc': coincidencia['tipo'],
+                    'folio': coincidencia['folio'],
+                    'activo': True,
+                    'visto_en': recorrido,
+                },
+            )
+            encontrados += 1
+    if encontrados:
+        DocumentoPdf.objects.filter(activo=True).exclude(visto_en=recorrido).update(activo=False)
+    else:
+        logger.warning('Índice DTE PDF vacío; se conservan los registros previos.')
+    return encontrados

@@ -10,6 +10,9 @@ services:
   web:
     build: .
     image: ${COMPOSE_PROJECT_NAME:-inet-ivs}-app
+    # El CIFS del host usa gid=www-data y dir_mode=0750.
+    group_add:
+      - "33"
     restart: unless-stopped
     environment: &app_environment
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Configura DJANGO_SECRET_KEY}
@@ -37,6 +40,7 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/2
       DJANGO_TIME_ZONE: ${DJANGO_TIME_ZONE:-UTC}
       CATALOGO_SOURCE_DIR: /mnt/catalogo_web
+      DTE_PDF_SOURCE_DIR: /mnt/idte/Empresas/INVERSIERRA/DTEPDF
       CATALOGO_STORAGE_ROOT: /var/lib/inet-ivs/catalogo
       CATALOGO_TIME_ZONE: ${CATALOGO_TIME_ZONE:-America/Santiago}
       ANYMARKET_TOKEN: ${ANYMARKET_TOKEN:-}
@@ -81,6 +85,12 @@ services:
     volumes:
       - ${CATALOGO_HOST_SOURCE_DIR:-/mnt/catalogo_web}:/mnt/catalogo_web:ro
       - catalogo_data:/var/lib/inet-ivs/catalogo
+      - type: bind
+        source: ${DTE_PDF_HOST_SOURCE_DIR:-/mnt/idte/Empresas/INVERSIERRA/DTEPDF}
+        target: /mnt/idte/Empresas/INVERSIERRA/DTEPDF
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
       interval: 5s
@@ -94,6 +104,8 @@ services:
 
   worker:
     image: ${COMPOSE_PROJECT_NAME:-inet-ivs}-app
+    group_add:
+      - "33"
     restart: unless-stopped
     environment: *app_environment
     depends_on:
@@ -102,6 +114,12 @@ services:
     volumes:
       - ${CATALOGO_HOST_SOURCE_DIR:-/mnt/catalogo_web}:/mnt/catalogo_web:ro
       - catalogo_data:/var/lib/inet-ivs/catalogo
+      - type: bind
+        source: ${DTE_PDF_HOST_SOURCE_DIR:-/mnt/idte/Empresas/INVERSIERRA/DTEPDF}
+        target: /mnt/idte/Empresas/INVERSIERRA/DTEPDF
+        read_only: true
+        bind:
+          create_host_path: false
     command: celery -A inet_ivs worker --loglevel=info
 
   beat:

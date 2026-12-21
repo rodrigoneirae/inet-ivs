@@ -128,6 +128,52 @@ test('el tipo y la atención creada tienen columnas separadas', async () => {
   assert.equal(opciones.data[0].folio_sii, '0');
 });
 
+test('descarga NC solo en facturas con folio SII y permiso', async () => {
+  const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
+  const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
+    origen.indexOf('function openModal('));
+  let opciones;
+  const llamadas = [];
+  const contexto = {
+    Tabulator: class { constructor(_selector, config) { opciones = config; } destroy() {} },
+    esPedidoCancelado, tipoErrorInet, channel: valor => valor,
+    filterHeader: () => () => {}, filtroDocumentoSolicitado: () => () => {},
+    document: { createElement: () => ({
+      textContent: '', children: [], append(elemento) { this.children.push(elemento); },
+      setAttribute() {}, addEventListener(_evento, callback) { this.click = callback; },
+    }) },
+    puedeCrearInet: false, puedeDescargarFacturas: true, order: 'fecha', direction: 'desc',
+    table: null, canal: '', estado: '',
+    request: async ruta => {
+      llamadas.push(ruta);
+      return { blob: async () => new Blob(['%PDF']) };
+    },
+    guardarArchivo: async nombre => { llamadas.push(nombre); return { cancelado: false }; },
+    toast: () => {},
+  };
+  const datos = [
+    { uuid: 'uuid-uno', numero: 'OC-1', inet_estado: 'creado',
+      documento_solicitado: 'factura', folio_sii: 501 },
+    { uuid: 'uuid-dos', numero: 'OC-2', inet_estado: 'creado',
+      documento_solicitado: 'factura', folio_sii: 0 },
+    { uuid: 'uuid-tres', numero: 'OC-3', inet_estado: 'creado',
+      documento_solicitado: 'boleta', folio_sii: 502 },
+  ];
+  contexto.datos = datos;
+  vm.runInNewContext(`${codigo}\nrenderTable({ resultados: datos, canales: [], estados: [] });`, contexto);
+  const columna = opciones.columns.find(item => item.title === 'Folio SII');
+  const mostrar = indice => columna.formatter({
+    getRow: () => ({ getData: () => opciones.data[indice] }),
+  });
+  assert.deepEqual(mostrar(0).children.map(item => item.textContent), ['501', 'Descargar PDF']);
+  assert.equal(mostrar(1).children.length, 1);
+  assert.equal(mostrar(2).children.length, 1);
+  await mostrar(0).children[1].click({ stopPropagation() {} });
+  assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-uno/factura/', 'factura_501_NC.pdf']);
+  contexto.puedeDescargarFacturas = false;
+  assert.equal(mostrar(0).children.length, 1);
+});
+
 test('pedido en revisión ofrece conciliación sin llamar al envío comercial', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),

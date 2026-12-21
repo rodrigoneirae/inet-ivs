@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 PERMISOS_ADMINISTRADOR = (
     ('anymarket', 'view_pedido'),
+    ('dte_pdf', 'view_documentopdf'),
     ('anymarket', 'change_pedido'),
     ('anymarket', 'administrar_canales_inet'),
     ('pedidos_inet', 'view_encpedidoapi'),

@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'modulo.pedidos_inet',
     'modulo.inventario',
     'modulo.shopify',
+    'modulo.dte_pdf',
 ]
 
 MIDDLEWARE = [
@@ -129,6 +130,13 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': crontab(hour=3, minute=30),
     },
 }
+
+DTE_PDF_SOURCE_DIR = os.environ.get('DTE_PDF_SOURCE_DIR', '').strip()
+if DTE_PDF_SOURCE_DIR:
+    CELERY_BEAT_SCHEDULE['indexar-dte-pdf-nc'] = {
+        'task': 'modulo.dte_pdf.tasks.indexar_dte_pdf',
+        'schedule': 3600.0,
+    }
 
 ANYMARKET_TOKEN = os.environ.get('ANYMARKET_TOKEN', '')
 SHOPIFY_CREDENTIAL_KEY = os.environ.get('SHOPIFY_CREDENTIAL_KEY', '')

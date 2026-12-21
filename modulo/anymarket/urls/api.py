@@ -2,6 +2,7 @@ from django.urls import path
 
 from ..views import api
 from ..views import configuracion_canales
+from ..views import pdf
 
 urlpatterns = [
     path('configuracion/canales-inet/', configuracion_canales.configuraciones),
@@ -13,4 +14,5 @@ urlpatterns = [
     path('pedidos/<uuid:uuid_pedido>/inet/conciliar/', api.conciliar_pedido_inet),
     path('pedidos/<uuid:uuid_pedido>/inet/errores/', api.errores_pedido_inet),
     path('pedidos/<uuid:uuid_pedido>/inet/intentos/<uuid:uuid_intento>/', api.detalle_intento_inet),
+    path('pedidos/<uuid:uuid_pedido>/factura/', pdf.factura_pdf),
 ]
