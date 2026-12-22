@@ -1,6 +1,7 @@
 import json
 import logging
 import secrets
+from decimal import Decimal
 from functools import wraps
 from uuid import UUID
 from json import JSONDecodeError
@@ -20,16 +21,19 @@ from django.views.decorators.csrf import csrf_exempt
 
 from modulo.informat.services.bodegas import BodegasNoDisponibles, buscar_bodega
 from modulo.inventario.forms.inventario import (
-    AsignacionForm, BodegaForm, ConteoForm, InventarioForm, PaginaForm, TurnoForm,
+    AsignacionForm, BodegaForm, ConteoForm, CorteFiltroForm, InventarioForm, PaginaForm, TurnoForm,
     ValidacionForm, ZonaForm, ZonaValidacionForm,
 )
 from modulo.inventario.models import (
-    Asignacion, Bodega, Conteo, Inventario, ProductoBarra, ProductoSnapshot, TokenMovil, Ubicacion, Zona,
+    Asignacion, Bodega, Conteo, CorteInventario, Inventario, LineaCorte, ProductoBarra,
+    ProductoSnapshot, TokenMovil, Ubicacion, Zona,
 )
 from modulo.inventario.services.analisis import analizar
 from modulo.inventario.services.capturadores import (crear_capturador, generar_vinculacion,
                                                       identificar_capturador, vincular_capturador)
 from modulo.inventario.services.catalogo import CatalogoNoDisponible, importar_pagina
+from modulo.inventario.services.corte import (CorteNoDisponible, guardar_corte, totales_contados,
+                                               valorar_linea)
 from modulo.inventario.services.informe import generar_informe
 from modulo.inventario.services.turnos import ErrorTurno, actualizar_turno, asignar_turno, turnos_de_capturador
 from modulo.inventario.services.validaciones import ErrorValidacion, limpiar_validaciones_zona, validar_resultado
@@ -803,7 +807,77 @@ def detalle(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
                                            'capturador': str(t.usuario.capturador_inventario.public_id)
                                            if getattr(t.usuario, 'capturador_inventario', None) else None,
                                           'finalizado': t.finalizada_en is not None} for t in turnos],
-                         'resultados': analizar(inventario)})
+                          'resultados': analizar(inventario)})
+
+
+@require_GET
+@never_cache
+def consultar_corte(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    form = CorteFiltroForm(request.GET)
+    if not form.is_valid():
+        return _invalidos(form)
+    inventario = Inventario.objects.filter(public_id=inventario_id).first()
+    if inventario is None:
+        return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+    corte = CorteInventario.objects.filter(inventario=inventario).first()
+    if corte is None:
+        return JsonResponse({'tomado_en': None, 'lineas': [], 'lineas_disponibles': [], 'hay_mas': False})
+    pagina, tamano = form.cleaned_data['pagina'] or 1, min(form.cleaned_data['tamano'] or 100, 100)
+    inicio = (pagina - 1) * tamano
+    consulta = LineaCorte.objects.filter(corte=corte)
+    if form.cleaned_data['linea']:
+        if form.cleaned_data['linea'] == '__sin_linea__':
+            consulta = consulta.filter(linea='')
+        else:
+            consulta = consulta.filter(linea__iexact=form.cleaned_data['linea'])
+    if form.cleaned_data['buscar']:
+        termino = form.cleaned_data['buscar']
+        consulta = consulta.filter(Q(bodega__icontains=termino) | Q(bodega_nombre__icontains=termino)
+                                   | Q(linea__icontains=termino) | Q(producto__icontains=termino)
+                                   | Q(descripcion__icontains=termino))
+    filas = list(consulta.order_by('bodega', 'producto', 'pk')
+                 .values('bodega', 'bodega_nombre', 'linea', 'producto', 'descripcion',
+                         'precio_costo', 'stock')[inicio:inicio + tamano + 1])
+    cantidades = totales_contados(inventario) if filas else {}
+    return JsonResponse({
+        'tomado_en': corte.tomado_en.isoformat(),
+        'periodo': {'anio': corte.periodo_anio, 'mes': corte.periodo_mes},
+        'lineas': [valorar_linea(fila, cantidades.get(fila['producto'], Decimal('0')))
+                   for fila in filas[:tamano]],
+        'lineas_disponibles': (list(LineaCorte.objects.filter(corte=corte).order_by('linea')
+                                    .values_list('linea', flat=True).distinct()) if pagina == 1 else []),
+        'pagina': pagina, 'hay_mas': len(filas) > tamano,
+    })
+
+
+@require_POST
+@never_cache
+def tomar_corte(request: HttpRequest, inventario_id: UUID) -> JsonResponse:
+    denegado = _acceso(request, 'supervisar_inventario')
+    if denegado:
+        return denegado
+    datos = _datos(request)
+    if datos is None:
+        return JsonResponse({'error': 'Datos inválidos.'}, status=400)
+    try:
+        with transaction.atomic():
+            inventario = Inventario.objects.select_for_update().filter(public_id=inventario_id).first()
+            if inventario is None:
+                return JsonResponse({'error': 'Inventario no encontrado.'}, status=404)
+            if inventario.estado != Inventario.Estado.ABIERTO:
+                return JsonResponse({'error': 'Inventario cerrado.'}, status=409)
+            anterior = CorteInventario.objects.select_for_update().filter(inventario=inventario).first()
+            if anterior is not None and datos.get('confirmar_reemplazo') is not True:
+                return JsonResponse({'error': 'Confirma el reemplazo del corte anterior.'}, status=409)
+            corte = guardar_corte(inventario, anterior)
+    except CorteNoDisponible:
+        logger.warning('No se pudo tomar corte de I-NET para inventario %s', inventario_id)
+        return JsonResponse({'error': 'No fue posible consultar el stock en I-NET.'}, status=503)
+    logger.info('Corte %s para inventario %s', 'reemplazado' if anterior else 'tomado', inventario_id)
+    return JsonResponse({'tomado_en': corte.tomado_en.isoformat()}, status=200 if anterior else 201)
 
 
 @require_POST

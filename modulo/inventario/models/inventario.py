@@ -66,6 +66,29 @@ class Inventario(models.Model):
         ]
 
 
+class CorteInventario(models.Model):
+    inventario = models.OneToOneField(Inventario, on_delete=models.PROTECT, related_name='corte')
+    tomado_en = models.DateTimeField(auto_now_add=True)
+    periodo_anio = models.IntegerField(null=True)
+    periodo_mes = models.IntegerField(null=True)
+
+
+class LineaCorte(models.Model):
+    corte = models.ForeignKey(CorteInventario, on_delete=models.PROTECT, related_name='lineas')
+    bodega = models.CharField(max_length=30)
+    bodega_nombre = models.CharField(max_length=120)
+    linea = models.CharField(max_length=50, blank=True)
+    producto = models.CharField(max_length=30)
+    descripcion = models.CharField(max_length=120, blank=True)
+    precio_costo = models.DecimalField(max_digits=13, decimal_places=4, null=True)
+    stock = models.DecimalField(max_digits=18, decimal_places=3)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['corte', 'bodega', 'producto'],
+                                                name='inv_corte_bodega_producto')]
+        indexes = [models.Index(fields=['corte', 'producto'])]
+
+
 class Asignacion(models.Model):
     class Tipo(models.TextChoices):
         A = 'a', 'Parte A'

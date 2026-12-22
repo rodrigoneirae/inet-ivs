@@ -10,6 +10,39 @@ function inventarioConocido(id) {
   return inventoryRows.some((row) => row.id === id) ? id : '';
 }
 
+function fijarSidebar(abierto) {
+  $('#sidebar').dataset.state = abierto ? 'open' : 'closed';
+  $('#sidebar-backdrop').hidden = !abierto;
+  $('#menu-toggle').setAttribute('aria-expanded', String(abierto));
+}
+
+$('#menu-toggle').addEventListener('click', () => fijarSidebar($('#sidebar').dataset.state !== 'open'));
+$('#sidebar-backdrop').addEventListener('click', () => fijarSidebar(false));
+$('#sidebar-collapse').addEventListener('click', () => {
+  const contraido = $('#sidebar').dataset.collapsed !== 'true';
+  $('#sidebar').dataset.collapsed = String(contraido);
+  $('#sidebar-collapse').setAttribute('aria-expanded', String(!contraido));
+  $('#sidebar-collapse').setAttribute('aria-label', contraido ? 'Expandir el menú' : 'Contraer el menú');
+  try { localStorage.setItem('inet-ivs:menu', contraido ? 'collapsed' : 'expanded'); } catch { /* Almacenamiento no disponible. */ }
+});
+try {
+  const contraido = localStorage.getItem('inet-ivs:menu') === 'collapsed';
+  $('#sidebar').dataset.collapsed = String(contraido);
+  $('#sidebar-collapse').setAttribute('aria-expanded', String(!contraido));
+  $('#sidebar-collapse').setAttribute('aria-label', contraido ? 'Expandir el menú' : 'Contraer el menú');
+} catch { /* Almacenamiento no disponible. */ }
+
+try {
+  const tema = localStorage.getItem('inet-ivs:tema');
+  document.documentElement.classList.toggle('dark', tema === 'dark'
+    || (!tema && window.matchMedia?.('(prefers-color-scheme: dark)').matches));
+} catch { /* Almacenamiento no disponible. */ }
+$('#theme-toggle').addEventListener('click', () => {
+  document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('inet-ivs:tema', document.documentElement.classList.contains('dark') ? 'dark' : 'light'); }
+  catch { /* Almacenamiento no disponible. */ }
+});
+
 let csrf = '';
 let inventoryRows = [];
 let inventoryPage = 1;
@@ -161,10 +194,33 @@ async function api(ruta, cuerpo) {
 
 async function cargarSesion() {
   const respuesta = await fetch(`${apiBase}/api/v1/sesion/`, { credentials: apiBase ? 'include' : 'same-origin' });
-  if (!respuesta.ok) return;
+  if (!respuesta.ok) throw new Error('No se pudo consultar la sesión.');
   const datos = await respuesta.json();
+  if (!datos.puede_supervisar_inventario) { window.location.assign('/'); return false; }
   csrf = datos.csrf || '';
+  $('#username').textContent = datos.usuario || '';
+  $('#user-initials').textContent = (datos.usuario || '?').slice(0, 2).toUpperCase();
+  $('#nav-orders').hidden = !datos.puede_ver_pedidos;
+  $('#nav-shopify').hidden = !datos.puede_ver_shopify;
+  $('#nav-ecommerce').hidden = !(datos.puede_ver_pedidos || datos.puede_ver_shopify);
+  $('#nav-stock').hidden = !datos.puede_ver_stock;
+  $('#nav-documentos-inet').hidden = !datos.puede_ver_documentos_inet;
+  $('#nav-catalogo').hidden = !datos.puede_ver_catalogo_web;
+  $('#nav-configuracion').hidden = !(datos.puede_configurar_usuarios
+    || datos.puede_administrar_token || datos.puede_configurar_canales_inet);
+  return true;
 }
+
+$('#logout').addEventListener('click', async () => {
+  try {
+    const respuesta = await fetch(`${apiBase}/api/v1/salir/`, {
+      method: 'POST', credentials: apiBase ? 'include' : 'same-origin',
+      headers: { 'X-CSRFToken': csrf },
+    });
+    if (!respuesta.ok) throw new Error('No se pudo cerrar la sesión.');
+    window.location.assign('/');
+  } catch (error) { toast(error.message, 'error'); }
+});
 
 async function cargarInventarios() {
   inventoryRows = [];
@@ -449,7 +505,7 @@ function zonaGuardada() {
 
 async function init() {
   initTablas();
-  await cargarSesion();
+  if (!await cargarSesion()) return;
   await cargarInventarios();
   const params = new URLSearchParams(window.location.search);
   const inventarioParam = params.get('inventario');

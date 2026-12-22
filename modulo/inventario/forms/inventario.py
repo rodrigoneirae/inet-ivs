@@ -78,3 +78,8 @@ class ZonaValidacionForm(forms.Form):
 class PaginaForm(forms.Form):
     pagina = forms.IntegerField(min_value=1, required=False)
     tamano = forms.IntegerField(min_value=1, max_value=500, required=False)
+
+
+class CorteFiltroForm(PaginaForm):
+    linea = forms.CharField(max_length=50, strip=True, required=False)
+    buscar = forms.CharField(max_length=120, strip=True, required=False)

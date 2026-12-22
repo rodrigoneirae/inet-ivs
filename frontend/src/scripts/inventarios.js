@@ -20,6 +20,15 @@ let inventoryHasMore = false;
 let selected = null;
 let devices = [];
 let analysisTable = null;
+let corteTable = null;
+let cortePage = 0;
+let corteRequestVersion = 0;
+let corteLoadedFor = '';
+let corteLinea = '';
+let corteLineas = [];
+let corteLineaSelect = null;
+let corteBuscar = '';
+let corteSearchTimer = null;
 let deviceTable = null;
 let analysisFilter = 'todos';
 let analysisZone = '';
@@ -91,6 +100,13 @@ function mostrarCantidad(valor) {
   if (valor === null || valor === undefined || valor === '') return '—';
   const texto = String(valor);
   return texto.includes('.') ? texto.replace(/0+$/, '').replace(/\.$/, '') : texto;
+}
+
+function mostrarDiferencia(valor) {
+  const texto = escapar(mostrarCantidad(valor));
+  return Number(valor) < 0
+    ? `<span class="font-semibold text-red-600 dark:text-red-400">${texto}</span>`
+    : texto;
 }
 
 function mostrarContadores(fila) {
@@ -195,10 +211,28 @@ async function cargarDetalle(id, { abrirAnalisis = false } = {}) {
   const detail = await api(`${id}/`);
   if (version !== detailRequestVersion) return;
   selected = detail;
+  if (corteLoadedFor !== id) {
+    corteRequestVersion += 1;
+    corteLoadedFor = '';
+    cortePage = 0;
+    corteLinea = '';
+    corteLineas = [];
+    corteBuscar = '';
+    window.clearTimeout?.(corteSearchTimer);
+    $('#corte-search').value = '';
+    corteTable?.clearHeaderFilter();
+    $('#take-cut').dataset.tomado = '';
+    corteTable?.setData([]);
+    $('#corte-meta').textContent = 'Aún no se ha tomado el corte.';
+    $('#more-cut').hidden = true;
+  }
   renderDetalle();
   renderInventarios();
   await cargarCapturadores();
   if (abrirAnalisis) mostrarAnalisis();
+  else if (!$('#panel-corte').hidden && corteLoadedFor !== id) {
+    await cargarCorte(true);
+  }
 }
 
 async function cargarCapturadores() {
@@ -260,6 +294,8 @@ function renderDetalle() {
   estado.className = `chip ${selected.estado === 'abierto' ? 'chip-success' : 'chip-neutral'}`;
   $('#detail-meta').textContent = `Bodegas para stock: ${resumenBodegas(selected)} · creado el ${fechaCorta(selected.creado_en)}`;
   $('#detail-close').hidden = selected.estado !== 'abierto';
+  $('#take-cut').disabled = selected.estado !== 'abierto';
+  $('#take-cut').title = selected.estado === 'abierto' ? '' : 'No se puede tomar corte de un inventario cerrado.';
   renderAnalisis();
   actualizarEnlaceResumen();
 }
@@ -749,6 +785,58 @@ function mostrarAnalisis() {
   if (analysisTable) analysisTable.redraw(true);
 }
 
+function actualizarOpcionesLinea() {
+  if (!corteLineaSelect) return;
+  corteLineaSelect.replaceChildren();
+  for (const [valor, texto] of [
+    ['', 'Todas las líneas'],
+    ...corteLineas.map((linea) => [linea || '__sin_linea__', linea || 'Sin línea']),
+  ]) {
+    const opcion = document.createElement('option');
+    opcion.value = valor;
+    opcion.textContent = texto;
+    corteLineaSelect.append(opcion);
+  }
+  corteLineaSelect.value = corteLinea;
+}
+
+function filtroLineaCorte(_cell, _onRendered, success) {
+  const select = document.createElement('select');
+  select.className = 'field w-full';
+  select.setAttribute('aria-label', 'Filtrar línea del corte');
+  select.addEventListener('change', () => success(select.value));
+  corteLineaSelect = select;
+  actualizarOpcionesLinea();
+  return select;
+}
+
+async function cargarCorte(reiniciar = false) {
+  if (!selected) return;
+  const id = selected.id;
+  const version = ++corteRequestVersion;
+  const pagina = reiniciar ? 1 : cortePage + 1;
+  const parametros = new URLSearchParams({ pagina: String(pagina), tamano: '100' });
+  if (corteLinea) parametros.set('linea', corteLinea);
+  if (corteBuscar) parametros.set('buscar', corteBuscar);
+  const data = await api(`${id}/corte/?${parametros}`);
+  if (selected?.id !== id || version !== corteRequestVersion) return;
+  corteLoadedFor = id;
+  cortePage = pagina;
+  if (pagina === 1) {
+    corteLineas = data.lineas_disponibles || [];
+    actualizarOpcionesLinea();
+  }
+  $('#take-cut').dataset.tomado = data.tomado_en ? 'true' : '';
+  $('#take-cut').disabled = selected.estado !== 'abierto';
+  $('#corte-meta').textContent = data.tomado_en
+    ? `Tomado el ${new Date(data.tomado_en).toLocaleString('es-CL')} · período ${data.periodo.anio}/${String(data.periodo.mes).padStart(2, '0')}`
+    : 'Aún no se ha tomado el corte.';
+  $('#more-cut').hidden = !data.hay_mas;
+  if (reiniciar) corteTable.setData(data.lineas);
+  else corteTable.addData(data.lineas);
+  corteTable.redraw(true);
+}
+
 /* ---------------------------------------------------------------- init --- */
 
 async function init() {
@@ -788,6 +876,41 @@ async function init() {
         formatter: (cell) => resultadoHtml(cell.getData()),
       },
     ],
+  });
+
+  corteTable = new Tabulator('#corte-table', {
+    layout: 'fitColumns',
+    responsiveLayout: 'collapse',
+    pagination: true,
+    paginationSize: 25,
+    placeholder: 'No hay productos en el corte.',
+    columns: [
+      { title: 'Inventario', field: 'bodega_nombre', minWidth: 135, formatter: 'plaintext' },
+      { title: 'Línea', field: 'linea', minWidth: 140, formatter: 'plaintext',
+        headerFilter: filtroLineaCorte, headerFilterFunc: () => true },
+      { title: 'Producto', field: 'producto', minWidth: 120, formatter: 'plaintext' },
+      { title: 'Descripción', field: 'descripcion', minWidth: 240, formatter: 'plaintext' },
+      { title: 'Precio costo', field: 'precio_costo', hozAlign: 'right',
+        formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Stock (corte)', field: 'stock', hozAlign: 'right',
+        formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Conteo', field: 'conteo', hozAlign: 'right',
+        formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Diferencia', field: 'diferencia', hozAlign: 'right',
+        formatter: (cell) => mostrarDiferencia(cell.getValue()) },
+      { title: 'Costo corte', field: 'costo_corte', hozAlign: 'right',
+        formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Costo conteo', field: 'costo_conteo', hozAlign: 'right',
+        formatter: (cell) => mostrarCantidad(cell.getValue()) },
+      { title: 'Dif. costo', field: 'dif_costo', hozAlign: 'right',
+        formatter: (cell) => mostrarDiferencia(cell.getValue()) },
+    ],
+  });
+  corteTable.on('dataFiltered', () => {
+    const linea = String(corteTable.getHeaderFilters().find((filtro) => filtro.field === 'linea')?.value ?? '').trim();
+    if (linea === corteLinea) return;
+    corteLinea = linea;
+    if (selected && !$('#panel-corte').hidden) cargarCorte(true).catch((error) => toast(error.message, 'error'));
   });
 
   deviceTable = new Tabulator('#device-table', {
@@ -966,6 +1089,16 @@ $('#inventory-select').addEventListener('change', (event) => {
   const id = event.target.value;
   if (!id) {
     detailRequestVersion += 1;
+    corteRequestVersion += 1;
+    corteLoadedFor = '';
+    corteLinea = '';
+    corteLineas = [];
+    corteBuscar = '';
+    window.clearTimeout?.(corteSearchTimer);
+    $('#corte-search').value = '';
+    corteTable?.clearHeaderFilter();
+    $('#take-cut').dataset.tomado = '';
+    corteTable?.setData([]);
     selected = null;
     guardarInventarioEnSesion('');
     renderDetalle();
@@ -987,6 +1120,46 @@ $('#tab-capturadores').addEventListener('click', () => {
   if (deviceTable) deviceTable.redraw(true);
 });
 $('#tab-analisis').addEventListener('click', mostrarAnalisis);
+$('#tab-corte').addEventListener('click', () => {
+  if (!selected) return;
+  activarPestana('tab-corte', 'panel-corte');
+  cargarCorte(true).catch((error) => toast(error.message, 'error'));
+});
+$('#more-cut').addEventListener('click', () => {
+  cargarCorte().catch((error) => toast(error.message, 'error'));
+});
+$('#corte-search').addEventListener('input', (event) => {
+  corteBuscar = event.target.value.trim();
+  corteRequestVersion += 1;
+  window.clearTimeout?.(corteSearchTimer);
+  if (window.setTimeout) {
+    corteSearchTimer = window.setTimeout(() => {
+      cargarCorte(true).catch((error) => toast(error.message, 'error'));
+    }, 300);
+  } else {
+    cargarCorte(true).catch((error) => toast(error.message, 'error'));
+  }
+});
+$('#take-cut').addEventListener('click', async () => {
+  if (!selected) return;
+  const id = selected.id;
+  const boton = $('#take-cut');
+  if (selected.estado !== 'abierto') return;
+  const reemplazar = boton.dataset.tomado === 'true';
+  if (reemplazar && !confirm('¿Reemplazar el corte guardado? Se perderán la foto anterior del stock, sus costos y su fecha. Los conteos no cambian.')) return;
+  boton.disabled = true;
+  try {
+    await api(`${id}/corte/tomar/`, reemplazar ? { confirmar_reemplazo: true } : {});
+    if (selected?.id === id) {
+      await cargarCorte(true);
+      toast(reemplazar ? 'Corte anterior reemplazado.' : 'Corte guardado.', 'success');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    boton.disabled = selected?.estado !== 'abierto';
+  }
+});
 
 // Delegación pensada para la tabla y su fila expandida en pantallas estrechas.
 $('#device-table').addEventListener('click', (event) => {

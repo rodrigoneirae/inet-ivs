@@ -218,7 +218,7 @@ function displaySession(data) {
     $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify);
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-stock').hidden = !data.puede_ver_stock;
-    $('#nav-inventarios').hidden = !data.puede_supervisar_inventario;
+    $('#nav-inventario-group').hidden = !data.puede_supervisar_inventario;
     $('#nav-catalogo').hidden = !data.puede_ver_catalogo_web;
     const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token || data.puede_configurar_canales_inet);
     $('#nav-configuracion').hidden = !puedeConfigurar;

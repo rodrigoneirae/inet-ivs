@@ -68,14 +68,23 @@ const { inventarios = false, resumen = false } = Astro.props;
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
       <span class="nav-label">Pedidos y atenciones</span>
     </a>
-    <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios && !resumen ? 'page' : undefined} hidden={!inventarios}>
-      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
-      <span class="nav-label">Inventarios</span>
-    </a>
-    <a id="nav-inventario-resumen" class="nav-link" href="/inventarios/resumen/" title="Resumen y validación" aria-current={resumen ? 'page' : undefined} hidden={!inventarios}>
-      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-check"></use></svg>
-      <span class="nav-label">Resumen y validación</span>
-    </a>
+    <details id="nav-inventario-group" class="ecommerce-group" open={inventarios} hidden={!inventarios}>
+      <summary class="nav-link" title="Inventarios">
+        <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
+        <span class="nav-label min-w-0 flex-1">Inventarios</span>
+        <svg class="ecommerce-chevron size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </summary>
+      <div class="ecommerce-submenu" role="group" aria-label="Vistas de inventario">
+        <a id="nav-inventarios" class="nav-link" href="/inventarios/" title="Inventarios" aria-current={inventarios && !resumen ? 'page' : undefined}>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>
+          <span class="nav-label">Inventarios</span>
+        </a>
+        <a id="nav-inventario-resumen" class="nav-link" href="/inventarios/resumen/" title="Resumen y validación" aria-current={resumen ? 'page' : undefined}>
+          <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-check"></use></svg>
+          <span class="nav-label">Resumen y validación</span>
+        </a>
+      </div>
+    </details>
     {inventarios ? (
       <a id="nav-catalogo" class="nav-link" href="/catalogo/" title="Catálogo" hidden>
         <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-catalogo"></use></svg>

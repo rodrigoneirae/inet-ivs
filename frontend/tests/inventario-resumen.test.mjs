@@ -18,7 +18,8 @@ const RESULTADOS = [
     estado: 'faltante', estado_original: 'faltante', validado: false },
 ];
 
-async function setup({ zona = 'Z1', resultados = RESULTADOS, storage = {}, search = null } = {}) {
+async function setup({ zona = 'Z1', resultados = RESULTADOS, storage = {}, search = null,
+  sesion = {} } = {}) {
   const elementos = new Map();
   const tablas = [];
   const llamadas = [];
@@ -57,7 +58,7 @@ async function setup({ zona = 'Z1', resultados = RESULTADOS, storage = {}, searc
         append(...children) { this.children.push(...children); },
         addEventListener(type, handler) { this.listeners[type] = handler; } }),
     },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: key => store[key] ?? null, setItem(key, value) { store[key] = value; } },
     sessionStorage,
     matchMedia: () => ({ matches: false }),
     window: { location: { search: search ?? `?inventario=inventario-uuid&zona=${zona}`, assign() {} } },
@@ -66,7 +67,8 @@ async function setup({ zona = 'Z1', resultados = RESULTADOS, storage = {}, searc
     URLSearchParams,
     fetch: async (url, options) => {
       llamadas.push({ url, method: options?.method ?? 'GET', body: options?.body });
-      if (url.endsWith('/sesion/')) return response({ puede_supervisar_inventario: true, csrf: 'csrf' });
+      if (url.endsWith('/sesion/')) return response({ puede_supervisar_inventario: true, csrf: 'csrf',
+        usuario: 'Supervisor', ...sesion });
       if (url.includes('/informe.pdf')) {
         return { ok: true, status: 200, headers: { get: () => 'application/pdf' },
           blob: async () => ({ size: 42 }) };
@@ -126,6 +128,36 @@ test('la página es una ruta propia de resumen y validación por zona', () => {
   assert.match(pagina, /GlobalSidebar inventarios resumen/);
   assert.doesNotMatch(pagina, /id="summary-table"/);
   assert.doesNotMatch(pagina, /Resumen por ubicación/);
+});
+
+test('resumen muestra todo el menú permitido y sus iconos', async () => {
+  const { element } = await setup({ sesion: {
+    puede_ver_pedidos: true, puede_ver_shopify: true, puede_ver_stock: true,
+    puede_ver_documentos_inet: true, puede_ver_catalogo_web: true, puede_configurar_usuarios: true,
+  } });
+  for (const id of ['nav-ecommerce', 'nav-orders', 'nav-shopify', 'nav-stock',
+    'nav-documentos-inet', 'nav-catalogo', 'nav-configuracion']) {
+    assert.equal(element(`#${id}`).hidden, false, id);
+  }
+  assert.equal(element('#username').textContent, 'Supervisor');
+  for (const icono of ['pedidos', 'stock', 'inventario', 'catalogo', 'candado']) {
+    assert.match(pagina, new RegExp(`<symbol id="icon-${icono}"`));
+  }
+  element('#menu-toggle').listeners.click();
+  assert.equal(element('#sidebar').dataset.state, 'open');
+  assert.equal(element('#menu-toggle').attributes['aria-expanded'], 'true');
+  element('#sidebar-collapse').listeners.click();
+  assert.equal(element('#sidebar').dataset.collapsed, 'true');
+});
+
+test('resumen oculta secciones sin permiso y no carga inventarios sin supervisión', async () => {
+  const { element } = await setup();
+  for (const id of ['nav-ecommerce', 'nav-orders', 'nav-shopify', 'nav-stock',
+    'nav-documentos-inet', 'nav-catalogo', 'nav-configuracion']) {
+    assert.equal(element(`#${id}`).hidden, true, id);
+  }
+  const sinPermiso = await setup({ sesion: { puede_supervisar_inventario: false } });
+  assert.equal(sinPermiso.llamadas.some(({ url }) => url.includes('/inventarios/?')), false);
 });
 
 test('los resultados se separan en pestañas de coincidentes, no coincidentes y faltantes', async () => {

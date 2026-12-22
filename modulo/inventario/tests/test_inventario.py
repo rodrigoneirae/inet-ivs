@@ -4,15 +4,19 @@ import re
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import DatabaseError
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from modulo.inventario.models import (Asignacion, Bodega, Conteo, Inventario, ProductoBarra,
+from modulo.inventario.models import (Asignacion, Bodega, Conteo, CorteInventario, Inventario, LineaCorte, ProductoBarra,
                                        ProductoSnapshot, TokenMovil, Ubicacion, ValidacionConteo, Zona)
 from modulo.inventario.services.capturadores import huella
 from modulo.inventario.services.catalogo import CatalogoNoDisponible
@@ -42,6 +46,241 @@ class InventarioApiTests(TestCase):
 
     def assign(self, user: object, tipo: str) -> Asignacion:
         return Asignacion.objects.create(inventario=self.inventario, ubicacion=self.ubicacion, usuario=user, tipo=tipo)
+
+    def test_corte_fijo_permisos_y_paginacion(self) -> None:
+        ruta = f'/api/v1/inventarios/{self.inventario.public_id}/corte/'
+        cliente = Client()
+        self.assertEqual(cliente.get(ruta).status_code, 401)
+        cliente.force_login(self.a)
+        self.assertEqual(cliente.get(ruta).status_code, 403)
+        self.assertEqual(self.post(self.a, f'{ruta}tomar/', {}).status_code, 403)
+        con_csrf = Client(enforce_csrf_checks=True)
+        con_csrf.force_login(self.supervisor)
+        self.assertEqual(con_csrf.post(f'{ruta}tomar/', data='{}', content_type='application/json').status_code, 403)
+        cliente.force_login(self.supervisor)
+        self.assertIsNone(cliente.get(ruta).json()['tomado_en'])
+        self.assertEqual(cliente.get(f'{ruta}?pagina=no').status_code, 400)
+        self.assertEqual(cliente.get(f'/api/v1/inventarios/{uuid.uuid4()}/corte/').status_code, 404)
+        with patch('modulo.inventario.services.corte.connections') as conexiones, \
+                patch('modulo.inventario.services.corte.settings') as config:
+            config.DATABASES = {'sqlserver': {}}
+            cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = (2026, 12)
+            cursor.fetchmany.side_effect = [
+                [('SKU1', '01', 'Principal', 'ALLEGRA HERMETICOS', 'Prueba',
+                  Decimal('681.1550'), Decimal('-1.000')),
+                 ('SKU2', '01', 'Principal', 'CASA', 'Otra', None, Decimal('3.000'))],
+                [],
+            ]
+            respuesta = self.post(self.supervisor, f'{ruta}tomar/', {})
+            self.assertEqual(respuesta.status_code, 201)
+            sql = cursor.execute.call_args_list[-1].args[0]
+            self.assertIn('EboStoAct', sql)
+            self.assertIn('FROM StockSistema AS s', sql)
+            self.assertNotIn('StockVirtual', sql)
+            self.assertNotIn('ATECLIEN', sql)
+            self.assertNotIn('AteCanVen', sql)
+            self.assertIn('PrdCos', sql)
+            self.assertIn('TABAD5', sql)
+            self.assertIn('At5Nom', sql)
+            self.assertIn('At5Cod = p.At5Cod', sql)
+            self.assertNotIn('At2Nom', sql)
+            self.assertEqual(cursor.execute.call_args_list[-1].args[1], [2026, 12, 1])
+        self.assertEqual(self.post(self.supervisor, f'{ruta}tomar/', {}).status_code, 409)
+        self.assertEqual(self.post(self.supervisor, f'{ruta}tomar/', {'confirmar_reemplazo': 'true'}).status_code, 409)
+        primera = cliente.get(f'{ruta}?pagina=1&tamano=1').json()
+        self.assertTrue(primera['hay_mas'])
+        self.assertEqual(primera['lineas'][0]['stock'], '-1.000')
+        self.assertEqual(primera['lineas'][0]['precio_costo'], '681.1550')
+        self.assertEqual(primera['lineas'][0]['diferencia'], '1.000')
+        self.assertEqual(primera['lineas'][0]['costo_corte'], '-681.1550000')
+        self.assertEqual(primera['lineas'][0]['costo_conteo'], '0.0000000')
+        self.assertEqual(primera['lineas'][0]['dif_costo'], '681.1550000')
+        segunda = cliente.get(f'{ruta}?pagina=2&tamano=1').json()
+        self.assertFalse(segunda['hay_mas'])
+        self.assertIsNone(segunda['lineas'][0]['precio_costo'])
+        self.assertEqual(segunda['lineas'][0]['diferencia'], '-3.000')
+        self.assertIsNone(segunda['lineas'][0]['costo_corte'])
+        self.assertIsNone(segunda['lineas'][0]['costo_conteo'])
+        self.assertIsNone(segunda['lineas'][0]['dif_costo'])
+        self.assertEqual([fila['producto'] for fila in cliente.get(
+            f'{ruta}?linea=ALLEGRA HERMETICOS&buscar=prueba').json()['lineas']], ['SKU1'])
+        self.assertEqual([fila['producto'] for fila in cliente.get(
+            f'{ruta}?linea=casa&buscar=sku2').json()['lineas']], ['SKU2'])
+        filtrada = cliente.get(f'{ruta}?linea=CASA&pagina=1&tamano=1').json()
+        self.assertEqual([fila['producto'] for fila in filtrada['lineas']], ['SKU2'])
+        self.assertFalse(filtrada['hay_mas'])
+        self.assertEqual(filtrada['lineas_disponibles'], ['ALLEGRA HERMETICOS', 'CASA'])
+        self.assertEqual(cliente.get(f'{ruta}?pagina=2&tamano=1').json()['lineas_disponibles'], [])
+        self.assertEqual([fila['producto'] for fila in cliente.get(
+            f'{ruta}?buscar=principal').json()['lineas']], ['SKU1', 'SKU2'])
+        self.assertEqual([fila['producto'] for fila in cliente.get(
+            f'{ruta}?buscar=otra').json()['lineas']], ['SKU2'])
+        self.assertEqual(cliente.get(f'{ruta}?linea=inexistente').json()['lineas'], [])
+        self.assertEqual(cliente.get(f'{ruta}?linea={"x" * 51}').status_code, 400)
+        self.assertEqual(cliente.get(f'{ruta}?buscar={"x" * 121}').status_code, 400)
+        self.assertEqual(CorteInventario.objects.count(), 1)
+        self.assertEqual(LineaCorte.objects.count(), 2)
+        otro = Inventario.objects.create(bodega=self.bodega, nombre='Otro', creado_por=self.supervisor)
+        self.assertIsNone(cliente.get(f'/api/v1/inventarios/{otro.public_id}/corte/').json()['tomado_en'])
+
+    def test_retomar_corte_reemplaza_atomico_solo_abierto_y_confirmado(self) -> None:
+        corte = CorteInventario.objects.create(inventario=self.inventario, periodo_anio=2025, periodo_mes=11)
+        anterior = timezone.now() - timedelta(days=2)
+        CorteInventario.objects.filter(pk=corte.pk).update(tomado_en=anterior)
+        LineaCorte.objects.create(corte=corte, bodega='01', bodega_nombre='Principal',
+                                  linea='Anterior', producto='SKU1', stock=Decimal('10'),
+                                  precio_costo=Decimal('2.0000'))
+        ruta = f'/api/v1/inventarios/{self.inventario.public_id}/corte/tomar/'
+        self.assertEqual(self.post(self.supervisor, ruta, {}).status_code, 409)
+        with patch('modulo.inventario.services.corte.settings') as config, \
+                patch('modulo.inventario.services.corte.connections') as conexiones:
+            config.DATABASES = {'sqlserver': {}}
+            cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = (2026, 12)
+            cursor.fetchmany.side_effect = [
+                [('SKU2', '01', 'Principal', 'ALLEGRA HERMETICOS', 'Nuevo',
+                  Decimal('3.5000'), Decimal('7'))],
+                DatabaseError('sin conexión'),
+            ]
+            self.assertEqual(self.post(self.supervisor, ruta, {'confirmar_reemplazo': True}).status_code, 503)
+            corte.refresh_from_db()
+            self.assertEqual(corte.tomado_en, anterior)
+            self.assertEqual(corte.periodo_anio, 2025)
+            self.assertEqual(list(corte.lineas.values_list('producto', 'stock')), [('SKU1', Decimal('10'))])
+            cursor.fetchmany.side_effect = [
+                [('SKU2', '01', 'Principal', 'ALLEGRA HERMETICOS', 'Nuevo',
+                  Decimal('3.5000'), Decimal('7'))],
+                [],
+            ]
+            self.assertEqual(self.post(self.supervisor, ruta, {'confirmar_reemplazo': True}).status_code, 200)
+        corte.refresh_from_db()
+        self.assertEqual(CorteInventario.objects.count(), 1)
+        self.assertEqual(corte.periodo_anio, 2026)
+        self.assertGreater(corte.tomado_en, anterior)
+        self.assertEqual(list(corte.lineas.values_list('producto', 'stock', 'precio_costo')),
+                         [('SKU2', Decimal('7'), Decimal('3.5000'))])
+        self.inventario.estado = Inventario.Estado.CERRADO
+        self.inventario.save(update_fields=['estado'])
+        self.assertEqual(self.post(self.supervisor, ruta, {'confirmar_reemplazo': True}).status_code, 409)
+
+    def test_corte_fallo_no_guarda_y_cerrado_no_permite(self) -> None:
+        ruta = f'/api/v1/inventarios/{self.inventario.public_id}/corte/tomar/'
+        with patch('modulo.inventario.services.corte.settings') as config, \
+                patch('modulo.inventario.services.corte.connections') as conexiones:
+            config.DATABASES = {'sqlserver': {}}
+            cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = (2026, 12)
+            # Fallo SQL real tras crear la cabecera: rollback completo.
+            cursor.fetchmany.side_effect = [
+                [('SKU1', '01', 'Principal', 'Línea', 'Prueba', None, Decimal('1'))],
+                DatabaseError('sin conexión'),
+            ]
+            self.assertEqual(self.post(self.supervisor, ruta, {}).status_code, 503)
+        self.assertFalse(CorteInventario.objects.exists())
+        self.inventario.estado = Inventario.Estado.CERRADO
+        self.inventario.save(update_fields=['estado'])
+        self.assertEqual(self.post(self.supervisor, ruta, {}).status_code, 409)
+
+    def test_conteo_corte_suma_coincidentes_y_validados_sin_duplicar_a_y_b(self) -> None:
+        corte = CorteInventario.objects.create(inventario=self.inventario, periodo_anio=2026, periodo_mes=12)
+        for producto in ('SKU1', 'SKU2', 'SKU3', 'SKU4'):
+            LineaCorte.objects.create(corte=corte, bodega='01', bodega_nombre='Principal',
+                                      producto=producto, stock=Decimal('10'),
+                                      precio_costo=Decimal('2.5000'))
+        ahora = timezone.now()
+        a = Asignacion.objects.create(inventario=self.inventario, zona=self.zona,
+                                      usuario=self.a, tipo='a', finalizada_en=ahora)
+        b = Asignacion.objects.create(inventario=self.inventario, zona=self.zona,
+                                      usuario=self.b, tipo='b', finalizada_en=ahora)
+        ubicacion_2 = Ubicacion.objects.create(zona=self.zona, codigo='U2')
+        zona_2 = Zona.objects.create(bodega=self.bodega, codigo='Z2', nombre='Segunda')
+        ubicacion_3 = Ubicacion.objects.create(zona=zona_2, codigo='U3')
+        unico = Asignacion.objects.create(inventario=self.inventario, zona=zona_2,
+                                          usuario=self.a, tipo='unico', finalizada_en=ahora)
+        for turno, ubicacion, producto, cantidad in (
+            (a, self.ubicacion, 'SKU1', '2'), (b, self.ubicacion, 'SKU1', '2'),
+            (a, ubicacion_2, 'SKU1', '1'), (b, ubicacion_2, 'SKU1', '1'),
+            (unico, ubicacion_3, 'SKU1', '7'),
+            (a, self.ubicacion, 'SKU2', '3'), (b, self.ubicacion, 'SKU2', '4'),
+            (a, self.ubicacion, 'SKU3', '6'),
+            (unico, ubicacion_3, 'SKU4', '9'),
+        ):
+            Conteo.objects.create(asignacion=turno, ubicacion=ubicacion,
+                                 producto_codigo=producto, cantidad=Decimal(cantidad))
+        # El turno único abierto aún no aporta al total final.
+        unico.finalizada_en = None
+        unico.save(update_fields=['finalizada_en'])
+        cliente = Client()
+        cliente.force_login(self.supervisor)
+        ruta = f'/api/v1/inventarios/{self.inventario.public_id}/corte/?tamano=2'
+
+        def pagina(numero: int) -> dict[str, str]:
+            return {fila['producto']: fila['conteo']
+                    for fila in cliente.get(f'{ruta}&pagina={numero}').json()['lineas']}
+
+        self.assertEqual(pagina(1), {'SKU1': '3.000', 'SKU2': '0.000'})
+        self.assertEqual(pagina(2), {'SKU3': '0.000', 'SKU4': '0.000'})
+        unico.finalizada_en = ahora
+        unico.save(update_fields=['finalizada_en'])
+        respuesta = self.post(self.supervisor, f'/api/v1/inventarios/{self.inventario.public_id}/validar/',
+                              {'ubicacion': str(self.ubicacion.public_id), 'producto': 'SKU2',
+                               'origen': 'b', 'cantidad': '5'})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(pagina(1), {'SKU1': '10.000', 'SKU2': '5.000'})
+        self.assertEqual(pagina(2), {'SKU3': '0.000', 'SKU4': '9.000'})
+        valorada = cliente.get(f'{ruta}&pagina=1').json()['lineas'][1]
+        self.assertEqual(valorada['diferencia'], '-5.000')
+        self.assertEqual(valorada['costo_corte'], '25.0000000')
+        self.assertEqual(valorada['costo_conteo'], '12.5000000')
+        self.assertEqual(valorada['dif_costo'], '-12.5000000')
+        # Una validación invalidada por nuevos conteos no debe contaminar el total.
+        Conteo.objects.create(asignacion=b, ubicacion=self.ubicacion,
+                             producto_codigo='SKU2', cantidad=Decimal('2'))
+        self.assertEqual(pagina(1), {'SKU1': '10.000', 'SKU2': '0.000'})
+        self.assertEqual(cliente.get(f'{ruta}&pagina=1').json()['lineas'][1]['dif_costo'], '-25.0000000')
+
+    def test_corregir_marcas_historicas_sin_alterar_existencias_ni_costos(self) -> None:
+        corte = CorteInventario.objects.create(inventario=self.inventario, periodo_anio=2026, periodo_mes=12)
+        fila = LineaCorte.objects.create(corte=corte, bodega='01', bodega_nombre='Principal',
+                                         producto='55200009', linea='HERMETICO',
+                                         stock=Decimal('8'), precio_costo=Decimal('681.1550'))
+        otra_bodega = Bodega.objects.create(codigo='02', nombre='Segunda')
+        otro = Inventario.objects.create(bodega=otra_bodega, nombre='Otro', creado_por=self.supervisor)
+        otro_corte = CorteInventario.objects.create(inventario=otro)
+        ajena = LineaCorte.objects.create(corte=otro_corte, bodega='02', bodega_nombre='Segunda',
+                                         producto='55200009', linea='HERMETICO', stock=Decimal('3'))
+        with patch('modulo.inventario.services.corte.settings') as config, \
+                patch('modulo.inventario.services.corte.connections') as conexiones:
+            config.DATABASES = {'sqlserver': {}}
+            cursor = conexiones.__getitem__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchall.return_value = [('55200009', 'ALLEGRA HERMETICOS')]
+            salida = StringIO()
+            call_command('corregir_marcas_corte', inventario=str(self.inventario.public_id),
+                         dry_run=True, stdout=salida)
+            self.assertIn('Filas simuladas: 1', salida.getvalue())
+            fila.refresh_from_db()
+            self.assertEqual(fila.linea, 'HERMETICO')
+            call_command('corregir_marcas_corte', inventario=str(self.inventario.public_id),
+                         stdout=StringIO())
+            consulta = cursor.execute.call_args.args[0]
+            self.assertIn('TABAD5', consulta)
+            self.assertIn('At5Nom', consulta)
+            self.assertNotIn('EboStoAct', consulta)
+            salida = StringIO()
+            call_command('corregir_marcas_corte', inventario=str(self.inventario.public_id),
+                         stdout=salida)
+            self.assertIn('Filas actualizadas: 0', salida.getvalue())
+        fila.refresh_from_db()
+        ajena.refresh_from_db()
+        corte.refresh_from_db()
+        self.assertEqual(fila.linea, 'ALLEGRA HERMETICOS')
+        self.assertEqual(fila.stock, Decimal('8'))
+        self.assertEqual(fila.precio_costo, Decimal('681.1550'))
+        self.assertEqual(corte.periodo_anio, 2026)
+        self.assertEqual(ajena.linea, 'HERMETICO')
+        with self.assertRaises(CommandError):
+            call_command('corregir_marcas_corte', inventario='invalido', stdout=StringIO())
 
     def create_device(self, nombre: str = 'Equipo', inventario: Inventario | None = None) -> dict[str, object]:
         response = self.post(self.supervisor, '/api/v1/inventarios/capturadores/crear/',

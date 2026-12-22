@@ -4,8 +4,10 @@ import { test } from 'node:test';
 
 const panel = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
 const inventarios = readFileSync(new URL('../src/pages/inventarios.astro', import.meta.url), 'utf8');
+const resumen = readFileSync(new URL('../src/pages/inventarios/resumen.astro', import.meta.url), 'utf8');
 const menu = readFileSync(new URL('../src/components/GlobalSidebar.astro', import.meta.url), 'utf8');
 const inventariosJs = readFileSync(new URL('../src/scripts/inventarios.js', import.meta.url), 'utf8');
+const appJs = readFileSync(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8');
 
 test('cada sección del panel muestra un icono propio y un nombre en el menú compacto', () => {
@@ -54,4 +56,17 @@ test('Ecommerce agrupa ambos pedidos con desplegable accesible incluso en menú 
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] \.ecommerce-submenu/);
   assert.match(inventariosJs, /\$\('#nav-shopify'\)\.hidden = !session\.puede_ver_shopify/);
   assert.match(inventariosJs, /\$\('#nav-ecommerce'\)\.hidden = !\(session\.puede_ver_pedidos \|\| session\.puede_ver_shopify\)/);
+});
+
+test('Inventarios agrupa listado y resumen en un submenú accesible y protegido', () => {
+  const grupo = menu.split('<details id="nav-inventario-group"')[1].split('</details>')[0];
+  assert.match(grupo, /open=\{inventarios\} hidden=\{!inventarios\}/);
+  assert.match(grupo, /<summary[^>]*title="Inventarios"/);
+  assert.match(grupo, /role="group" aria-label="Vistas de inventario"/);
+  assert.match(grupo, /id="nav-inventarios"[^>]*href="\/inventarios\/"[^>]*aria-current=\{inventarios && !resumen \? 'page'/);
+  assert.match(grupo, /id="nav-inventario-resumen"[^>]*href="\/inventarios\/resumen\/"[^>]*aria-current=\{resumen \? 'page'/);
+  assert.ok(grupo.indexOf('id="nav-inventarios"') < grupo.indexOf('id="nav-inventario-resumen"'));
+  assert.match(resumen, /<GlobalSidebar inventarios resumen \/>/);
+  assert.match(appJs, /\$\('#nav-inventario-group'\)\.hidden = !data\.puede_supervisar_inventario/);
+  assert.doesNotMatch(appJs, /\$\('#nav-inventarios'\)\.hidden/);
 });

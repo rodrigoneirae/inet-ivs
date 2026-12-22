@@ -24,7 +24,7 @@ function textoDe(elemento) {
 }
 
 async function setup({ seleccionar = true, finalizado = false, estado = 'abierto', sesion = '', resultados = null,
-  asignaciones = null } = {}) {
+  asignaciones = null, corteTomado = true, confirmar = true } = {}) {
   const elementos = new Map();
   const tablas = [];
   const almacenSesion = new Map();
@@ -43,7 +43,7 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     return elementos.get(selector);
   };
   for (const pares of [
-    [['tab-analisis', 'panel-analisis'], ['tab-resumen', 'panel-resumen'],
+    [['tab-analisis', 'panel-analisis'], ['tab-corte', 'panel-corte'], ['tab-resumen', 'panel-resumen'],
       ['tab-capturadores', 'panel-capturadores']],
   ]) {
     const tabs = pares.map(([id, panel]) => {
@@ -58,10 +58,12 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
   }
   element('#panel-capturadores').hidden = true;
   element('#panel-analisis').hidden = true;
+  element('#panel-corte').hidden = true;
   element('#panel-resumen').hidden = true;
   const response = data => ({ ok: true, status: 200,
     headers: { get: () => 'application/json' }, json: async () => data });
   const llamadas = [];
+  let tomado = corteTomado;
   const context = {
     document: {
       readyState: 'complete',
@@ -71,6 +73,8 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
       documentElement: { classList: { toggle() {}, contains: () => false } },
       createElement: tag => ({ tag, children: [], listeners: {}, value: '',
         append(...children) { this.children.push(...children); },
+        replaceChildren(...children) { this.children = children; },
+        setAttribute(name, value) { this[name] = value; },
         addEventListener(type, handler) { this.listeners[type] = handler; } }),
     },
     localStorage: { getItem: () => null, setItem() {} },
@@ -82,20 +86,27 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
     matchMedia: () => ({ matches: false }),
     window: { location: { assign() {} } },
     URL: { createObjectURL: () => 'blob:informe', revokeObjectURL() {} },
+    URLSearchParams,
     navigator: {},
-    confirm: () => true,
+    confirm: () => confirmar,
     FormData: class { constructor() { return new Map([['nombre', 'TEST'], ['bodega', '10']]); } },
     Tabulator: class {
-      constructor(selector, options) { this.selector = selector; this.options = options; this.data = []; this.filters = []; tablas.push(this); }
+      constructor(selector, options) {
+        this.selector = selector; this.options = options; this.data = []; this.filters = [];
+        this.headerFilters = []; this.listeners = {}; tablas.push(this);
+      }
       replaceData(data) { this.data = data; }
       setData(data) { this.data = data; }
+      addData(data) { this.data.push(...data); }
       redraw(force) { this.redraws = this.redraws || []; this.redraws.push(force); }
       getData(tipo) { return tipo === 'active' && this.filters.length ? this.data.filter(this.filters[0]) : this.data; }
       setFilter(campo, _tipo, valor) {
         this.filters = [typeof campo === 'function' ? campo : (row) => row[campo] === valor];
       }
       clearFilter() { this.filters = []; }
-      on() {}
+      getHeaderFilters() { return this.headerFilters; }
+      clearHeaderFilter() { this.headerFilters = []; this.listeners.dataFiltered?.(); }
+      on(name, listener) { this.listeners[name] = listener; }
     },
     QRCode: { async toCanvas(canvas, content) { canvas.scannedContent = content; } },
     fetch: async (url, options) => {
@@ -129,6 +140,26 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
           blob: async () => ({ size: 42 }) };
       }
       if (url.endsWith('/validar/')) return response({ validado: true, estado: 'coincidente' });
+      if (url.endsWith('/corte/tomar/')) {
+        tomado = true;
+        return response({ tomado_en: '2026-12-22T12:00:00Z' });
+      }
+      if (url.includes('/corte/?pagina=1')) {
+        const filtros = new URL(url, 'http://localhost').searchParams;
+        const coincide = (!filtros.has('linea') || filtros.get('linea') === 'ALLEGRA HERMETICOS')
+          && (!filtros.has('buscar') || ['Jarro', 'SKU1'].some((texto) => texto.toLowerCase().includes(filtros.get('buscar').toLowerCase())));
+        return response({ tomado_en: tomado ? '2026-12-22T12:00:00Z' : null,
+          lineas_disponibles: tomado ? ['', 'ALLEGRA HERMETICOS', 'CASA'] : [],
+          periodo: { anio: 2026, mes: 12 }, hay_mas: tomado && !filtros.has('linea') && !filtros.has('buscar'),
+        lineas: tomado && coincide ? [{ bodega_nombre: 'Principal', linea: 'ALLEGRA HERMETICOS', producto: 'SKU1',
+          descripcion: 'Jarro', precio_costo: '681.1550', stock: '-1.000', conteo: '10.000',
+          diferencia: '11.000', costo_corte: '-681.1550000', costo_conteo: '6811.5500000',
+          dif_costo: '7492.7050000' }] : [] });
+      }
+      if (url.includes('/corte/?pagina=2')) return response({ tomado_en: '2026-12-22T12:00:00Z',
+        periodo: { anio: 2026, mes: 12 }, hay_mas: false,
+        lineas: [{ bodega_nombre: 'Principal', linea: 'CASA', producto: 'SKU2',
+          descripcion: 'Vaso', precio_costo: null, stock: '0.000', conteo: '0' }] });
       if (url.includes('/inventarios/123e4567-e89b-12d3-a456-426614174000/')) {
         return response({ id: '123e4567-e89b-12d3-a456-426614174000', nombre: 'Recordado',
           estado: 'abierto', bodega: '10', bodega_nombre: 'Principal',
@@ -172,6 +203,104 @@ async function setup({ seleccionar = true, finalizado = false, estado = 'abierto
 function columna(tabla, titulo) {
   return tabla.options.columns.find((item) => item.title === titulo);
 }
+
+test('Corte carga foto paginada, conserva negativos y permite repetir la toma', async () => {
+  const { element, llamadas, tablas } = await setup();
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  const tabla = tablas.find(item => item.selector === '#corte-table');
+  assert.equal(tabla.data[0].stock, '-1.000');
+  assert.equal(tabla.data[0].conteo, '10.000');
+  assert.ok(columna(tabla, 'Precio costo'));
+  assert.ok(columna(tabla, 'Conteo'));
+  for (const titulo of ['Diferencia', 'Costo corte', 'Costo conteo', 'Dif. costo']) {
+    assert.ok(columna(tabla, titulo));
+  }
+  assert.equal(tabla.data[0].dif_costo, '7492.7050000');
+  assert.match(columna(tabla, 'Diferencia').formatter({ getValue: () => '-2.000' }), /text-red-600/);
+  assert.equal(columna(tabla, 'Dif. costo').formatter({ getValue: () => '0.0000000' }), '0');
+  assert.equal(element('#take-cut').hidden, false);
+  assert.equal(element('#take-cut').disabled, false);
+  element('#more-cut').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tabla.data.length, 2);
+  assert.equal(element('#more-cut').hidden, true);
+  element('#tab-analisis').listeners.click();
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(llamadas.filter(item => item.url.includes('/corte/?pagina=1')).length, 2);
+  assert.equal(llamadas.filter(item => item.url.includes('/corte/tomar/')).length, 0);
+});
+
+test('Tomar corte guarda mediante POST y mantiene el botón disponible', async () => {
+  const { element, llamadas, tablas } = await setup({ corteTomado: false });
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#take-cut').hidden, false);
+  await element('#take-cut').listeners.click();
+  assert.equal(llamadas.filter(item => item.url.endsWith('/corte/tomar/') && item.method === 'POST').length, 1);
+  assert.equal(element('#take-cut').hidden, false);
+  assert.equal(element('#take-cut').disabled, false);
+  assert.equal(tablas.find(item => item.selector === '#corte-table').data[0].producto, 'SKU1');
+});
+
+test('repetir corte exige confirmación y envía la intención explícita', async () => {
+  const { element, llamadas } = await setup();
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  await element('#take-cut').listeners.click();
+  assert.equal(llamadas.filter(item => item.url.endsWith('/corte/tomar/')).length, 1);
+  assert.deepEqual(JSON.parse(llamadas.find(item => item.url.endsWith('/corte/tomar/')).body),
+    { confirmar_reemplazo: true });
+  assert.equal(element('#take-cut').disabled, false);
+  const cancelado = await setup({ confirmar: false });
+  cancelado.element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  await cancelado.element('#take-cut').listeners.click();
+  assert.equal(cancelado.llamadas.filter(item => item.url.endsWith('/corte/tomar/')).length, 0);
+});
+
+test('corte cerrado muestra el botón deshabilitado', async () => {
+  const { element, llamadas } = await setup({ estado: 'cerrado' });
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#take-cut').hidden, false);
+  assert.equal(element('#take-cut').disabled, true);
+  await element('#take-cut').listeners.click();
+  assert.equal(llamadas.filter(item => item.url.endsWith('/corte/tomar/')).length, 0);
+});
+
+test('línea de Tabulator y búsqueda general filtran en servidor y reinician página', async () => {
+  const { element, llamadas, tablas } = await setup();
+  const tabla = tablas.find(item => item.selector === '#corte-table');
+  const select = columna(tabla, 'Línea').headerFilter(null, null, (value) => {
+    tabla.headerFilters = value ? [{ field: 'linea', value }] : [];
+    tabla.listeners.dataFiltered();
+  });
+  assert.equal(select.tag, 'select');
+  assert.equal(select['aria-label'], 'Filtrar línea del corte');
+  element('#tab-corte').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(select.children.map(item => item.textContent),
+    ['Todas las líneas', 'Sin línea', 'ALLEGRA HERMETICOS', 'CASA']);
+  select.value = 'ALLEGRA HERMETICOS';
+  select.listeners.change();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(llamadas.some(item => item.url.includes('linea=ALLEGRA+HERMETICOS')));
+  assert.equal(tabla.data.length, 1);
+  element('#corte-search').listeners.input({ target: { value: ' SKU1 ' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(llamadas.some(item => item.url.includes('linea=ALLEGRA+HERMETICOS') && item.url.includes('buscar=SKU1')));
+  assert.equal(tabla.data[0].producto, 'SKU1');
+  assert.equal(element('#more-cut').hidden, true);
+  element('#corte-search').listeners.input({ target: { value: 'inexistente' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tabla.data.length, 0);
+  select.value = '';
+  select.listeners.change();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(llamadas.some(item => item.url.includes('buscar=inexistente') && !item.url.includes('linea=')));
+});
 
 function accionar(element, atributos) {
   const boton = { getAttribute: (nombre) => atributos[nombre] };
