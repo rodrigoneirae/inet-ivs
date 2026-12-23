@@ -277,17 +277,23 @@ no se reintenta automáticamente después de actualizar el código, salvo que se
 habilite la opción segura siguiente.
 
 Opcional: `ANYMARKET_AUTO_REINTENTOS_ENABLED=true` (requiere emisión automática
-activa). Beat revisa cada diez minutos y reintenta hasta tres pedidos por ciclo,
-con al menos diez minutos entre intentos de cada pedido. Solo aplica a pedidos
-pagados posteriores a `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que la emisión
-automática ya reservó. Los errores previos al envío reciben hasta dos reintentos
-adicionales. Un rechazo explícito de I-NET (`RespuestaProceso.Tipo=1`) puede
-reintentarse después de corregir la configuración o los datos, solo si el
-documento comercial resultante cambió respecto de **todos** los envíos anteriores.
+activa). Beat revisa cada diez minutos y reintenta hasta diez pedidos por ciclo,
+con al menos diez minutos entre intentos de cada pedido. Los errores previos al
+envío reciben hasta dos reintentos adicionales solo si la emisión automática los
+reservó, fueron creados desde `ANYMARKET_AUTO_DOCUMENTOS_DESDE` y siguen
+pagados pendientes de despacho. Un rechazo explícito de I-NET
+(`RespuestaProceso.Tipo=1`) también puede reintentarse después de corregir la
+configuración o los datos, incluso para pedidos históricos, enviados manualmente,
+concluidos, pendientes de entrega o cancelados. Esto **puede crear documentos
+para ventas anuladas o ya despachadas**: verifica la política comercial antes
+de habilitar la opción. Se exige que el documento comercial resultante cambie
+respecto de **todos** los envíos anteriores y que todos ellos tengan rechazo
+explícito.
 Las fechas generadas al enviar no cuentan como cambio. Así, una lista de precios
 o sucursal corregida permite reintentar, pero no se repite indefinidamente el
-mismo documento rechazado. Una respuesta perdida, un resultado incierto o una
-reserva interrumpida nunca se reenvían automáticamente. Si el proceso se
+mismo documento rechazado. Los pedidos fulfillment, una respuesta perdida, un
+resultado incierto o una reserva interrumpida nunca se reenvían automáticamente.
+Si el proceso se
 interrumpe durante el reintento, la reserva permanece para revisión manual.
 Aplica `python manage.py migrate anymarket` (migración aditiva 0017) y reinicia
 `web`, `beat` y `worker` antes de activar la opción.

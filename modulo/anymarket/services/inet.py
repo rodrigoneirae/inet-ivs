@@ -280,8 +280,12 @@ def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False
             raise ValueError('Existe un envío sin rechazo confirmado; requiere revisión manual.')
         if manual and pedido.estado in ('CANCELED', 'CANCELLED'):
             raise ValueError('No se pueden crear documentos de pedidos cancelados.')
-        if not manual and pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG:
+        if (not manual and not solo_reintento_seguro
+                and pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG):
             raise ValueError('Solo se pueden crear pedidos pagados pendientes de despacho.')
+        if (solo_reintento_seguro and pedido.estado != 'PAID_WAITING_SHIP'
+                and not IntentoInet.objects.filter(pedido=pedido).exclude(solicitud_cifrada='').exists()):
+            raise ValueError('Este estado requiere un rechazo confirmado anterior.')
         if pedido.datos.get('fulfillment') is True:
             raise ValueError('Los pedidos fulfillment no generan documentos en I-NET.')
         try:

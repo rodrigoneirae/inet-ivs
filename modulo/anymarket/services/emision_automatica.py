@@ -1,4 +1,4 @@
-"""Emisión acotada de ventas nuevas y reintentos previos al envío."""
+"""Emisión acotada de ventas nuevas y reintentos de rechazos confirmados."""
 
 from datetime import timedelta
 import logging
@@ -65,9 +65,7 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
     total = (intentos.order_by().values('pedido_id').annotate(cantidad=Count('pk'))
              .values('cantidad')[:1])
     candidatos = (Pedido.objects.filter(
-        auto_inet_reservado=True, auto_inet_reintento_reservado=False,
-        inet_estado__in=('pendiente', 'error'), estado='PAID_WAITING_SHIP',
-        creado_en__gte=settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE,
+        auto_inet_reintento_reservado=False, inet_estado__in=('pendiente', 'error'),
     ).annotate(
         ultimo_intento=Subquery(intentos.order_by('-fecha', '-pk').values('fecha')[:1]),
         cantidad_intentos=Subquery(total),
@@ -75,7 +73,12 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
     ).filter(
         ultimo_intento__lte=timezone.now() - timedelta(minutes=10),
         cantidad_intentos__gte=1,
-    ).filter(Q(cantidad_intentos__lt=3) | Q(con_rechazo=True))
+    ).filter(
+        Q(con_rechazo=True)
+        | Q(auto_inet_reservado=True, estado='PAID_WAITING_SHIP',
+            creado_en__gte=settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE,
+            cantidad_intentos__lt=3),
+    )
         .order_by('ultimo_intento', 'pk'))
     reintentados = 0
     for uuid_pedido in candidatos.values_list('uuid', flat=True).iterator(chunk_size=200):
@@ -84,8 +87,7 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
         with transaction.atomic():
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
                       .filter(uuid=uuid_pedido, auto_inet_reintento_reservado=False,
-                              inet_estado__in=('pendiente', 'error'),
-                              estado='PAID_WAITING_SHIP').first())
+                              inet_estado__in=('pendiente', 'error')).first())
             if pedido is None or pedido.datos.get('fulfillment') is True:
                 continue
             pedido.auto_inet_reintento_reservado = True

@@ -12,6 +12,7 @@ from modulo.informat.services.comercial import ResultadoComercial
 
 from ..models import ConfiguracionCanalInet, IntentoInet, Pedido, ReglaDocumentoInet
 from ..services.emision_automatica import crear_documentos_nuevos, reintentar_documentos_sin_envio
+from ..services.inet import crear_pedido
 from ..services.sincronizacion_pedidos import guardar_pedido
 
 INICIO = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
@@ -322,6 +323,46 @@ class ReintentosSegurosTests(TestCase):
             self.config.save(update_fields=['lista_precio'])
             self.assertEqual(reintentar_documentos_sin_envio(), 0)
         enviar.assert_called_once()
+
+    def test_rechazos_manuales_despachados_y_cancelados_con_solicitud_corregida(self) -> None:
+        self.config.formas_pago = {'tc': 7}
+        self.config.save(update_fields=['formas_pago'])
+        rechazo = ResultadoComercial('error', 'Lista incompatible',
+                                      respuesta={'RespuestaProceso': {'Tipo': 1, 'Errores': []}})
+        for identificador, estado in enumerate(
+            ('CONCLUDED', 'PAID_WAITING_DELIVERY', 'CANCELED', 'PAID_WAITING_SHIP'), 2,
+        ):
+            with self.subTest(estado=estado):
+                guardar_pedido(datos_pedido(identificador, fecha='2026-12-13T13:00:00Z'),
+                               datetime(2026, 10, 27, tzinfo=timezone.utc))
+                pedido = Pedido.objects.get(anymarket_id=identificador)
+                with patch('modulo.anymarket.services.inet.crear_documento', return_value=rechazo):
+                    crear_pedido(pedido.uuid, venta=True, manual=True)
+                pedido.refresh_from_db()
+                self.assertFalse(pedido.auto_inet_reservado)
+                self.assertEqual(pedido.inet_estado, 'error')
+                pedido.estado = estado
+                pedido.save(update_fields=['estado'])
+                IntentoInet.objects.filter(pedido=pedido).update(
+                    fecha=django_timezone.now() - timedelta(minutes=11),
+                )
+                self.config.lista_precio += 1
+                self.config.save(update_fields=['lista_precio'])
+                with patch('modulo.anymarket.services.inet.crear_documento',
+                           return_value=ResultadoComercial('creado', numero='13')) as enviar:
+                    self.assertEqual(reintentar_documentos_sin_envio(), 1)
+                enviar.assert_called_once()
+                pedido.refresh_from_db()
+                self.assertEqual(pedido.inet_estado, 'creado')
+
+    def test_cancelado_sin_rechazo_confirmado_no_se_envia(self) -> None:
+        crear_documentos_nuevos()
+        self._envejecer_intentos()
+        self.pedido.estado = 'CANCELED'
+        self.pedido.save(update_fields=['estado'])
+        with patch('modulo.anymarket.services.inet.crear_documento') as enviar:
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        enviar.assert_not_called()
 
     def test_maximo_dos_reintentos_y_reserva_interrumpida(self) -> None:
         crear_documentos_nuevos()
