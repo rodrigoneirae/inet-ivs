@@ -278,9 +278,44 @@ class ReintentosSegurosTests(TestCase):
         self.config.formas_pago = {'tc': 7}
         self.config.save(update_fields=['formas_pago'])
         with patch('modulo.anymarket.services.inet.crear_documento',
-                   return_value=ResultadoComercial('error', 'Rechazado')) as enviar:
+                   return_value=ResultadoComercial(
+                       'error', 'Rechazado',
+                       respuesta={'RespuestaProceso': {'Tipo': 1, 'Errores': []}},
+                   )) as enviar:
             crear_documentos_nuevos()
             self._envejecer_intentos()
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        enviar.assert_called_once()
+
+    def test_rechazo_por_lista_y_sucursal_se_reintenta_al_cambiar_configuracion(self) -> None:
+        self.config.formas_pago = {'tc': 7}
+        self.config.save(update_fields=['formas_pago'])
+        rechazo = ResultadoComercial('error', 'Lista incompatible',
+                                      respuesta={'RespuestaProceso': {'Tipo': 1, 'Errores': []}})
+        with patch('modulo.anymarket.services.inet.crear_documento', return_value=rechazo) as enviar:
+            crear_documentos_nuevos()
+            self._envejecer_intentos()
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+            self.config.lista_precio = 2
+            self.config.save(update_fields=['lista_precio'])
+            self.assertEqual(reintentar_documentos_sin_envio(), 1)
+            self._envejecer_intentos()
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+            self.config.lista_precio = 3
+            self.config.save(update_fields=['lista_precio'])
+            self.assertEqual(reintentar_documentos_sin_envio(), 1)
+        self.assertEqual(enviar.call_count, 3)
+        self.assertEqual(self.pedido.intentos_inet.count(), 3)
+
+    def test_respuesta_incierta_no_se_reenvia_aunque_cambie_configuracion(self) -> None:
+        self.config.formas_pago = {'tc': 7}
+        self.config.save(update_fields=['formas_pago'])
+        with patch('modulo.anymarket.services.inet.crear_documento',
+                   return_value=ResultadoComercial('revision', 'Sin respuesta')) as enviar:
+            crear_documentos_nuevos()
+            self._envejecer_intentos()
+            self.config.lista_precio = 2
+            self.config.save(update_fields=['lista_precio'])
             self.assertEqual(reintentar_documentos_sin_envio(), 0)
         enviar.assert_called_once()
 

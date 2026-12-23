@@ -5,7 +5,7 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from ..models import ConfiguracionCanalInet, IntentoInet, Pedido
@@ -58,7 +58,7 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
 
 
 def reintentar_documentos_sin_envio(limite: int = 3) -> int:
-    """Reintenta hasta dos veces errores previos al WS; nunca reenvía una solicitud."""
+    """Reintenta validaciones previas y rechazos confirmados con solicitud modificada."""
     if not settings.ANYMARKET_AUTO_REINTENTOS_ENABLED or not settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
         return 0
     intentos = IntentoInet.objects.filter(pedido_id=OuterRef('pk'))
@@ -71,13 +71,16 @@ def reintentar_documentos_sin_envio(limite: int = 3) -> int:
     ).annotate(
         ultimo_intento=Subquery(intentos.order_by('-fecha', '-pk').values('fecha')[:1]),
         cantidad_intentos=Subquery(total),
+        con_rechazo=Exists(intentos.filter(resultado='error').exclude(solicitud_cifrada='')),
     ).filter(
         ultimo_intento__lte=timezone.now() - timedelta(minutes=10),
-        cantidad_intentos__gte=1, cantidad_intentos__lt=3,
-    ).filter(~Exists(intentos.exclude(solicitud_cifrada='')))
+        cantidad_intentos__gte=1,
+    ).filter(Q(cantidad_intentos__lt=3) | Q(con_rechazo=True))
         .order_by('ultimo_intento', 'pk'))
     reintentados = 0
-    for uuid_pedido in candidatos.values_list('uuid', flat=True)[:limite]:
+    for uuid_pedido in candidatos.values_list('uuid', flat=True).iterator(chunk_size=200):
+        if reintentados >= limite:
+            break
         with transaction.atomic():
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
                       .filter(uuid=uuid_pedido, auto_inet_reintento_reservado=False,
@@ -88,10 +91,12 @@ def reintentar_documentos_sin_envio(limite: int = 3) -> int:
             pedido.auto_inet_reintento_reservado = True
             pedido.save(update_fields=['auto_inet_reintento_reservado'])
         try:
-            crear_pedido(uuid_pedido, venta=True, solo_sin_envio=True)
+            crear_pedido(uuid_pedido, venta=True, solo_reintento_seguro=True)
         except ValueError:
             # Una edición o envío manual concurrente puede invalidar la reserva.
-            logger.warning('Reintento automático I-NET omitido: el pedido cambió de estado.')
+            logger.info('Reintento automático I-NET omitido: solicitud sin cambios o estado incompatible.')
+            Pedido.objects.filter(uuid=uuid_pedido).update(auto_inet_reintento_reservado=False)
+            continue
         except Exception:
             # Conservar la reserva si se interrumpió el proceso: requiere revisión.
             logger.exception('Reintento automático I-NET interrumpido; requiere revisión manual.')

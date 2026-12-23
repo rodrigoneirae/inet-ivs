@@ -266,8 +266,8 @@ del pedido en AnyMarket, no la hora de importación. Reinicia `web`, `beat` y
 Solo se emiten automáticamente pedidos pagados pendientes de despacho,
 no fulfillment, con tipo boleta/factura inequívoco y sin intentos anteriores.
 La sincronización actualiza la elegibilidad cuando cambian estado o datos;
-un pedido cancelado se excluye. Los rechazos, reservas y resultados
-inciertos **no se reintentan automáticamente**: requieren revisión manual.
+un pedido cancelado se excluye. Las reservas y los resultados inciertos
+**no se reintentan automáticamente**: requieren revisión manual.
 La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
 la configuración comercial y el acceso a I-NET antes de activarla.
 Si `ClienteDireccion` supera 70 caracteres o `ClienteComuna` supera 15,
@@ -277,14 +277,18 @@ no se reintenta automáticamente después de actualizar el código, salvo que se
 habilite la opción segura siguiente.
 
 Opcional: `ANYMARKET_AUTO_REINTENTOS_ENABLED=true` (requiere emisión automática
-activa) permite hasta dos reintentos adicionales, con al menos diez minutos
-entre intentos. Beat revisa cada diez minutos, hasta tres pedidos por ciclo.
-Solo aplica a pedidos nuevos que la emisión automática ya reservó, pagados,
-sin solicitud enviada a I-NET en ningún intento anterior. Una validación previa
-fallida puede recuperarse tras corregir el dato o la configuración. Un rechazo
-de I-NET, una respuesta perdida, una reserva interrumpida o un intento manual
-anterior con solicitud enviada nunca se reenvían automáticamente. Si el proceso
-se interrumpe durante el reintento, la reserva permanece para revisión manual.
+activa). Beat revisa cada diez minutos y reintenta hasta tres pedidos por ciclo,
+con al menos diez minutos entre intentos de cada pedido. Solo aplica a pedidos
+pagados posteriores a `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que la emisión
+automática ya reservó. Los errores previos al envío reciben hasta dos reintentos
+adicionales. Un rechazo explícito de I-NET (`RespuestaProceso.Tipo=1`) puede
+reintentarse después de corregir la configuración o los datos, solo si el
+documento comercial resultante cambió respecto de **todos** los envíos anteriores.
+Las fechas generadas al enviar no cuentan como cambio. Así, una lista de precios
+o sucursal corregida permite reintentar, pero no se repite indefinidamente el
+mismo documento rechazado. Una respuesta perdida, un resultado incierto o una
+reserva interrumpida nunca se reenvían automáticamente. Si el proceso se
+interrumpe durante el reintento, la reserva permanece para revisión manual.
 Aplica `python manage.py migrate anymarket` (migración aditiva 0017) y reinicia
 `web`, `beat` y `worker` antes de activar la opción.
 

@@ -13,7 +13,7 @@ from modulo.informat.services.comercial import crear_documento, validar_cliente_
 from modulo.informat.services.clientes import ConsultaClienteError
 
 from .importes_inet import ImportePedidoError, calcular_importes, calcular_importes_con_cupon
-from .auditoria_inet import cifrar_mensaje
+from .auditoria_inet import AuditoriaInetError, cifrar_mensaje, descifrar_mensaje
 from ..models import IntentoInet, Pedido
 from .reglas_documento import buscar_regla
 from .tipo_documento import tipo_documento_venta
@@ -236,15 +236,48 @@ def _guardar_resultado(pedido_id: int, estado: str, detalle: str = '', numero: s
             intento.save(update_fields=['resultado', 'detalle', 'respuesta_cifrada'])
 
 
+def _documento_comparable(valor: object) -> object:
+    """Ignora fechas generadas al enviar, no los parámetros comerciales."""
+    if isinstance(valor, dict):
+        return {clave: _documento_comparable(contenido) for clave, contenido in valor.items()
+                if clave not in ('FechaEmision', 'FechaAtencion')}
+    if isinstance(valor, list):
+        return [_documento_comparable(item) for item in valor]
+    return valor
+
+
+def _reintento_confirmado(pedido: Pedido, documento: dict[str, Any]) -> bool:
+    """Solo reintenta solicitudes rechazadas de forma explícita y modificadas."""
+    solicitudes = 0
+    for intento in IntentoInet.objects.filter(pedido=pedido).order_by('pk'):
+        if not intento.solicitud_cifrada:
+            continue
+        solicitudes += 1
+        try:
+            respuesta = descifrar_mensaje(intento.respuesta_cifrada)
+            anterior = descifrar_mensaje(intento.solicitud_cifrada)
+        except AuditoriaInetError:
+            return False
+        proceso = respuesta.get('RespuestaProceso') if isinstance(respuesta, dict) else None
+        if (intento.resultado != 'error' or not isinstance(proceso, dict)
+                or proceso.get('Tipo') != 1 or not isinstance(anterior, dict)):
+            return False
+        if _documento_comparable(anterior.get('DocumentoComercial')) == _documento_comparable(documento):
+            return False
+    return solicitudes > 0
+
+
 def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False,
-                 solo_sin_envio: bool = False) -> None:
+                 solo_reintento_seguro: bool = False) -> None:
     """El envío manual tolera estados desfasados; el automático exige pago en AnyMarket."""
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().get(uuid=uuid_pedido)
         if pedido.inet_estado not in ('pendiente', 'error'):
             raise ValueError('El pedido ya fue enviado o requiere revisión antes de otro intento.')
-        if solo_sin_envio and IntentoInet.objects.filter(pedido=pedido).exclude(solicitud_cifrada='').exists():
-            raise ValueError('Existe un intento de envío anterior; requiere revisión manual.')
+        if solo_reintento_seguro and IntentoInet.objects.filter(
+            pedido=pedido, resultado__in=('revision', 'enviando', 'creado'),
+        ).exists():
+            raise ValueError('Existe un envío sin rechazo confirmado; requiere revisión manual.')
         if manual and pedido.estado in ('CANCELED', 'CANCELLED'):
             raise ValueError('No se pueden crear documentos de pedidos cancelados.')
         if not manual and pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG:
@@ -272,6 +305,10 @@ def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False
             pedido.save(update_fields=['inet_estado', 'inet_error'])
             IntentoInet.objects.create(pedido=pedido, resultado='error', detalle=mensaje)
             return
+        if solo_reintento_seguro and IntentoInet.objects.filter(
+            pedido=pedido,
+        ).exclude(solicitud_cifrada='').exists() and not _reintento_confirmado(pedido, documento):
+            raise ValueError('La solicitud no cambió o el rechazo no está confirmado.')
         pedido.inet_estado, pedido.inet_error = 'enviando', ''
         pedido.save(update_fields=['inet_estado', 'inet_error'])
         intento = IntentoInet.objects.create(
