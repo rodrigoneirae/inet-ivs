@@ -284,7 +284,11 @@ class ReintentosSegurosTests(TestCase):
                    )) as enviar:
             crear_documentos_nuevos()
             self._envejecer_intentos()
-            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+            with self.assertLogs('modulo.anymarket.services.emision_automatica', level='INFO') as logs:
+                self.assertEqual(reintentar_documentos_sin_envio(), 0)
+            self.assertIn(str(self.pedido.uuid), logs.output[0])
+            self.assertIn('La solicitud no cambió', logs.output[0])
+            self.assertNotIn('Empresa de prueba', '\n'.join(logs.output))
         enviar.assert_called_once()
 
     def test_rechazo_por_lista_y_sucursal_se_reintenta_al_cambiar_configuracion(self) -> None:

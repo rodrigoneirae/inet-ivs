@@ -57,7 +57,7 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
     return enviados
 
 
-def reintentar_documentos_sin_envio(limite: int = 300) -> int:
+def reintentar_documentos_sin_envio(limite: int = 10) -> int:
     """Reintenta validaciones previas y rechazos confirmados con solicitud modificada."""
     if not settings.ANYMARKET_AUTO_REINTENTOS_ENABLED or not settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
         return 0
@@ -92,9 +92,9 @@ def reintentar_documentos_sin_envio(limite: int = 300) -> int:
             pedido.save(update_fields=['auto_inet_reintento_reservado'])
         try:
             crear_pedido(uuid_pedido, venta=True, solo_reintento_seguro=True)
-        except ValueError:
+        except ValueError as exc:
             # Una edición o envío manual concurrente puede invalidar la reserva.
-            logger.info('Reintento automático I-NET omitido: solicitud sin cambios o estado incompatible.')
+            logger.info('Reintento automático I-NET omitido: uuid=%s motivo=%s.', uuid_pedido, exc)
             Pedido.objects.filter(uuid=uuid_pedido).update(auto_inet_reintento_reservado=False)
             continue
         except Exception:
