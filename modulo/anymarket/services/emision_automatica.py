@@ -104,4 +104,5 @@ def reintentar_documentos_sin_envio(limite: int = 3) -> int:
         with transaction.atomic():
             Pedido.objects.filter(uuid=uuid_pedido).update(auto_inet_reintento_reservado=False)
         reintentados += 1
+    logger.info('Ciclo de reintentos automáticos I-NET finalizado: %s intentos.', reintentados)
     return reintentados
