@@ -266,15 +266,27 @@ del pedido en AnyMarket, no la hora de importación. Reinicia `web`, `beat` y
 Solo se emiten automáticamente pedidos pagados pendientes de despacho,
 no fulfillment, con tipo boleta/factura inequívoco y sin intentos anteriores.
 La sincronización actualiza la elegibilidad cuando cambian estado o datos;
-un pedido cancelado se excluye. Los rechazos, errores, reservas y resultados
+un pedido cancelado se excluye. Los rechazos, reservas y resultados
 inciertos **no se reintentan automáticamente**: requieren revisión manual.
 La tarea toma hasta cinco pedidos por ejecución, cada minuto. Asegura
 la configuración comercial y el acceso a I-NET antes de activarla.
 Si `ClienteDireccion` supera 70 caracteres o `ClienteComuna` supera 15,
 se compactan los espacios y se envía una versión abreviada con `...`; los valores
 originales permanecen en los datos del pedido. Un intento ya registrado con error
-no se reintenta automáticamente después de actualizar el código: revisa el
-pedido y el documento en I-NET antes de usar «Reintentar».
+no se reintenta automáticamente después de actualizar el código, salvo que se
+habilite la opción segura siguiente.
+
+Opcional: `ANYMARKET_AUTO_REINTENTOS_ENABLED=true` (requiere emisión automática
+activa) permite hasta dos reintentos adicionales, con al menos diez minutos
+entre intentos. Beat revisa cada diez minutos, hasta tres pedidos por ciclo.
+Solo aplica a pedidos nuevos que la emisión automática ya reservó, pagados,
+sin solicitud enviada a I-NET en ningún intento anterior. Una validación previa
+fallida puede recuperarse tras corregir el dato o la configuración. Un rechazo
+de I-NET, una respuesta perdida, una reserva interrumpida o un intento manual
+anterior con solicitud enviada nunca se reenvían automáticamente. Si el proceso
+se interrumpe durante el reintento, la reserva permanece para revisión manual.
+Aplica `python manage.py migrate anymarket` (migración aditiva 0017) y reinicia
+`web`, `beat` y `worker` antes de activar la opción.
 
 La migración `anymarket.0016` no habilita pedidos históricos. Para revisar
 todos los guardados desde `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que no tengan

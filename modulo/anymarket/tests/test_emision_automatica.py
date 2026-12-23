@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Event, Thread
 from unittest.mock import patch
 from io import StringIO
@@ -6,11 +6,12 @@ from io import StringIO
 from django.core.management import call_command
 from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone as django_timezone
 
 from modulo.informat.services.comercial import ResultadoComercial
 
 from ..models import ConfiguracionCanalInet, IntentoInet, Pedido, ReglaDocumentoInet
-from ..services.emision_automatica import crear_documentos_nuevos
+from ..services.emision_automatica import crear_documentos_nuevos, reintentar_documentos_sin_envio
 from ..services.sincronizacion_pedidos import guardar_pedido
 
 INICIO = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
@@ -240,3 +241,79 @@ class ReservaAutomaticaTests(TransactionTestCase):
         self.assertEqual(resultados, [1])
         enviar.assert_called_once()
         self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_elegible)
+
+
+@override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True, ANYMARKET_AUTO_REINTENTOS_ENABLED=True,
+                   ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
+class ReintentosSegurosTests(TestCase):
+    def setUp(self) -> None:
+        ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
+        self.config = ConfiguracionCanalInet.objects.create(
+            canal='prueba', lista_precio=1, forma_pago=7, formas_pago={},
+        )
+        guardar_pedido(datos_pedido(1), datetime(2026, 10, 27, tzinfo=timezone.utc))
+        self.pedido = Pedido.objects.get(anymarket_id=1)
+
+    def _envejecer_intentos(self) -> None:
+        IntentoInet.objects.filter(pedido=self.pedido).update(fecha=django_timezone.now() - timedelta(minutes=11))
+
+    def test_reintenta_error_previo_al_envio_tras_corregir_configuracion(self) -> None:
+        self.assertEqual(crear_documentos_nuevos(), 1)
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'error')
+        self.assertFalse(self.pedido.intentos_inet.first().solicitud_cifrada)
+        self.config.formas_pago = {'tc': 7}
+        self.config.save(update_fields=['formas_pago'])
+        self._envejecer_intentos()
+        with patch('modulo.anymarket.services.inet.crear_documento',
+                   return_value=ResultadoComercial('creado', numero='13')) as enviar:
+            self.assertEqual(reintentar_documentos_sin_envio(), 1)
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        enviar.assert_called_once()
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.inet_estado, 'creado')
+        self.assertFalse(self.pedido.auto_inet_reintento_reservado)
+
+    def test_rechazo_erp_no_se_reenvia(self) -> None:
+        self.config.formas_pago = {'tc': 7}
+        self.config.save(update_fields=['formas_pago'])
+        with patch('modulo.anymarket.services.inet.crear_documento',
+                   return_value=ResultadoComercial('error', 'Rechazado')) as enviar:
+            crear_documentos_nuevos()
+            self._envejecer_intentos()
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        enviar.assert_called_once()
+
+    def test_maximo_dos_reintentos_y_reserva_interrumpida(self) -> None:
+        crear_documentos_nuevos()
+        self._envejecer_intentos()
+        self.assertEqual(reintentar_documentos_sin_envio(), 1)
+        self._envejecer_intentos()
+        self.assertEqual(reintentar_documentos_sin_envio(), 1)
+        self._envejecer_intentos()
+        self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        self.assertEqual(self.pedido.intentos_inet.count(), 3)
+        self.pedido.auto_inet_reintento_reservado = True
+        self.pedido.save(update_fields=['auto_inet_reintento_reservado'])
+        self.assertEqual(reintentar_documentos_sin_envio(), 0)
+
+    def test_no_reintenta_si_desactivado_o_cancelado(self) -> None:
+        crear_documentos_nuevos()
+        self._envejecer_intentos()
+        with override_settings(ANYMARKET_AUTO_REINTENTOS_ENABLED=False):
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        self.pedido.estado = 'CANCELED'
+        self.pedido.save(update_fields=['estado'])
+        self.assertEqual(reintentar_documentos_sin_envio(), 0)
+
+    def test_interrupcion_conserva_reserva_y_no_reenvia(self) -> None:
+        crear_documentos_nuevos()
+        self._envejecer_intentos()
+        with patch('modulo.anymarket.services.emision_automatica.crear_pedido',
+                   side_effect=RuntimeError('Interrupción simulada')), patch(
+                       'modulo.anymarket.services.emision_automatica.logger.exception',
+                   ):
+            self.assertEqual(reintentar_documentos_sin_envio(), 0)
+        self.pedido.refresh_from_db()
+        self.assertTrue(self.pedido.auto_inet_reintento_reservado)
+        self.assertEqual(reintentar_documentos_sin_envio(), 0)

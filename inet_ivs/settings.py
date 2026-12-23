@@ -197,6 +197,7 @@ ANYMARKET_PLATFORM = os.environ.get('ANYMARKET_PLATFORM', 'INET')
 ANYMARKET_ENABLED = os.environ.get('ANYMARKET_ENABLED', 'false').lower() == 'true'
 ANYMARKET_TIME_ZONE = os.environ.get('ANYMARKET_TIME_ZONE', 'America/Santiago')
 ANYMARKET_AUTO_DOCUMENTOS_ENABLED = os.environ.get('ANYMARKET_AUTO_DOCUMENTOS_ENABLED', 'false').lower() == 'true'
+ANYMARKET_AUTO_REINTENTOS_ENABLED = os.environ.get('ANYMARKET_AUTO_REINTENTOS_ENABLED', 'false').lower() == 'true'
 ANYMARKET_AUTO_DOCUMENTOS_DESDE = None
 if ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
     if not ANYMARKET_ENABLED:
@@ -223,6 +224,13 @@ if ANYMARKET_ENABLED:
             'task': 'modulo.anymarket.tasks.crear_documentos_pendientes',
             'schedule': 60.0,
         }
+        if ANYMARKET_AUTO_REINTENTOS_ENABLED:
+            CELERY_BEAT_SCHEDULE['reintentar-documentos-anymarket'] = {
+                'task': 'modulo.anymarket.tasks.reintentar_documentos_seguros',
+                'schedule': 600.0,
+            }
+if ANYMARKET_AUTO_REINTENTOS_ENABLED and not ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
+    raise ImproperlyConfigured('Los reintentos automáticos requieren ANYMARKET_AUTO_DOCUMENTOS_ENABLED=true.')
 
 
 # Database

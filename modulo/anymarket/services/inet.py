@@ -236,12 +236,15 @@ def _guardar_resultado(pedido_id: int, estado: str, detalle: str = '', numero: s
             intento.save(update_fields=['resultado', 'detalle', 'respuesta_cifrada'])
 
 
-def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False) -> None:
+def crear_pedido(uuid_pedido: UUID, *, venta: bool = False, manual: bool = False,
+                 solo_sin_envio: bool = False) -> None:
     """El envío manual tolera estados desfasados; el automático exige pago en AnyMarket."""
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().get(uuid=uuid_pedido)
         if pedido.inet_estado not in ('pendiente', 'error'):
             raise ValueError('El pedido ya fue enviado o requiere revisión antes de otro intento.')
+        if solo_sin_envio and IntentoInet.objects.filter(pedido=pedido).exclude(solicitud_cifrada='').exists():
+            raise ValueError('Existe un intento de envío anterior; requiere revisión manual.')
         if manual and pedido.estado in ('CANCELED', 'CANCELLED'):
             raise ValueError('No se pueden crear documentos de pedidos cancelados.')
         if not manual and pedido.estado != 'PAID_WAITING_SHIP' and not settings.DEBUG:

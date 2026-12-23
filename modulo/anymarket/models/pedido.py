@@ -16,4 +16,5 @@ class Pedido(models.Model):
     inet_error = models.CharField(max_length=500, blank=True, default='')
     auto_inet_elegible = models.BooleanField(default=False)
     auto_inet_reservado = models.BooleanField(default=False)
+    auto_inet_reintento_reservado = models.BooleanField(default=False)
     auto_inet_revisable = models.BooleanField(default=False)
