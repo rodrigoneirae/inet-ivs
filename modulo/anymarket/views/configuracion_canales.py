@@ -33,11 +33,38 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
         return error
     if request.method == 'POST':
         return _guardar(request)
+    if request.GET.get('solo_opciones') == '1':
+        return JsonResponse(_opciones())
     pagina = Paginator(ConfiguracionCanalInet.objects.all(), 50).get_page(request.GET.get('pagina'))
     try:
         generales = parametros_generales()
     except ImportePedidoError:
         return JsonResponse({'error': 'La configuración comercial general es inválida.'}, status=503)
+    resultado = {
+        'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
+                        'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
+                        'forma_pago_cupon': config.forma_pago_cupon, 'formas_pago': config.formas_pago,
+                        'vendedor': config.vendedor, 'documento_boleta': config.documento_boleta,
+                        'documento_factura': config.documento_factura,
+                        'producto_despacho': config.producto_despacho,
+                        'modo_cliente': config.modo_cliente,
+                        'boleta_si_falta_tipo': config.boleta_si_falta_tipo,
+                        'bodega': config.bodega, 'sucursal': config.sucursal,
+                        'activa': config.activa} for config in pagina],
+        'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
+        'total': pagina.paginator.count,
+        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
+                      'vendedor': generales.vendedor, 'bodega': generales.bodega,
+                      'sucursal': generales.sucursal,
+                      'producto_despacho': generales.producto_despacho},
+    }
+    if request.GET.get('solo_guardadas') != '1':
+        resultado.update(_opciones())
+    return JsonResponse(resultado)
+
+
+def _opciones() -> dict:
+    """Consulta sugerencias y maestros sin bloquear la lectura de filas guardadas."""
     aviso_catalogos = ''
     try:
         catalogos = consultar_catalogos_comerciales()
@@ -60,32 +87,14 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
                 metodo = pago['method'].strip()
                 if metodo and len(metodo) <= 100:
                     metodos[canal.casefold()][metodo.casefold()] = metodo
-    return JsonResponse({
-        'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
-                          'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
-                           'forma_pago_cupon': config.forma_pago_cupon,
-                           'formas_pago': config.formas_pago,
-                         'vendedor': config.vendedor,
-                         'documento_boleta': config.documento_boleta,
-                          'documento_factura': config.documento_factura,
-                          'producto_despacho': config.producto_despacho,
-                          'modo_cliente': config.modo_cliente,
-                          'boleta_si_falta_tipo': config.boleta_si_falta_tipo,
-                         'bodega': config.bodega, 'sucursal': config.sucursal,
-                        'activa': config.activa} for config in pagina],
-        'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
-        'total': pagina.paginator.count,
+    return {
         'canales': [canal for canal in canales if isinstance(canal, str) and canal.strip()],
         'nombres_canales': {canal: nombre_canal(canal) for canal in canales if isinstance(canal, str)},
         'metodos_pago': {canal: sorted(valores.values(), key=str.casefold)
                          for canal, valores in metodos.items()},
-        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
-                      'vendedor': generales.vendedor, 'bodega': generales.bodega,
-                       'sucursal': generales.sucursal,
-                       'producto_despacho': generales.producto_despacho},
         **catalogos,
         'aviso_catalogos': aviso_catalogos,
-    })
+    }
 
 
 @require_POST

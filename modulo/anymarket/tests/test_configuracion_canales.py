@@ -122,6 +122,18 @@ class ConfiguracionCanalesTests(TestCase):
         self.assertTrue(respuesta.json()['aviso_catalogos'])
         self.assertNotContains(respuesta, 'detalle privado')
 
+    def test_lista_guardadas_sin_esperar_maestros_ni_recorrer_pedidos(self) -> None:
+        config = ConfiguracionCanalInet.objects.create(canal='shopify', lista_precio=60, forma_pago=7)
+        with patch('modulo.anymarket.views.configuracion_canales.con_canal') as consultar_pedidos:
+            respuesta = self.client.get(self.url + '?solo_guardadas=1')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['resultados'][0]['uuid'], str(config.uuid))
+        self.assertEqual(respuesta.json()['total'], 1)
+        self.assertNotIn('listas_precio', respuesta.json())
+        self.catalogos.assert_not_called()
+        consultar_pedidos.assert_not_called()
+        self.assertIn('listas_precio', self.client.get(self.url + '?solo_opciones=1').json())
+
     def test_sin_permiso_no_consulta_maestros(self) -> None:
         self.usuario.user_permissions.clear()
         self.client.force_login(self.usuario)

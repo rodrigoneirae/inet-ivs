@@ -20,6 +20,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   let configActual = null;
   let guardando = false;
   let secuencia = 0;
+  let opcionesCargadas = false;
+  let opcionesPendientes = null;
   const ruta = '/api/v1/configuracion/canales-inet/';
 
   function texto(valor) {
@@ -189,25 +191,48 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     el('canales-bodega-sucursal').textContent = `Sucursal de la atención: ${sucursal ?? 'sin asignar'}. Se valida con la lista de precios al guardar.`;
   }
 
+  async function cargarOpciones() {
+    if (opcionesCargadas) return;
+    if (opcionesPendientes) return opcionesPendientes;
+    el('canales-catalogos-aviso').textContent = 'Cargando maestros y métodos de pago…';
+    opcionesPendientes = (async () => {
+      try {
+        const opciones = { signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+          ? AbortSignal.timeout(15000) : undefined };
+        const datos = await (await request(`${ruta}?solo_opciones=1`, opciones)).json();
+        listas = datos.listas_precio || [];
+        pagos = datos.formas_pago || [];
+        vendedores = datos.vendedores || [];
+        boletas = datos.documentos_boleta || [];
+        facturas = datos.documentos_factura || [];
+        bodegas = datos.bodegas || [];
+        metodosPago = datos.metodos_pago || {};
+        canales = datos.canales || [];
+        nombresCanales = datos.nombres_canales || {};
+        el('canales-catalogos-aviso').textContent = datos.aviso_catalogos
+          || (!listas.length || !pagos.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
+            ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
+        opcionesCargadas = true;
+        el('canales-guardar').disabled = false;
+        tabla?.redraw?.(true);
+        if (!guardando) editar(configActual);
+      } catch (error) {
+        el('canales-catalogos-aviso').textContent = 'No se cargaron los maestros. Vuelve a abrir esta sección para reintentar.';
+        toast(error.name === 'TimeoutError' ? 'Tiempo de espera agotado al consultar maestros y métodos de pago.' : error.message, 'error');
+      } finally {
+        opcionesPendientes = null;
+      }
+    })();
+    return opcionesPendientes;
+  }
+
   async function cargar(siguiente = 1) {
     const version = ++secuencia;
     el('canales-tabla').setAttribute('aria-busy', 'true');
     try {
-      const datos = await (await request(`${ruta}?pagina=${siguiente}`)).json();
+      const datos = await (await request(`${ruta}?solo_guardadas=1&pagina=${siguiente}`)).json();
       if (version !== secuencia) return;
       generales = datos.generales;
-      listas = datos.listas_precio || [];
-      pagos = datos.formas_pago || [];
-      vendedores = datos.vendedores || [];
-      boletas = datos.documentos_boleta || [];
-      facturas = datos.documentos_factura || [];
-      bodegas = datos.bodegas || [];
-      metodosPago = datos.metodos_pago || {};
-      canales = datos.canales || [];
-      nombresCanales = datos.nombres_canales || {};
-      el('canales-catalogos-aviso').textContent = datos.aviso_catalogos
-        || (!listas.length || !pagos.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
-          ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
       pagina = datos.pagina;
       paginas = datos.paginas;
       el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
@@ -278,8 +303,9 @@ export function crearConfiguracionCanales({ request, post, toast }) {
             boton.type = 'button';
             boton.className = 'btn btn-secondary btn-sm';
             boton.textContent = 'Editar';
+            boton.disabled = !opcionesCargadas;
             boton.addEventListener('click', () => {
-              if (guardando) return;
+              if (guardando || !opcionesCargadas) return;
               editar(cell.getRow().getData());
               el('canales-canal').focus();
             });
@@ -288,6 +314,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
         ],
       });
       if (!editando && !guardando) editar();
+      await cargarOpciones();
     } catch (error) { toast(error.message, 'error'); }
     finally {
       if (version === secuencia) el('canales-tabla').setAttribute('aria-busy', 'false');
@@ -297,6 +324,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   el('config-canales-abrir').addEventListener('click', () => {
     el('configuracion-inicio').hidden = true;
     el('configuracion-canales-detalle').hidden = false;
+    el('canales-guardar').disabled = !opcionesCargadas;
     return cargar();
   });
   el('config-canales-volver').addEventListener('click', () => {
@@ -315,7 +343,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   el('canales-siguiente').addEventListener('click', () => cargar(pagina + 1));
   el('canales-editor').addEventListener('submit', async event => {
     event.preventDefault();
-    if (guardando) return;
+    if (guardando || !opcionesCargadas) return;
     if (!canalActual()) {
       toast('Selecciona un canal o escribe su código original.', 'error');
       el('canales-canal').focus();
@@ -365,7 +393,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     } catch (error) { toast(error.message, 'error'); }
     finally {
       guardando = false;
-      el('canales-guardar').disabled = false;
+      el('canales-guardar').disabled = !opcionesCargadas;
     }
   });
 }

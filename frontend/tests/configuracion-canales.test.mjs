@@ -85,6 +85,23 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   assert.equal(app.envios.length, 0);
 });
 
+test('muestra configuraciones aunque los maestros queden pendientes', async () => {
+  const app = await iniciar({ request: async ruta => {
+    if (ruta.includes('solo_opciones=1')) return new Promise(() => {});
+    return { json: async () => ({
+      generales: { lista_precio: 1, forma_pago: 0, vendedor: 12345678, bodega: 10, sucursal: 1 },
+      resultados: [{ uuid: '11111111-1111-4111-8111-111111111111', canal: 'shopify', lista_precio: 60 }],
+      pagina: 1, paginas: 1, total: 1,
+    }) };
+  } });
+  app.el('config-canales-abrir').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.tablas.length, 1);
+  assert.equal(app.tablas[0].configuracion.data[0].canal, 'shopify');
+  assert.match(app.el('canales-paginacion').textContent, /1 configuraciones/);
+  assert.equal(app.el('canales-guardar').disabled, true);
+});
+
 test('muestra los métodos OC y sus códigos sin contar el cupón ni interpretar HTML', async () => {
   const app = await iniciar();
   await app.el('config-canales-abrir').listeners.click();
