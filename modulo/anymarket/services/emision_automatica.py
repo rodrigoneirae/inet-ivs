@@ -57,7 +57,7 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
     return enviados
 
 
-def reintentar_documentos_sin_envio(limite: int = 3) -> int:
+def reintentar_documentos_sin_envio(limite: int = 300) -> int:
     """Reintenta validaciones previas y rechazos confirmados con solicitud modificada."""
     if not settings.ANYMARKET_AUTO_REINTENTOS_ENABLED or not settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
         return 0
