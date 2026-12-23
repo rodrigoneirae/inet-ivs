@@ -298,6 +298,21 @@ interrumpe durante el reintento, la reserva permanece para revisión manual.
 Aplica `python manage.py migrate anymarket` (migración aditiva 0017) y reinicia
 `web`, `beat` y `worker` antes de activar la opción.
 
+Solo para una base de pruebas aislada: `python manage.py reiniciar_errores_inet_pruebas`
+previsualiza cuántos pedidos con estado I-NET `error` e intentos se afectarían.
+Tras respaldar la base y detener `worker` y `beat`, ejecutar:
+
+```bash
+INET_PERMITIR_REINICIO_PRUEBAS=si python manage.py reiniciar_errores_inet_pruebas --aplicar --confirmar-pruebas
+```
+
+Esto borra **todos** sus intentos I-NET y los deja
+`pendiente` sin número ni error. Los demás pedidos quedan intactos. No contacta
+I-NET y bloquea la reemisión automática de los registros reiniciados, incluso
+si se sincronizan otra vez. La acción manual sigue su validación habitual:
+no admite pedidos cancelados ni fulfillment. Los documentos ya creados en el
+I-NET de pruebas no se borran.
+
 La migración `anymarket.0016` no habilita pedidos históricos. Para revisar
 todos los guardados desde `ANYMARKET_AUTO_DOCUMENTOS_DESDE` que no tengan
 intentos ni reservas, con la emisión activada, ejecuta primero:
