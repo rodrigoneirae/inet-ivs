@@ -130,10 +130,11 @@ Inicia Django, PostgreSQL, IVS SAT y Redis. La API utiliza Redis para limitar in
 ### Estado de ventas I-NET
 
 `/ventas/estado/` reproduce el listado de estado de pedidos de apps_satventas
-en modo **solo lectura**. Consulta `dbo.ATECLIEN` (`AteOri = 2`) con nombres de
+en modo **solo lectura**. Consulta `dbo.ATECLIEN` (`AteOri IN (0, 2)`) con nombres de
 documento y vendedor, búsqueda por OC, número, cliente o ingreso, fechas y
-paginación en SQL Server (20 registros por defecto). La API es
-`GET /api/v1/informat/ventas/`; acepta `desde`, `hasta` (ISO 8601),
+paginación en SQL Server (20 registros por defecto). La fecha usada para origen 0
+es `AteFchAte` (ya que `AteFchCPe` no está informada); para origen 2 se mantiene
+`AteFchCPe`. La API es `GET /api/v1/informat/ventas/`; acepta `desde`, `hasta` (ISO 8601),
 `busqueda`, `documento` (código interno), `pagina` y `tamano` (1–100).
 La tabla Tabulator ofrece un selector de tipos de documento en la cabecera
 (`GET /api/v1/informat/ventas/documentos/`). La columna Pedido proviene de

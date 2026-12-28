@@ -29,7 +29,9 @@ def consultar_detalle_venta(caja: int, documento: int, atencion: int) -> dict[st
     with connections['sqlserver'].cursor() as cursor:
         cursor.execute("""
             SELECT a.AteNum, a.AteNumRea, a.DocCod, t.DocNom, a.AteOrdCom,
-                   a.AteEstPed, a.AteFchCPe, a.AteNumFel, t.DOCCODSII,
+                    a.AteEstPed,
+                    CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END,
+                    a.AteNumFel, t.DOCCODSII,
                    a.AteSucCod, a.VenCod, a.VenSec, v.AnaNom,
                    a.CliCod, a.CliSec, a.AteCvaNom,
                    a.AteLisCod, l.LisNom, a.AteMonCod,
@@ -57,7 +59,7 @@ def consultar_detalle_venta(caja: int, documento: int, atencion: int) -> dict[st
             LEFT JOIN dbo.CONDVENT AS cv ON cv.CoVCod = a.AteCoVCod
             LEFT JOIN dbo.BODEGAS AS b ON b.BodCod = a.AteBodCod
             LEFT JOIN dbo.VIADES AS vd ON vd.VfaViaCod = a.AteViaCod
-            WHERE a.CajCod = %s AND a.DocCod = %s AND a.AteNumRea = %s AND a.AteOri = 2
+             WHERE a.CajCod = %s AND a.DocCod = %s AND a.AteNumRea = %s AND a.AteOri IN (0, 2)
         """, [caja, documento, atencion])
         fila = cursor.fetchone()
         if fila is None:

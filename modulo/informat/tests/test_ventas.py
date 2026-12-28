@@ -58,10 +58,11 @@ class VentasTests(SimpleTestCase):
             conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
             datos = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), 'OC', 2, 1)
         sql, parametros = cursor.execute.call_args.args
-        self.assertIn('a.AteOri = %s', sql)
+        self.assertIn('a.AteOri IN (0, 2)', sql)
+        self.assertIn('CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END', sql)
         self.assertIn('OFFSET %s ROWS FETCH NEXT %s ROWS ONLY', sql)
-        self.assertEqual(parametros, [2, date(2026, 12, 1), date(2026, 12, 29),
-                                      '%OC%', '%OC%', '%OC%', '%OC%', 1, 2])
+        self.assertEqual(parametros, [date(2026, 12, 1), date(2026, 12, 29),
+                                       '%OC%', '%OC%', '%OC%', '%OC%', 1, 2])
         self.assertTrue(datos['hay_mas'])
         self.assertEqual(datos['ventas'][0]['estado'], 'Cumplido')
         self.assertIn('a.AteNumFel', sql)
@@ -83,6 +84,22 @@ class VentasTests(SimpleTestCase):
         self.assertEqual(venta['pedido'], 186)
         self.assertEqual(venta['atencion'], 1242)
         self.assertIsNone(venta['folio_sii'])
+
+    def test_documento_724_origen_cero_usa_fecha_atencion(self) -> None:
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [
+            (None, None, '', 724, 'Documento 724', None, 0,
+             datetime(2026, 12, 28), '', None, None, '', '', 1242, 0),
+        ]
+        with patch('modulo.informat.services.ventas.connections') as conexiones:
+            conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
+            venta = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '', 1, 20, 724)['ventas'][0]
+        sql, parametros = cursor.execute.call_args.args
+        self.assertIn('a.AteOri IN (0, 2)', sql)
+        self.assertIn('CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END >= %s', sql)
+        self.assertIn('a.DocCod = %s', sql)
+        self.assertIn(724, parametros)
+        self.assertEqual(venta['fecha'], '2026-12-28')
 
     def test_filtro_documento_por_codigo_parametrizado(self) -> None:
         cursor = MagicMock()
@@ -176,7 +193,9 @@ class VentasTests(SimpleTestCase):
         self.assertIn('BarDscLar', cursor.execute.call_args_list[1].args[0])
         for llamada in cursor.execute.call_args_list:
             self.assertEqual(llamada.args[1], [0, 744, 1242])
-        self.assertIn('a.AteOri = 2', cursor.execute.call_args_list[0].args[0])
+        self.assertIn('a.AteOri IN (0, 2)', cursor.execute.call_args_list[0].args[0])
+        self.assertIn('CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END',
+                       cursor.execute.call_args_list[0].args[0])
 
 
 class ReferenciasVentasTests(TestCase):

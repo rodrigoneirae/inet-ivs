@@ -22,8 +22,10 @@ def consultar_documentos_venta() -> list[dict[str, int | str]]:
 
 def consultar_ventas(desde: date, hasta: date, busqueda: str, pagina: int, tamano: int,
                      documento: int | None = None) -> dict[str, Any]:
-    filtros = ['a.AteOri = %s', 'a.AteFchCPe >= %s', 'a.AteFchCPe < %s']
-    parametros: list[Any] = [2, desde, hasta + timedelta(days=1)]
+    # Las atenciones de origen 0 no informan AteFchCPe; su fecha es AteFchAte.
+    fecha_venta = 'CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END'
+    filtros = ['a.AteOri IN (0, 2)', f'{fecha_venta} >= %s', f'{fecha_venta} < %s']
+    parametros: list[Any] = [desde, hasta + timedelta(days=1)]
     if busqueda:
         patron = f'%{busqueda.replace("[", "[[]").replace("%", "[%]").replace("_", "[_]")}%'
         filtros.append("""(a.AteOrdCom LIKE %s OR a.AteCvaNom LIKE %s
@@ -37,14 +39,14 @@ def consultar_ventas(desde: date, hasta: date, busqueda: str, pagina: int, taman
     with connections['sqlserver'].cursor() as cursor:
         cursor.execute(f"""
             SELECT a.AteNum, a.AteNumFel, a.AteOrdCom, a.DocCod, t.DocNom, t.DOCCODSII, a.AteEstPed,
-                   a.AteFchCPe, a.AteGlo, a.CliCod, a.CliSec,
+                    {fecha_venta}, a.AteGlo, a.CliCod, a.CliSec,
                    a.AteCvaNom, v.AnaNom, a.AteNumRea, a.CajCod
             FROM dbo.ATECLIEN AS a
             LEFT JOIN dbo.TIPDOC AS t ON t.DocCod = a.DocCod
             LEFT JOIN dbo.ANACTA AS v
               ON v.AnaTip = a.VenTip AND v.AnaCod = a.VenCod AND v.AnaSec = a.VenSec
             WHERE {where}
-            ORDER BY a.AteFchCPe DESC, a.AteNumRea DESC, a.CajCod DESC, a.DocCod DESC
+             ORDER BY {fecha_venta} DESC, a.AteNumRea DESC, a.CajCod DESC, a.DocCod DESC
             OFFSET %s ROWS FETCH NEXT %s ROWS ONLY
         """, [*parametros, (pagina - 1) * tamano, tamano + 1])
         filas = cursor.fetchall()
