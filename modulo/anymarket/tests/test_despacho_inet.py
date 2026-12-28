@@ -12,6 +12,11 @@ from modulo.informat.services.comercial import ResultadoComercial
 
 
 class DespachoInetTests(TestCase):
+    CAMPOS_NEUTROS = {
+        'DespachoVia': 0, 'DespachoTransportista': 0, 'DespachoChofer': 0,
+        'DespachoPatente': '', 'DespachoTarifaTransporte': 0,
+    }
+
     def setUp(self) -> None:
         ConfiguracionCanalInet.objects.create(
             canal='tienda-prueba', lista_precio=1, forma_pago=7, formas_pago={'tarjeta': 7},
@@ -35,7 +40,7 @@ class DespachoInetTests(TestCase):
             'address': 'Calle ficticia 582 - Santiago',
             'neighborhood': 'Santiago', 'city': 'Santiago',
         }
-        esperado = {'DespachoDireccion': 'Calle ficticia 582 - Santiago',
+        esperado = {**self.CAMPOS_NEUTROS, 'DespachoDireccion': 'Calle ficticia 582 - Santiago',
                     'DespachoComuna': 'Santiago', 'DespachoCiudad': 'Santiago'}
         for preparar in (preparar_venta, preparar_documento):
             with self.subTest(preparar=preparar.__name__):
@@ -56,7 +61,7 @@ class DespachoInetTests(TestCase):
                                'neighborhood': 'Centro', 'city': 'Santiago'},
             'shippingAddress': {'street': '  Calle   de envío 2  ', 'city': 'Valparaíso'},
         })
-        esperado = {'DespachoDireccion': 'Calle de envío 2',
+        esperado = {**self.CAMPOS_NEUTROS, 'DespachoDireccion': 'Calle de envío 2',
                     'DespachoComuna': 'Valparaíso', 'DespachoCiudad': 'Valparaíso'}
         for preparar in (preparar_venta, preparar_documento):
             with self.subTest(preparar=preparar.__name__):
@@ -75,11 +80,49 @@ class DespachoInetTests(TestCase):
         with self.assertRaisesMessage(ImportePedidoError, 'DespachoDireccion supera'):
             preparar_documento(self.pedido)
 
+    def test_despacho_elimina_ciudad_repetida_y_conserva_numeros(self) -> None:
+        self.pedido.datos['billingAddress'] = {
+            'address': 'Avenida Presidente Ejemplo 2150 SANTIAGO 304',
+            'city': 'SANTIAGO',
+        }
+        for preparar in (preparar_venta, preparar_documento):
+            with self.subTest(preparar=preparar.__name__):
+                self.assertEqual(preparar(self.pedido)['Encabezado']['Despacho'], {
+                    **self.CAMPOS_NEUTROS,
+                    'DespachoDireccion': 'Avenida Presidente Ejemplo 2150 304',
+                    'DespachoComuna': 'SANTIAGO', 'DespachoCiudad': 'SANTIAGO',
+                })
+
+    def test_despacho_abrevia_sin_perder_sector_ni_numero(self) -> None:
+        self.pedido.datos['billingAddress'] = {
+            'address': 'Avenida Ignacio Carrera Pinto, SN, Sector copec Pichidegua - Pichidegua',
+            'street': 'Avenida Ignacio Carrera Pinto', 'number': 'SN',
+            'neighborhood': 'Pichidegua', 'city': 'Pichidegua',
+        }
+        for preparar in (preparar_venta, preparar_documento):
+            with self.subTest(preparar=preparar.__name__):
+                self.assertEqual(preparar(self.pedido)['Encabezado']['Despacho'], {
+                    **self.CAMPOS_NEUTROS,
+                    'DespachoDireccion': 'Av. Ignacio Carrera Pinto SN Sec. copec',
+                    'DespachoComuna': 'Pichidegua', 'DespachoCiudad': 'Pichidegua',
+                })
+
+    def test_despacho_no_elimina_ciudad_del_nombre_de_la_calle(self) -> None:
+        self.pedido.datos['shippingAddress'] = {
+            'address': 'Avenida Pichidegua 123 Sector copec',
+            'city': 'Pichidegua',
+        }
+        self.assertEqual(
+            preparar_documento(self.pedido)['Encabezado']['Despacho']['DespachoDireccion'],
+            'Avenida Pichidegua 123 Sector copec',
+        )
+
     def test_despacho_acepta_longitudes_limite(self) -> None:
         self.pedido.datos['shippingAddress'] = {
             'address': 'X' * 40, 'neighborhood': 'Y' * 15, 'city': 'Z' * 40,
         }
         self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Despacho'], {
+            **self.CAMPOS_NEUTROS,
             'DespachoDireccion': 'X' * 40, 'DespachoComuna': 'Y' * 15,
             'DespachoCiudad': 'Z' * 40,
         })
