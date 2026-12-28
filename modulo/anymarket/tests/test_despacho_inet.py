@@ -6,7 +6,6 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from ..models import ConfiguracionCanalInet, Pedido
-from ..services.importes_inet import ImportePedidoError
 from ..services.inet import crear_pedido, preparar_documento, preparar_venta
 from modulo.informat.services.comercial import ResultadoComercial
 
@@ -75,10 +74,13 @@ class DespachoInetTests(TestCase):
         self.pedido.datos['shippingAddress'] = {'city': 'Ciudad ficticia'}
         self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Despacho'], {})
 
-    def test_despacho_demasiado_largo_no_se_recorta(self) -> None:
+    def test_despacho_largo_se_acorta_y_original_va_a_observacion_dos(self) -> None:
         self.pedido.datos['shippingAddress'] = {'address': 'X' * 41, 'city': 'Ciudad ficticia'}
-        with self.assertRaisesMessage(ImportePedidoError, 'DespachoDireccion supera'):
-            preparar_documento(self.pedido)
+        for preparar in (preparar_venta, preparar_documento):
+            with self.subTest(preparar=preparar.__name__):
+                documento = preparar(self.pedido)['Encabezado']
+                self.assertEqual(documento['Despacho']['DespachoDireccion'], 'X' * 37 + '...')
+                self.assertEqual(documento['Referencias']['ObservacionDos'], 'X' * 41)
 
     def test_despacho_elimina_ciudad_repetida_y_conserva_numeros(self) -> None:
         self.pedido.datos['billingAddress'] = {
@@ -115,6 +117,72 @@ class DespachoInetTests(TestCase):
         self.assertEqual(
             preparar_documento(self.pedido)['Encabezado']['Despacho']['DespachoDireccion'],
             'Avenida Pichidegua 123 Sector copec',
+        )
+
+    def test_despacho_quita_calle_y_ciudad_duplicadas(self) -> None:
+        self.pedido.datos['shippingAddress'] = {
+            'address': 'Las Pimpinelas, 1164, Las Pimpinelas 1164 - Con-Con',
+            'street': 'Las Pimpinelas', 'number': '1164',
+            'city': 'Con-Con',
+        }
+        self.assertEqual(
+            preparar_documento(self.pedido)['Encabezado']['Despacho']['DespachoDireccion'],
+            'Las Pimpinelas, 1164',
+        )
+
+    def test_despacho_quita_ciudad_final_sin_perder_indicaciones(self) -> None:
+        self.pedido.datos['shippingAddress'] = {
+            'address': 'Krupp, 678, departamento 202 torre E - Linares',
+            'city': 'Linares',
+        }
+        self.assertEqual(
+            preparar_documento(self.pedido)['Encabezado']['Despacho']['DespachoDireccion'],
+            'Krupp, 678, departamento 202 torre E',
+        )
+        self.assertEqual(
+            preparar_documento(self.pedido)['Encabezado']['Referencias']['ObservacionDos'],
+            'Krupp, 678, departamento 202 torre E - Linares',
+        )
+
+    def test_despacho_usa_calle_y_numero_y_guarda_indicaciones_en_observacion(self) -> None:
+        self.pedido.datos['shippingAddress'] = {
+            'address': '17 Poniente, 977, Casa blanca con reja con maderas - Talca',
+            'street': '17 Poniente', 'number': '977', 'city': 'Talca',
+        }
+        encabezado = preparar_documento(self.pedido)['Encabezado']
+        self.assertEqual(encabezado['Despacho']['DespachoDireccion'], '17 Poniente 977')
+        self.assertEqual(
+            encabezado['Referencias']['ObservacionDos'],
+            '17 Poniente, 977, Casa blanca con reja con maderas - Talca',
+        )
+
+    def test_direccion_de_mas_de_80_deja_vista_corta_en_observacion_dos(self) -> None:
+        original = 'Calle 123, ' + 'Indicaciones de entrega detalladas ' * 4
+        self.pedido.datos['shippingAddress'] = {'address': original, 'city': 'Talca'}
+        encabezado = preparar_documento(self.pedido)['Encabezado']
+        self.assertLessEqual(len(encabezado['Despacho']['DespachoDireccion']), 40)
+        self.assertEqual(encabezado['Referencias']['ObservacionDos'], original[:77].rstrip() + '...')
+        self.assertEqual(self.pedido.datos['shippingAddress']['address'], original)
+
+    def test_observacion_dos_acepta_direccion_original_de_80_caracteres(self) -> None:
+        original = 'Calle 123 ' + 'X' * 70
+        self.pedido.datos['shippingAddress'] = {'address': original, 'city': 'Talca'}
+        referencias = preparar_venta(self.pedido)['Encabezado']['Referencias']
+        self.assertEqual(referencias['ObservacionDos'], original)
+        self.assertEqual(len(referencias['ObservacionDos']), 80)
+
+    def test_reserva_observacion_dos_sin_partir_resumen_del_comprador(self) -> None:
+        self.pedido.datos.update({
+            'buyer': {'name': 'Comprador ficticio', 'document': '12345678-5'},
+            'billingAddress': {'address': 'Calle ficticia muy larga 123 numero de departamento 4',
+                               'city': 'Ciudad ficticia'},
+        })
+        referencias = preparar_documento(self.pedido)['Encabezado']['Referencias']
+        self.assertIn('RUT: 12345678-5', referencias['ObservacionUno'])
+        self.assertLessEqual(len(referencias['ObservacionUno']), 80)
+        self.assertEqual(
+            referencias['ObservacionDos'],
+            'Calle ficticia muy larga 123 numero de departamento 4',
         )
 
     def test_despacho_acepta_longitudes_limite(self) -> None:

@@ -85,8 +85,9 @@ def preparar_cliente(datos: dict[str, Any], *, tipo: str = 'pedido',
     return cliente
 
 
-def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any]) -> dict[str, str]:
-    """Resumen en Referencias (páginas 6–7): dos campos de 80 caracteres."""
+def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any], *,
+                          reservar_observacion_dos: bool = False) -> dict[str, str]:
+    """Resumen en Referencias (páginas 6–7); reserva ObservacionDos si hay dirección larga."""
     metadata = datos.get('metadata') if isinstance(datos.get('metadata'), dict) else {}
     buyer = datos.get('buyer') if isinstance(datos.get('buyer'), dict) else {}
     direccion = datos.get('billingAddress') if isinstance(datos.get('billingAddress'), dict) else {}
@@ -120,6 +121,8 @@ def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any]) -> dic
     resumen = ' | '.join(partes)
     if not resumen:
         return {}
+    if reservar_observacion_dos:
+        return {'ObservacionUno': resumen if len(resumen) <= 80 else resumen[:79] + '…'}
     # Solo se recorta el resumen: no modificar datos estructurados ni auditoría histórica.
     if len(resumen) > 160:
         resumen = resumen[:159] + '…'
