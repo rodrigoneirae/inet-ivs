@@ -298,7 +298,7 @@ class ReferenciasVentasTests(TestCase):
             self.assertEqual(respuesta.status_code, 503)
             self.assertNotIn(b'secreto', respuesta.content)
         with patch('modulo.informat.views.ventas.consultar_detalle_venta',
-                   return_value={'pedido': 186}), patch(
+                    return_value={'pedido': 186}), patch(
             'modulo.informat.views.ventas.generar_pdf_pedido', return_value=b'%PDF-1.4\n',
         ) as generador:
             respuesta = pdf_pedido(solicitud, self.uuid)
@@ -306,6 +306,15 @@ class ReferenciasVentasTests(TestCase):
             self.assertEqual(respuesta['Content-Type'], 'application/pdf')
             self.assertIn('Pedido_186.pdf', respuesta['Content-Disposition'])
             generador.assert_called_once()
+        referencia_724 = referencias_publicas([(0, 724, 1647)])[(0, 724, 1647)]
+        with patch('modulo.informat.views.ventas.consultar_detalle_venta',
+                   return_value={'pedido': None, 'atencion': 1647, 'tipo': 724}) as detalle, patch(
+            'modulo.informat.views.ventas.generar_pdf_pedido', return_value=b'%PDF-1.4\n',
+        ):
+            respuesta = pdf_pedido(solicitud, referencia_724)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertIn('Atencion_1647_724.pdf', respuesta['Content-Disposition'])
+            detalle.assert_called_once_with(0, 724, 1647)
         with patch('modulo.informat.views.ventas.consultar_detalle_venta',
                    return_value={'pedido': 186}), patch(
             'modulo.informat.views.ventas.generar_pdf_pedido', side_effect=ValueError('límite'),
@@ -334,4 +343,6 @@ class ReferenciasVentasTests(TestCase):
             }],
             'totales': [{'descripcion': 'Total Documento', 'valor': Decimal('7390')}],
         }
+        self.assertTrue(generar_pdf_pedido(datos).startswith(b'%PDF-'))
+        datos.update(pedido=None, atencion=1647, tipo=724)
         self.assertTrue(generar_pdf_pedido(datos).startswith(b'%PDF-'))

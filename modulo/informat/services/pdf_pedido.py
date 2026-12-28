@@ -39,6 +39,14 @@ def _fecha(valor: str | None) -> str:
     return f'{dia}-{mes}-{anio}' + (f' {hora[:8]}' if hora else '')
 
 
+def _identificacion(datos: dict[str, Any]) -> tuple[str, object]:
+    if datos.get('pedido'):
+        return 'Pedido', datos['pedido']
+    if datos.get('atencion'):
+        return 'Atención', datos['atencion']
+    raise ValueError('No hay un pedido ni una atención para generar el PDF.')
+
+
 def _parrafo(lienzo: canvas.Canvas, texto: object, x: float, arriba: float,
              ancho: float, estilo: ParagraphStyle = FUENTE) -> float:
     parrafo = Paragraph(_texto(texto), estilo)
@@ -57,6 +65,7 @@ def _campo(lienzo: canvas.Canvas, titulo: str, valor: object, x: float, y: float
 
 
 def _encabezado(lienzo: canvas.Canvas, datos: dict[str, Any]) -> None:
+    clase, numero = _identificacion(datos)
     marca = getattr(settings, 'PEDIDO_PDF_MARCA', '')
     logo = Path(settings.BASE_DIR) / 'frontend' / 'public' / 'LOGO-INVERSIERRA.png'
     if marca:
@@ -72,7 +81,7 @@ def _encabezado(lienzo: canvas.Canvas, datos: dict[str, Any]) -> None:
     else:
         lienzo.setFont('Helvetica-Bold', 16)
         lienzo.setFillColor(AZUL)
-        lienzo.drawString(MARGEN + 2, 801, 'PEDIDO DE VENTA')
+        lienzo.drawString(MARGEN + 2, 801, f'{clase.upper()} DE VENTA')
     lienzo.setFillColor(NEGRO)
     empresa = [
         ('Razón Social', getattr(settings, 'PEDIDO_PDF_RAZON_SOCIAL', '')),
@@ -91,9 +100,9 @@ def _encabezado(lienzo: canvas.Canvas, datos: dict[str, Any]) -> None:
     lienzo.setFillColor(ROJO)
     lienzo.setFont('Helvetica-Bold', 11)
     rut = getattr(settings, 'PEDIDO_PDF_RUT', '')
-    lienzo.drawCentredString(x + ancho_cuadro / 2, 807, f'R.U.T.: {rut}' if rut else 'PEDIDO')
-    lienzo.drawCentredString(x + ancho_cuadro / 2, 789, 'PEDIDO')
-    lienzo.drawCentredString(x + ancho_cuadro / 2, 764, f"N.º {datos['pedido']}")
+    lienzo.drawCentredString(x + ancho_cuadro / 2, 807, f'R.U.T.: {rut}' if rut else clase.upper())
+    lienzo.drawCentredString(x + ancho_cuadro / 2, 789, clase.upper())
+    lienzo.drawCentredString(x + ancho_cuadro / 2, 764, f'N.º {numero}')
     lienzo.setFont('Helvetica', 9)
     lienzo.drawCentredString(x + ancho_cuadro / 2, 746, _fecha(datos.get('fecha_ingreso')))
     lienzo.setFillColor(NEGRO)
@@ -207,12 +216,13 @@ def _pie(lienzo: canvas.Canvas, datos: dict[str, Any]) -> None:
 
 
 def generar_pdf_pedido(datos: dict[str, Any]) -> bytes:
-    """Representación en A4 semejante al pedido; nunca reemplaza el original del ERP."""
+    """Copia de consulta en A4; nunca reemplaza el documento original del ERP."""
     if datos['detalle_truncado'] or datos['totales_truncados']:
-        raise ValueError('El pedido supera el límite de líneas o totales para generar un PDF completo.')
+        raise ValueError('El documento supera el límite de líneas o totales para generar un PDF completo.')
+    clase, numero = _identificacion(datos)
     buffer = BytesIO()
     lienzo = canvas.Canvas(buffer, pagesize=A4, pageCompression=1)
-    lienzo.setTitle(f"Pedido {datos['pedido']}")
+    lienzo.setTitle(f'{clase} {numero}')
     lienzo.setAuthor('INET IVS')
     _encabezado(lienzo, datos)
     arriba = 570.0
@@ -225,7 +235,7 @@ def generar_pdf_pedido(datos: dict[str, Any]) -> bytes:
         if y - alto < 203:
             lienzo.showPage()
             lienzo.setFont('Helvetica-Bold', 10)
-            lienzo.drawString(MARGEN, 807, f"Pedido {datos['pedido']} · continuación")
+            lienzo.drawString(MARGEN, 807, f'{clase} {numero} · continuación')
             arriba = 786
             limites = _tabla(lienzo, arriba, 203)
             y = arriba - 32

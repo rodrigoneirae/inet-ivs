@@ -116,10 +116,13 @@ def pdf_pedido(request: HttpRequest, public_id: UUID) -> HttpResponse:
     try:
         archivo = generar_pdf_pedido(datos)
     except ValueError:
-        return JsonResponse({'error': 'El pedido excede el límite para generar un PDF completo.'}, status=409)
+        return JsonResponse({'error': 'El documento excede el límite para generar un PDF completo.'}, status=409)
     return HttpResponse(
         archivo, content_type='application/pdf',
-        headers={'Content-Disposition': f'inline; filename="Pedido_{datos["pedido"]}.pdf"'},
+        headers={'Content-Disposition': (
+            f'inline; filename="Pedido_{datos["pedido"]}.pdf"' if datos.get('pedido')
+            else f'inline; filename="Atencion_{referencia.atenumrea}_{referencia.doccod}.pdf"'
+        )},
     )
 
 
