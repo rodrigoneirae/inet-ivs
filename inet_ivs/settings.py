@@ -137,6 +137,10 @@ if DTE_PDF_SOURCE_DIR:
         'task': 'modulo.dte_pdf.tasks.indexar_dte_pdf',
         'schedule': 3600.0,
     }
+    CELERY_BEAT_SCHEDULE['indexar-dte-pdf-recientes'] = {
+        'task': 'modulo.dte_pdf.tasks.indexar_dte_pdf_recientes',
+        'schedule': 60.0,
+    }
 
 ANYMARKET_TOKEN = os.environ.get('ANYMARKET_TOKEN', '')
 SHOPIFY_CREDENTIAL_KEY = os.environ.get('SHOPIFY_CREDENTIAL_KEY', '')

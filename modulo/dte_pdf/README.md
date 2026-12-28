@@ -68,8 +68,14 @@ configuración CIFS del host. Verificar desde el contenedor que el usuario
 `app` puede leer los archivos, no solo desde el host.
 
 Tras migrar, ejecutar `python manage.py indexar_dte_pdf` en el servicio
-worker para la carga inicial. Celery Beat repite el recorrido cada hora
-cuando `DTE_PDF_SOURCE_DIR` está configurada. Se aceptan nombres
+worker para la carga inicial. Con `DTE_PDF_SOURCE_DIR` configurada, Celery Beat
+indexa cada minuto los últimos tres días (sin reescribir registros activos)
+y reconcilia todo el histórico cada hora. Ambas tareas comparten un bloqueo
+Redis para evitar recorridos simultáneos; el bloqueo no permite indexar si
+Redis no está disponible. El recorrido frecuente espera 15 segundos desde la
+última modificación de cada archivo nuevo para evitar copias SMB incompletas.
+Los documentos de fechas anteriores a esa ventana
+entran en el siguiente recorrido completo. Se aceptan nombres
 `DTE_<tipo>_<folio>_NC_<identificador>.PDF` bajo `AAAA/MM/DD/`.
 Para incorporar solo una fecha sin desactivar documentos de otras fechas,
 usar `python manage.py indexar_dte_pdf --fecha 2026-12-28`.

@@ -3,9 +3,11 @@
 import logging
 import os
 import re
+import time
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -23,7 +25,7 @@ def raiz_pdf() -> Path:
     return Path(configuracion).resolve(strict=True)
 
 
-def indexar_pdf(fecha: date | None = None) -> int:
+def indexar_pdf(fecha: date | None = None, *, esperar_copia: bool = False) -> int:
     """Indexa una fecha sin desactivar otros registros, o recorre toda la raíz."""
     raiz = raiz_pdf()
     if not raiz.is_dir():
@@ -36,11 +38,15 @@ def indexar_pdf(fecha: date | None = None) -> int:
 
     if fecha is None:
         carpetas = os.walk(raiz, onerror=error_recorrido, followlinks=False)
+        activas: set[str] = set()
     else:
         carpeta_fecha = raiz / fecha.strftime('%Y/%m/%d')
         if not carpeta_fecha.is_dir():
             raise FileNotFoundError(carpeta_fecha)
         carpetas = [(str(carpeta_fecha), [], os.listdir(carpeta_fecha))]
+        activas = set(DocumentoPdf.objects.filter(
+            ruta_relativa__startswith=f'{fecha.strftime("%Y/%m/%d")}/', activo=True,
+        ).values_list('ruta_relativa', flat=True))
 
     for carpeta, _, nombres in carpetas:
         directorio = Path(carpeta)
@@ -61,18 +67,36 @@ def indexar_pdf(fecha: date | None = None) -> int:
             if not archivo.is_file() or not archivo.resolve().is_relative_to(raiz):
                 continue
             ruta = archivo.relative_to(raiz).as_posix()
-            DocumentoPdf.objects.update_or_create(
-                ruta_relativa=ruta,
-                defaults={
-                    'tipo_doc': coincidencia['tipo'],
-                    'folio': coincidencia['folio'],
-                    'activo': True,
-                    'visto_en': recorrido,
-                },
-            )
+            # En el recorrido frecuente, esperar a que termine una copia SMB.
+            if esperar_copia and ruta not in activas and time.time() - archivo.stat().st_mtime < 15:
+                continue
+            if ruta not in activas:
+                DocumentoPdf.objects.update_or_create(
+                    ruta_relativa=ruta,
+                    defaults={
+                        'tipo_doc': coincidencia['tipo'],
+                        'folio': coincidencia['folio'],
+                        'activo': True,
+                        'visto_en': recorrido,
+                    },
+                )
             encontrados += 1
     if encontrados and fecha is None:
         DocumentoPdf.objects.filter(activo=True).exclude(visto_en=recorrido).update(activo=False)
-    elif not encontrados:
+    elif not encontrados and not esperar_copia:
         logger.warning('Índice DTE PDF vacío; se conservan los registros previos.')
+    return encontrados
+
+
+def indexar_pdf_recientes(hoy: date | None = None) -> int:
+    """Incorpora PDF de los últimos tres días sin desactivar el histórico."""
+    raiz = raiz_pdf()
+    if not raiz.is_dir():
+        raise NotADirectoryError(raiz)
+    actual = hoy or datetime.now(ZoneInfo(settings.CELERY_TIMEZONE)).date()
+    encontrados = 0
+    for dias in range(3):
+        fecha = actual - timedelta(days=dias)
+        if (raiz / fecha.strftime('%Y/%m/%d')).is_dir():
+            encontrados += indexar_pdf(fecha, esperar_copia=True)
     return encontrados

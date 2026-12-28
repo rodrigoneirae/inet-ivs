@@ -1,4 +1,6 @@
+import os
 import tempfile
+import time
 from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
@@ -13,7 +15,8 @@ from django.utils import timezone
 from redis.exceptions import RedisError
 
 from modulo.dte_pdf.models import DocumentoPdf, TokenConsultaPdf
-from modulo.dte_pdf.services.indice import indexar_pdf
+from modulo.dte_pdf.services.indice import indexar_pdf, indexar_pdf_recientes
+from modulo.dte_pdf.tasks.indice import indexar_dte_pdf, indexar_dte_pdf_recientes
 from modulo.anymarket.models import Pedido
 
 
@@ -63,6 +66,42 @@ class IndicePdfTests(TestCase):
         anterior.refresh_from_db()
         self.assertTrue(anterior.activo)
         self.assertTrue(DocumentoPdf.objects.get(tipo_doc='39', folio='46').activo)
+
+    def test_indexacion_reciente_agrega_nuevos_sin_reescribir_ni_desactivar_historico(self) -> None:
+        self.crear_pdf('DTE_33_501_NC_antiguo.PDF')
+        indexar_pdf()
+        anterior = DocumentoPdf.objects.get(tipo_doc='33', folio='501')
+        otra_fecha = self.raiz / '2026' / '12' / '28'
+        otra_fecha.mkdir(parents=True)
+        nuevo = otra_fecha / 'DTE_52_26_NC_nuevo.PDF'
+        nuevo.write_bytes(b'%PDF-1.4\nprueba')
+        self.assertEqual(indexar_pdf_recientes(date(2026, 12, 28)), 0)
+        pasado = time.time() - 30
+        os.utime(nuevo, (pasado, pasado))
+        with patch('modulo.dte_pdf.services.indice.DocumentoPdf.objects.update_or_create',
+                   wraps=DocumentoPdf.objects.update_or_create) as guardar:
+            self.assertEqual(indexar_pdf_recientes(date(2026, 12, 28)), 1)
+            self.assertEqual(indexar_pdf_recientes(date(2026, 12, 28)), 1)
+            self.assertEqual(guardar.call_count, 1)
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.activo)
+        self.assertTrue(DocumentoPdf.objects.get(tipo_doc='52', folio='26').activo)
+
+    @patch('modulo.dte_pdf.tasks.indice.Redis.from_url')
+    @patch('modulo.dte_pdf.tasks.indice.indexar_pdf_recientes', return_value=2)
+    @patch('modulo.dte_pdf.tasks.indice.indexar_pdf', return_value=3)
+    def test_tareas_comparten_bloqueo_y_omiten_recorridos_solapados(
+        self, completo: MagicMock, recientes: MagicMock, redis: MagicMock,
+    ) -> None:
+        bloqueo = redis.return_value.lock.return_value
+        bloqueo.acquire.side_effect = [False, True, True]
+        self.assertEqual(indexar_dte_pdf_recientes(), 0)
+        completo.assert_not_called()
+        recientes.assert_not_called()
+        self.assertEqual(indexar_dte_pdf_recientes(), 2)
+        self.assertEqual(indexar_dte_pdf(), 3)
+        self.assertEqual(bloqueo.release.call_count, 2)
+        self.assertEqual(redis.return_value.close.call_count, 3)
 
     def test_entrada_invalida_y_duplicados(self) -> None:
         self.crear_pdf('DTE_33_501_NC_uno.PDF')
