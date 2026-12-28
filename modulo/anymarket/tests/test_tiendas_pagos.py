@@ -273,7 +273,7 @@ class TiendasYPagosTests(TestCase):
         self.assertTrue(all(detalle['RDCuotas'] == 1 for detalle in detalles))
         referencias = venta['Encabezado']['Referencias']
         self.assertEqual(referencias['NroOrdenCompra'], '000020225023064')
-        self.assertTrue(referencias['ObservacionUno'].startswith('OC: 2000020225023064'))
+        self.assertNotIn('OC:', referencias.get('ObservacionUno', ''))
         self.assertEqual(
             [(item['RDCodigo'], item['RDMonto'], item['RDReferencia']) for item in detalles],
             [(22, '17991.00', '2000020225023064'), (9, '1999.00', '')],

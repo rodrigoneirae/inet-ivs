@@ -26,15 +26,13 @@ class ReferenciasTodosLosCanalesTests(SimpleTestCase):
                 self.assertEqual(referencias['NroOrdenCompra'], esperado)
                 self.assertEqual(referencias['ClienteReferencia'], 'ANYMARKET-123')
 
-    def test_oc_de_16_caracteres_guarda_ultimos_15_y_completa_en_observaciones(self) -> None:
+    def test_oc_de_16_caracteres_guarda_ultimos_15_sin_repetir_en_observaciones(self) -> None:
         numero = '2000020225023064'
         for canal in ('FALABELLA', 'MERCADO_LIVRE', 'SHOPIFY', 'OTRO'):
             with self.subTest(canal=canal):
                 pedido = self.pedido(canal, numero)
                 self.assertEqual(referencias_pedido(pedido)['NroOrdenCompra'], numero[-15:])
-                observaciones = observaciones_cliente(pedido.datos, {})
-                self.assertTrue(observaciones['ObservacionUno'].startswith(f'OC: {numero}'))
-                self.assertTrue(all(len(texto) <= 80 for texto in observaciones.values()))
+                self.assertEqual(observaciones_cliente(pedido.datos, {}), {})
 
     def test_shopify_usa_prefijo_de_la_tienda_sin_cambiar_la_referencia_estable(self) -> None:
         for tienda, esperado in (

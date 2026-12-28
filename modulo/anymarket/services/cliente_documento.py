@@ -95,13 +95,6 @@ def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any], *,
         direccion = datos.get('shippingAddress') if isinstance(datos.get('shippingAddress'), dict) else {}
     rut = metadata.get('buyerDNI') or buyer.get('document') or direccion.get('shipmentUserDocument')
     partes: list[str] = []
-    numero_oc = datos.get('marketPlaceNumber')
-    if isinstance(numero_oc, (str, int)) and not isinstance(numero_oc, bool):
-        numero_oc = str(numero_oc).strip()
-        if len(numero_oc) > 15:
-            # NroOrdenCompra admite 15 caracteres; conservar la OC completa
-            # al inicio para que no se pierda al recortar observaciones.
-            partes.append(f'OC: {numero_oc}')
     if isinstance(rut, str):
         normalizado = re.sub(r'[.\s-]', '', rut).upper()
         if re.fullmatch(r'[0-9]{6,8}[0-9K]', normalizado, flags=re.ASCII):

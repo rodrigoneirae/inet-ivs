@@ -538,9 +538,9 @@ class CrearPedidoInetTests(TestCase):
                 self.assertEqual(cliente['ClienteDireccion'], 'Calle ficticia 123')
                 self.assertEqual(cliente['ClienteEmail'], 'prueba@example.test')
                 referencias = preparar(self.pedido)['Encabezado']['Referencias']
-                resumen = referencias['ObservacionUno'] + referencias.get('ObservacionDos', '')
+                resumen = referencias['ObservacionUno']
                 self.assertIn('Cliente: Cliente ficticio', resumen)
-                self.assertIn('Dir.: Calle ficticia 123', resumen)
+                self.assertEqual(referencias['ObservacionDos'], 'Calle ficticia 123')
                 self.assertEqual(referencias['ClienteReferencia'], f'ANYMARKET-{self.pedido.anymarket_id}')
 
     @override_settings(INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0', INET_RECAUDACION_FORMA_PAGO='invalido')

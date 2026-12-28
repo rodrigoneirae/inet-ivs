@@ -20,7 +20,7 @@ from .tipo_documento import tipo_documento_venta
 from .configuracion_canales import parametros_pedido, pagos_pedido
 from .canales import codigo_canal
 from .cliente_documento import observaciones_cliente, preparar_cliente
-from .despacho_documento import observacion_despacho, preparar_despacho
+from .despacho_documento import observacion_despacho
 from .referencias import referencias_pedido
 
 
@@ -109,8 +109,7 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
         raise ImportePedidoError('La configuración de recaudación contiene códigos fuera de rango.')
     fecha = timezone.localtime(timezone.now(), ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
     cliente = preparar_cliente(datos, tipo=tipo, modo=parametros.modo_cliente)
-    despacho = preparar_despacho(datos)
-    observacion_direccion = observacion_despacho(datos, despacho)
+    observacion_direccion = observacion_despacho(datos)
     lineas: list[dict[str, Any]] = []
     neto_total_lineas = Decimal('0')
     iva_total = Decimal('0')
@@ -166,7 +165,6 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
                              datos, cliente, reservar_observacion_dos=bool(observacion_direccion),
                          ), **observacion_direccion},
         'Cliente': cliente,
-        'Despacho': despacho,
         'Facturacion': {'DocumentoOrigen': 0, 'DocumentoaGenerar': codigo_documento,
                         'DocumentoNro': 0, 'Estado': 0, 'FechaEmision': fecha, 'FechaAtencion': fecha,
                         'Moneda': 1, 'MonedaParidad': 1, 'CondicionVenta': settings.INET_PEDIDO_CONDICION,
@@ -188,8 +186,7 @@ def preparar_documento(pedido: Pedido) -> dict[str, Any]:
     parametros = parametros_pedido(pedido.datos)
     pagos_pedido(pedido.datos, parametros)
     cliente = preparar_cliente(pedido.datos, modo=parametros.modo_cliente)
-    despacho = preparar_despacho(pedido.datos)
-    observacion_direccion = observacion_despacho(pedido.datos, despacho)
+    observacion_direccion = observacion_despacho(pedido.datos)
     importes = calcular_importes(pedido.datos, producto_despacho=parametros.producto_despacho)
     fecha = timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
     lineas = []
@@ -217,7 +214,6 @@ def preparar_documento(pedido: Pedido) -> dict[str, Any]:
                              pedido.datos, cliente, reservar_observacion_dos=bool(observacion_direccion),
                          ), **observacion_direccion},
         'Cliente': cliente,
-        'Despacho': despacho,
         'Facturacion': {'DocumentoOrigen': 2, 'DocumentoaGenerar': int(settings.INET_PEDIDO_DOCUMENTO),
                         'DocumentoNro': '0', 'Estado': 0, 'Moneda': 1, 'MonedaParidad': 1,
                         'CondicionVenta': settings.INET_PEDIDO_CONDICION, 'Equipo': 1,
