@@ -1,0 +1,85 @@
+"""Regresión del bloque de despacho propio de la atención I-NET."""
+
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+from django.test import TestCase
+
+from ..models import ConfiguracionCanalInet, Pedido
+from ..services.importes_inet import ImportePedidoError
+from ..services.inet import crear_pedido, preparar_documento, preparar_venta
+from modulo.informat.services.comercial import ResultadoComercial
+
+
+class DespachoInetTests(TestCase):
+    def setUp(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='tienda-prueba', lista_precio=1, forma_pago=7, formas_pago={'tarjeta': 7},
+            vendedor=0, bodega=10, sucursal=1, documento_boleta=756,
+        )
+        self.pedido = Pedido.objects.create(
+            anymarket_id=123, creado_en=datetime(2026, 10, 27, tzinfo=timezone.utc),
+            estado='PAID_WAITING_SHIP',
+            datos={
+                'marketPlace': 'SHOPIFY', 'accountName': 'tienda-prueba',
+                'marketPlaceNumber': '123',
+                'metadata': {'invoiceRequired': 'boleta'},
+                'payments': [{'method': 'tarjeta', 'status': 'APPROVED', 'value': 1309}],
+                'items': [{'sku': {'partnerId': '001'}, 'amount': 1, 'total': 1190}],
+                'freight': 119, 'total': 1309,
+            },
+        )
+
+    def test_despacho_usa_facturacion_si_no_hay_envio(self) -> None:
+        self.pedido.datos['billingAddress'] = {
+            'address': 'Calle ficticia 582 - Santiago',
+            'neighborhood': 'Santiago', 'city': 'Santiago',
+        }
+        esperado = {'DespachoDireccion': 'Calle ficticia 582 - Santiago',
+                    'DespachoComuna': 'Santiago', 'DespachoCiudad': 'Santiago'}
+        for preparar in (preparar_venta, preparar_documento):
+            with self.subTest(preparar=preparar.__name__):
+                self.assertEqual(preparar(self.pedido)['Encabezado']['Despacho'], esperado)
+
+        self.pedido.save(update_fields=['datos'])
+        with patch('modulo.anymarket.services.inet.validar_cliente_documento'), patch(
+            'modulo.anymarket.services.inet.crear_documento',
+            return_value=ResultadoComercial('creado', numero='13'),
+        ) as enviar:
+            crear_pedido(self.pedido.uuid, venta=True)
+        enviar.assert_called_once()
+        self.assertEqual(enviar.call_args.args[0]['Encabezado']['Despacho'], esperado)
+
+    def test_despacho_prioriza_envio_sin_mezclar_facturacion(self) -> None:
+        self.pedido.datos.update({
+            'billingAddress': {'address': 'Calle de facturación 1',
+                               'neighborhood': 'Centro', 'city': 'Santiago'},
+            'shippingAddress': {'street': '  Calle   de envío 2  ', 'city': 'Valparaíso'},
+        })
+        esperado = {'DespachoDireccion': 'Calle de envío 2',
+                    'DespachoComuna': 'Valparaíso', 'DespachoCiudad': 'Valparaíso'}
+        for preparar in (preparar_venta, preparar_documento):
+            with self.subTest(preparar=preparar.__name__):
+                documento = preparar(self.pedido)
+                self.assertEqual(documento['Encabezado']['Despacho'], esperado)
+                self.assertEqual(documento['Encabezado']['Cliente']['ClienteDireccion'],
+                                 'Calle de facturación 1')
+
+    def test_despacho_ausente_no_inventa_direccion(self) -> None:
+        self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Despacho'], {})
+        self.pedido.datos['shippingAddress'] = {'city': 'Ciudad ficticia'}
+        self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Despacho'], {})
+
+    def test_despacho_demasiado_largo_no_se_recorta(self) -> None:
+        self.pedido.datos['shippingAddress'] = {'address': 'X' * 41, 'city': 'Ciudad ficticia'}
+        with self.assertRaisesMessage(ImportePedidoError, 'DespachoDireccion supera'):
+            preparar_documento(self.pedido)
+
+    def test_despacho_acepta_longitudes_limite(self) -> None:
+        self.pedido.datos['shippingAddress'] = {
+            'address': 'X' * 40, 'neighborhood': 'Y' * 15, 'city': 'Z' * 40,
+        }
+        self.assertEqual(preparar_documento(self.pedido)['Encabezado']['Despacho'], {
+            'DespachoDireccion': 'X' * 40, 'DespachoComuna': 'Y' * 15,
+            'DespachoCiudad': 'Z' * 40,
+        })
