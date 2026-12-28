@@ -189,6 +189,16 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 <div class="mt-6 grid gap-3 [grid-template-columns:minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-3">
                   <ConfiguracionCanales />
                   <ConfiguracionShopify />
+                  <article id="config-anymarket-tareas" class="card p-4" hidden>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">AnyMarket · I-NET</p>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <h2 class="font-semibold text-ink">Control de tareas</h2>
+                        <p class="mt-1 text-sm text-ink-muted">Pausas e inicio de importación de pedidos.</p>
+                      </div>
+                      <button id="config-anymarket-tareas-abrir" class="btn btn-secondary btn-sm shrink-0" type="button">Administrar</button>
+                    </div>
+                  </article>
                   <article id="config-informat" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Integración</p>
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -221,6 +231,25 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   <div class="sm:col-span-2"><label class="field-label" for="token-valor">Token de Informat</label><input id="token-valor" name="token" type="password" class="field" maxlength="512" autocomplete="off" required /></div>
                   <div><label class="field-label" for="token-minutos">Vigencia restante (minutos)</label><input id="token-minutos" name="minutos_vigencia" type="number" class="field" min="1" max="1440" required /></div>
                   <button class="btn btn-primary self-end" type="submit">Actualizar token</button>
+                </form>
+              </section>
+              <section id="orders-task-controls" class="card min-w-0 p-4 sm:p-5" aria-labelledby="orders-task-title" hidden>
+                <button id="config-anymarket-tareas-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
+                <h2 id="orders-task-title" class="mt-5 text-xl font-semibold text-ink">Control de tareas AnyMarket</h2>
+                <p class="mt-1 text-sm text-ink-muted">Pausar impide nuevos ciclos; una operación ya iniciada puede terminar. Reanudar no recupera intervalos anteriores a la fecha configurada.</p>
+                <form id="orders-task-form" class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <label class="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" name="importacion_pausada" /> Pausar obtención de pedidos
+                  </label>
+                  <label class="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" name="emision_pausada" /> Pausar creación automática en I-NET
+                  </label>
+                  <div>
+                    <label class="field-label" for="orders-importar-desde">Importar pedidos creados desde</label>
+                    <input id="orders-importar-desde" name="importar_desde" type="date" class="field" required />
+                  </div>
+                  <p id="orders-task-note" class="text-sm text-ink-muted sm:col-span-2 lg:col-span-3" role="status"></p>
+                  <button type="submit" class="btn btn-primary sm:col-span-2 lg:col-span-3 lg:justify-self-start">Guardar control de tareas</button>
                 </form>
               </section>
             </section>
@@ -494,25 +523,6 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   </button>
                 </div>
               </form>
-
-              <section id="orders-task-controls" class="card mt-6 p-5" aria-labelledby="orders-task-title" hidden>
-                <h3 id="orders-task-title" class="card-title">Control de tareas AnyMarket</h3>
-                <p class="card-subtitle">Pausar impide nuevos ciclos; una operación ya iniciada puede terminar. Reanudar no recupera intervalos anteriores a la fecha configurada.</p>
-                <form id="orders-task-form" class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <label class="flex items-center gap-2 text-sm text-ink">
-                    <input type="checkbox" name="importacion_pausada" /> Pausar obtención de pedidos
-                  </label>
-                  <label class="flex items-center gap-2 text-sm text-ink">
-                    <input type="checkbox" name="emision_pausada" /> Pausar creación automática en I-NET
-                  </label>
-                  <div>
-                    <label class="field-label" for="orders-importar-desde">Importar pedidos creados desde</label>
-                    <input id="orders-importar-desde" name="importar_desde" type="date" class="field" required />
-                  </div>
-                  <p id="orders-task-note" class="text-sm text-ink-muted sm:col-span-2 lg:col-span-3" role="status"></p>
-                  <button type="submit" class="btn btn-primary sm:col-span-2 lg:col-span-3 lg:justify-self-start">Guardar control de tareas</button>
-                </form>
-              </section>
 
               <div class="card mt-6 overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">

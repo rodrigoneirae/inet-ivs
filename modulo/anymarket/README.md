@@ -243,9 +243,9 @@ ni solicitudes históricas.
   activarla. No toma pedidos ya guardados ni creados antes de la fecha indicada.
   Una vez enviado un pedido, nunca se reintenta automáticamente, incluso ante
   un rechazo o una interrupción; revisar en I-NET antes de reintentar manualmente.
-- En `/pedidos/`, los superusuarios disponen de **Control de tareas AnyMarket**
-  para pausar por separado la obtención (incluida la reconciliación) y la
-  creación automática en I-NET (incluidos los reintentos), y para elegir la fecha
+- En `/configuracion/` → **Control de tareas**, los superusuarios pueden
+  pausar por separado la obtención (incluida la reconciliación) y la
+  creación automática en I-NET (incluidos los reintentos), y elegir la fecha
   local inicial de pedidos (`ANYMARKET_TIME_ZONE`). La fecha predeterminada es
   27/10/2026; no se aceptan fechas anteriores ni futuras. Un cambio de fecha
   hacia adelante omite pedidos anteriores, pero no reinicia ni retrocede el

@@ -226,10 +226,10 @@ function displaySession(data) {
     $('#config-acceso').hidden = !data.puede_configurar_usuarios;
     $('#config-shopify').hidden = !data.puede_configurar_usuarios;
     $('#config-canales-inet').hidden = !data.puede_configurar_canales_inet;
+    $('#config-anymarket-tareas').hidden = !data.puede_controlar_tareas_anymarket;
     const hero = $('#hero-orders');
     if (hero) hero.hidden = !data.puede_ver_pedidos;
     $('#sync').hidden = !data.puede_sincronizar;
-    $('#orders-task-controls').hidden = !data.puede_controlar_tareas_anymarket;
     const rutaActual = window.location.pathname || '/';
     if (rutaActual === '/shopify/pedidos/' && data.puede_ver_shopify) {
       $('#home').hidden = true;
@@ -289,7 +289,6 @@ function displaySession(data) {
       $('#page-title').textContent = 'Pedidos AnyMarket';
       setCurrentNav('#nav-orders');
       loadOrders();
-      if (data.puede_controlar_tareas_anymarket) loadOrdersTaskControl();
     } else if (window.location.hash === '#pedidos' && data.puede_ver_pedidos) {
       $('#nav-orders').click();
     } else {
@@ -684,6 +683,17 @@ $('#nav-orders').addEventListener('click', () => { window.location.assign('/pedi
 $('#nav-stock').addEventListener('click', () => { window.location.assign('/stock/'); });
 $('#nav-catalogo').addEventListener('click', () => { window.location.assign('/catalogo/'); });
 $('#nav-configuracion').addEventListener('click', () => { window.location.assign('/configuracion/'); });
+$('#config-anymarket-tareas-abrir').addEventListener('click', () => {
+  $('#configuracion-inicio').hidden = true;
+  $('#orders-task-controls').hidden = false;
+  loadOrdersTaskControl();
+  $('#config-anymarket-tareas-volver').focus();
+});
+$('#config-anymarket-tareas-volver').addEventListener('click', () => {
+  $('#orders-task-controls').hidden = true;
+  $('#configuracion-inicio').hidden = false;
+  $('#config-anymarket-tareas-abrir').focus();
+});
 $('#config-informat-abrir').addEventListener('click', () => {
   $('#configuracion-inicio').hidden = true;
   $('#configuracion-informat-detalle').hidden = false;

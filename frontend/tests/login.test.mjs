@@ -292,6 +292,46 @@ test('un superusuario abre Tiendas Shopify desde Configuración', async () => {
   assert.equal(aperturas, 1);
 });
 
+test('el control AnyMarket solo se abre desde Configuración con permiso', async () => {
+  const rutas = [];
+  const { context, element } = createContext({
+    fetch: async path => {
+      rutas.push(path);
+      return {
+        ok: true,
+        json: async () => path === '/api/v1/pedidos/control-tareas/'
+          ? {
+            importacion_pausada: true, emision_pausada: false,
+            importar_desde: '2026-11-01', importacion_disponible: true,
+            emision_disponible: true, carga_inicial_terminada: false,
+          }
+          : { csrf: 'token', usuario: 'admin', puede_configurar_usuarios: true,
+              puede_controlar_tareas_anymarket: true },
+      };
+    },
+  });
+  const form = element('#orders-task-form');
+  form.elements = {
+    importacion_pausada: {}, emision_pausada: {}, importar_desde: {},
+  };
+  element('#config-anymarket-tareas-volver').focus = () => {};
+  element('#config-anymarket-tareas-abrir').focus = () => {};
+  context.window.location = { pathname: '/configuracion/', search: '', hash: '' };
+  await run(context);
+  assert.equal(element('#config-anymarket-tareas').hidden, false);
+  assert.equal(element('#orders-task-controls').hidden, true);
+  assert.equal(rutas.includes('/api/v1/pedidos/control-tareas/'), false);
+  element('#config-anymarket-tareas-abrir').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('#configuracion-inicio').hidden, true);
+  assert.equal(element('#orders-task-controls').hidden, false);
+  assert.equal(form.elements.importar_desde.value, '2026-11-01');
+  assert.equal(form.elements.importacion_pausada.checked, true);
+  element('#config-anymarket-tareas-volver').listeners.click();
+  assert.equal(element('#orders-task-controls').hidden, true);
+  assert.equal(element('#configuracion-inicio').hidden, false);
+});
+
 test('el tema se alterna y queda guardado en el navegador', async () => {
   const { context, element, storage } = createContext();
   await run(context);
