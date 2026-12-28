@@ -1,5 +1,5 @@
 import tempfile
-from datetime import timedelta
+from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -48,6 +48,21 @@ class IndicePdfTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(b''.join(respuesta.streaming_content), b'%PDF-1.4\nprueba')
         self.assertIn('attachment', respuesta['Content-Disposition'])
+
+    def test_indexar_una_fecha_no_desactiva_documentos_de_otras_fechas(self) -> None:
+        self.crear_pdf('DTE_39_45_NC_primero.PDF')
+        indexar_pdf()
+        anterior = DocumentoPdf.objects.get(tipo_doc='39', folio='45')
+        (self.carpeta / 'DTE_39_45_NC_primero.PDF').unlink()
+        otra_fecha = self.raiz / '2026' / '12' / '28'
+        otra_fecha.mkdir(parents=True)
+        (otra_fecha / 'DTE_39_46_NC_segundo.PDF').write_bytes(b'%PDF-1.4\nprueba')
+        salida = StringIO()
+        call_command('indexar_dte_pdf', fecha=date(2026, 12, 28), stdout=salida)
+        self.assertIn('PDF NC encontrados: 1', salida.getvalue())
+        anterior.refresh_from_db()
+        self.assertTrue(anterior.activo)
+        self.assertTrue(DocumentoPdf.objects.get(tipo_doc='39', folio='46').activo)
 
     def test_entrada_invalida_y_duplicados(self) -> None:
         self.crear_pdf('DTE_33_501_NC_uno.PDF')

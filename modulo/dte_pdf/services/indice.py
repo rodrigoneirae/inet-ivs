@@ -23,8 +23,8 @@ def raiz_pdf() -> Path:
     return Path(configuracion).resolve(strict=True)
 
 
-def indexar_pdf() -> int:
-    """Actualiza el índice y desactiva ausentes solo después de un recorrido completo no vacío."""
+def indexar_pdf(fecha: date | None = None) -> int:
+    """Indexa una fecha sin desactivar otros registros, o recorre toda la raíz."""
     raiz = raiz_pdf()
     if not raiz.is_dir():
         raise NotADirectoryError(raiz)
@@ -34,7 +34,15 @@ def indexar_pdf() -> int:
     def error_recorrido(error: OSError) -> None:
         raise error
 
-    for carpeta, _, nombres in os.walk(raiz, onerror=error_recorrido, followlinks=False):
+    if fecha is None:
+        carpetas = os.walk(raiz, onerror=error_recorrido, followlinks=False)
+    else:
+        carpeta_fecha = raiz / fecha.strftime('%Y/%m/%d')
+        if not carpeta_fecha.is_dir():
+            raise FileNotFoundError(carpeta_fecha)
+        carpetas = [(str(carpeta_fecha), [], os.listdir(carpeta_fecha))]
+
+    for carpeta, _, nombres in carpetas:
         directorio = Path(carpeta)
         partes = directorio.relative_to(raiz).parts
         if (len(partes) != 3
@@ -63,8 +71,8 @@ def indexar_pdf() -> int:
                 },
             )
             encontrados += 1
-    if encontrados:
+    if encontrados and fecha is None:
         DocumentoPdf.objects.filter(activo=True).exclude(visto_en=recorrido).update(activo=False)
-    else:
+    elif not encontrados:
         logger.warning('Índice DTE PDF vacío; se conservan los registros previos.')
     return encontrados
