@@ -106,11 +106,10 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
     if (preparado) return;
     preparado = true;
     el('venta-pdf-pedido').addEventListener('click', () => {
-      if (!referenciaActual || !datosActuales) return;
+      if (!referenciaActual || !datosActuales?.pedido) return;
       verPdf(el('venta-pdf-pedido'),
         `/api/v1/informat/ventas/${encodeURIComponent(referenciaActual)}/pedido/pdf/`,
-        datosActuales.pedido ? `Pedido_${datosActuales.pedido}.pdf`
-          : `Atencion_${datosActuales.atencion}_${datosActuales.tipo}.pdf`);
+        `Pedido_${datosActuales.pedido}.pdf`);
     });
     el('venta-pdf-sii').addEventListener('click', () => {
       if (!permisoPdfDte || !datosActuales?.folio_sii || !datosActuales?.tipo_sii) return;
@@ -179,9 +178,8 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
     lineas = null;
     totales = null;
     datosActuales = datos;
-    el('venta-pdf-pedido').hidden = !datos.pedido && !datos.atencion;
-    el('venta-pdf-pedido').textContent = datos.pedido
-      ? 'Ver PDF del pedido' : 'Ver PDF de la atención';
+    el('venta-pdf-pedido').hidden = !datos.pedido;
+    el('venta-pdf-pedido').textContent = 'Ver PDF del pedido';
     el('venta-pdf-sii').hidden = !permisoPdfDte || !datos.folio_sii || !datos.tipo_sii;
     el('venta-detalle-titulo').textContent = datos.atencion
       ? `Atención ${datos.atencion}${datos.numero_documento ? ` · Documento ${datos.numero_documento}` : ''}`

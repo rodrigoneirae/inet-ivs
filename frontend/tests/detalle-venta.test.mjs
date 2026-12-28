@@ -13,8 +13,7 @@ test('el resumen de atención muestra bodega y observaciones de I-NET', () => {
   assert.match(resumen, /\['Observación dos', datos\.otros\.observacion_dos\]/);
 });
 
-test('la atención sin pedido puede descargar su copia PDF', () => {
-  assert.match(detalle, /hidden = !datos\.pedido && !datos\.atencion/);
-  assert.match(detalle, /Atencion_\$\{datosActuales\.atencion\}_\$\{datosActuales\.tipo\}\.pdf/);
-  assert.match(detalle, /'Ver PDF de la atención'/);
+test('la atención sin pedido no muestra la copia PDF', () => {
+  assert.match(detalle, /hidden = !datos\.pedido;/);
+  assert.match(detalle, /if \(!referenciaActual \|\| !datosActuales\?\.pedido\) return;/);
 });

@@ -5,7 +5,11 @@ PDF `NC` de INVERSIERRA. La web usa sesión autenticada y el permiso Django
 `dte_pdf.view_documentopdf`. Una integración externa puede usar un Bearer token
 de solo lectura exclusivo para este endpoint; no acepta rutas ni nombres de
 empresa del cliente.
-En `/pedidos/`, el botón de factura exige también `anymarket.view_pedido`.
+En `/pedidos/`, el botón PDF DTE aparece para pedidos creados con folio SII,
+incluidas las boletas; exige también `anymarket.view_pedido`. La ruta
+`/api/v1/pedidos/<uuid>/dte/` comprueba de nuevo el tipo SII en I-NET y el
+folio asociado al pedido antes de consultar el índice. La ruta existente
+`/factura/` conserva su restricción a facturas.
 En `/ventas/estado/`, el botón consulta esta API estándar por tipo SII y folio
 sin depender de un pedido AnyMarket; el listado de ventas requiere
 `informat.consultar_ventas`; muestra el botón cuando I-NET informa tipo SII y
@@ -67,6 +71,8 @@ Tras migrar, ejecutar `python manage.py indexar_dte_pdf` en el servicio
 worker para la carga inicial. Celery Beat repite el recorrido cada hora
 cuando `DTE_PDF_SOURCE_DIR` está configurada. Se aceptan nombres
 `DTE_<tipo>_<folio>_NC_<identificador>.PDF` bajo `AAAA/MM/DD/`.
+Para incorporar solo una fecha sin desactivar documentos de otras fechas,
+usar `python manage.py indexar_dte_pdf --fecha 2026-12-28`.
 El índice conserva los registros previos si el recorrido no encuentra
 ningún PDF (para no invalidar el catálogo ante una caída del montaje).
 Los archivos desaparecidos responden 503 hasta que un recorrido completo

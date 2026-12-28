@@ -146,6 +146,43 @@ class IndicePdfTests(TestCase):
         tipo_sii.return_value = None
         self.assertEqual(self.client.get(url).status_code, 404)
 
+    @patch('modulo.anymarket.views.pdf.folios_pedidos_inet')
+    @patch('modulo.anymarket.views.pdf.connections')
+    def test_pedido_boleta_descarga_dte_y_verifica_su_tipo_erp(
+        self, conexiones: MagicMock, folios: MagicMock,
+    ) -> None:
+        pedido = Pedido.objects.create(
+            anymarket_id=11, creado_en=timezone.now(), estado='PAID_WAITING_SHIP',
+            datos={'marketPlaceNumber': 'OC-11'},
+            inet_estado='creado', inet_tipo_documento='724', inet_numero='1647',
+        )
+        url = reverse('pedido_dte_pdf', args=[pedido.uuid])
+        self.crear_pdf('DTE_39_45_NC_upload.PDF')
+        indexar_pdf()
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.client.force_login(self.usuario)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.usuario.user_permissions.add(
+            Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'),
+            Permission.objects.get(codename='view_documentopdf', content_type__app_label='dte_pdf'),
+        )
+        conexiones.__contains__.return_value = True
+        cursor = conexiones['sqlserver'].cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = (39,)
+        folios.return_value = {pedido.pk: 45}
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(b''.join(respuesta.streaming_content), b'%PDF-1.4\nprueba')
+        self.assertEqual(cursor.execute.call_args.args[1], [724])
+        self.assertIn('DOCCODSII BETWEEN 1 AND 999', cursor.execute.call_args.args[0])
+        folios.return_value = {pedido.pk: None}
+        self.assertEqual(self.client.get(url).status_code, 503)
+        cursor.fetchone.return_value = None
+        self.assertEqual(self.client.get(url).status_code, 404)
+        pedido.inet_estado = 'pendiente'
+        pedido.save(update_fields=['inet_estado'])
+        self.assertEqual(self.client.get(url).status_code, 404)
+
 
 @override_settings(
     ROOT_URLCONF='modulo.dte_pdf.tests.urls',

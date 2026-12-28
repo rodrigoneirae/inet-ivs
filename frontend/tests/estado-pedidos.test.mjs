@@ -128,7 +128,7 @@ test('el tipo y la atención creada tienen columnas separadas', async () => {
   assert.equal(opciones.data[0].folio_sii, '0');
 });
 
-test('descarga NC solo en facturas con folio SII y permiso', async () => {
+test('descarga PDF DTE para factura o boleta con folio SII y permiso', async () => {
   const origen = await readFile(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
   const codigo = origen.slice(origen.indexOf('function renderTable(data) {'),
     origen.indexOf('function openModal('));
@@ -165,11 +165,15 @@ test('descarga NC solo en facturas con folio SII y permiso', async () => {
   const mostrar = indice => columna.formatter({
     getRow: () => ({ getData: () => opciones.data[indice] }),
   });
-  assert.deepEqual(mostrar(0).children.map(item => item.textContent), ['501', 'Descargar PDF']);
+  assert.deepEqual(mostrar(0).children.map(item => item.textContent), ['501', 'PDF DTE']);
   assert.equal(mostrar(1).children.length, 1);
-  assert.equal(mostrar(2).children.length, 1);
+  assert.deepEqual(mostrar(2).children.map(item => item.textContent), ['502', 'PDF DTE']);
   await mostrar(0).children[1].click({ stopPropagation() {} });
-  assert.deepEqual(llamadas, ['/api/v1/pedidos/uuid-uno/factura/', 'factura_501_NC.pdf']);
+  await mostrar(2).children[1].click({ stopPropagation() {} });
+  assert.deepEqual(llamadas, [
+    '/api/v1/pedidos/uuid-uno/dte/', 'DTE_501_NC.pdf',
+    '/api/v1/pedidos/uuid-tres/dte/', 'DTE_502_NC.pdf',
+  ]);
   contexto.puedeDescargarFacturas = false;
   assert.equal(mostrar(0).children.length, 1);
 });

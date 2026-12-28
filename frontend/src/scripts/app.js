@@ -402,7 +402,6 @@ function renderTable(data) {
       tipo: row.inet_estado === 'creado' ? row.inet_tipo_documento || 'No disponible' : '—',
       atencion: row.inet_estado === 'creado' ? row.inet_numero || '—' : '—',
       folio_sii: row.folio_sii === null ? 'No disponible' : String(row.folio_sii ?? 0),
-      es_factura: row.documento_solicitado === 'factura',
       documento_solicitado: row.documento_solicitado === 'factura' ? 'Factura'
         : row.documento_solicitado === 'boleta'
           ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
@@ -443,20 +442,20 @@ function renderTable(data) {
         const folio = document.createElement('span');
         folio.textContent = row.folio_sii;
         container.append(folio);
-        if (!puedeDescargarFacturas || !row.es_factura || row.inet_estado !== 'creado'
-            || !/^[1-9][0-9]*$/.test(row.folio_sii)) return container;
+         if (!puedeDescargarFacturas || row.inet_estado !== 'creado'
+             || !/^[1-9][0-9]*$/.test(row.folio_sii)) return container;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-secondary btn-sm ml-2';
-        button.textContent = 'Descargar PDF';
-        button.setAttribute('aria-label', `Descargar factura no cedible del pedido ${row.pedido}, folio ${row.folio_sii}`);
+         button.textContent = 'PDF DTE';
+         button.setAttribute('aria-label', `Descargar PDF DTE del pedido ${row.pedido}, folio ${row.folio_sii}`);
         button.addEventListener('click', async event => {
           event.stopPropagation();
           button.disabled = true;
           try {
-            const respuesta = await request(`/api/v1/pedidos/${row.uuid}/factura/`);
-            const guardado = await guardarArchivo(`factura_${row.folio_sii}_NC.pdf`, await respuesta.blob());
-            if (!guardado.cancelado) toast('Factura descargada.', 'success');
+             const respuesta = await request(`/api/v1/pedidos/${row.uuid}/dte/`);
+             const guardado = await guardarArchivo(`DTE_${row.folio_sii}_NC.pdf`, await respuesta.blob());
+             if (!guardado.cancelado) toast('PDF DTE descargado.', 'success');
           } catch (error) { toast(error.message, 'error'); }
           finally { button.disabled = false; }
         });

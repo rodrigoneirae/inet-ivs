@@ -17,4 +17,5 @@ urlpatterns = [
     path('pedidos/<uuid:uuid_pedido>/inet/errores/', api.errores_pedido_inet),
     path('pedidos/<uuid:uuid_pedido>/inet/intentos/<uuid:uuid_intento>/', api.detalle_intento_inet),
     path('pedidos/<uuid:uuid_pedido>/factura/', pdf.factura_pdf),
+    path('pedidos/<uuid:uuid_pedido>/dte/', pdf.dte_pdf, name='pedido_dte_pdf'),
 ]

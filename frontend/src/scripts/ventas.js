@@ -50,43 +50,30 @@ export function crearPanelVentas({ request, toast, guardarArchivo }) {
 
   function botonPdf(cell) {
     const venta = cell.getRow().getData();
-    const contenedor = document.createElement('span');
-    contenedor.className = 'inline-flex flex-wrap gap-1';
-    function agregarBoton(texto, descripcion, ruta, nombre) {
-      const boton = document.createElement('button');
-      boton.type = 'button';
-      boton.className = 'btn btn-secondary btn-sm';
-      boton.textContent = texto;
-      boton.setAttribute('aria-label', descripcion);
-      boton.addEventListener('click', async () => {
-        boton.disabled = true;
-        try {
-          const respuesta = await request(ruta);
-          const guardado = await guardarArchivo(nombre, await respuesta.blob());
-          if (!guardado.cancelado) toast('PDF descargado.', 'success');
-        } catch (error) {
-          toast(error.message, 'error');
-        } finally {
-          boton.disabled = false;
-        }
-      });
-      contenedor.append(boton);
-    }
-    if (venta.folio_sii && venta.tipo_sii) {
-      const parametros = new URLSearchParams({
-        tipo_doc: String(venta.tipo_sii), folio: String(venta.folio_sii),
-      });
-      agregarBoton('PDF DTE', `Buscar PDF DTE del folio SII ${venta.folio_sii}`,
-        `/api/v1/dte-pdf/nc/?${parametros}`,
-        `DTE_${venta.tipo_sii}_${venta.folio_sii}.pdf`);
-    }
-    if (venta.public_id) {
-      agregarBoton('Copia PDF',
-        `Descargar copia de consulta de la atención ${venta.atencion} (no es un DTE)`,
-        `/api/v1/informat/ventas/${encodeURIComponent(venta.public_id)}/pedido/pdf/`,
-        `Atencion_${venta.atencion}_${venta.tipo}.pdf`);
-    }
-    return contenedor.childNodes.length ? contenedor : document.createTextNode('—');
+    if (!venta.folio_sii || !venta.tipo_sii) return document.createTextNode('—');
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'btn btn-secondary btn-sm';
+    boton.textContent = 'PDF DTE';
+    boton.setAttribute('aria-label', `Buscar PDF DTE del folio SII ${venta.folio_sii}`);
+    boton.addEventListener('click', async () => {
+      boton.disabled = true;
+      try {
+        const parametros = new URLSearchParams({
+          tipo_doc: String(venta.tipo_sii), folio: String(venta.folio_sii),
+        });
+        const respuesta = await request(`/api/v1/dte-pdf/nc/?${parametros}`);
+        const guardado = await guardarArchivo(
+          `DTE_${venta.tipo_sii}_${venta.folio_sii}.pdf`, await respuesta.blob(),
+        );
+        if (!guardado.cancelado) toast('PDF descargado.', 'success');
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        boton.disabled = false;
+      }
+    });
+    return boton;
   }
 
   function enlaceAtencion(cell) {
