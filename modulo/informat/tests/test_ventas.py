@@ -51,24 +51,28 @@ class VentasTests(SimpleTestCase):
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             (186, Decimal('501'), ' OC ', 744, ' Pedido ', 33, 3, datetime(2026, 12, 20), ' Web ', 123, 0,
-             ' Cliente ', ' Vendedor ', 200, 0),
-            (0, Decimal('0'), '', 744, None, 33, 9, None, None, None, None, None, None, 201, 1),
+             ' Cliente ', ' Vendedor ', 200, 0, 0, 0, 2),
+            (0, Decimal('0'), '', 744, None, 33, 9, None, None, None, None, None, None, 201, 1, 0, 0, 2),
         ]
         with patch('modulo.informat.services.ventas.connections') as conexiones:
             conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
             datos = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), 'OC', 2, 1)
         sql, parametros = cursor.execute.call_args.args
-        self.assertIn('a.AteOri IN (0, 2)', sql)
-        self.assertIn('CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END', sql)
+        self.assertIn('a.AteOri = 0 AND a.AteFchAte >= %s', sql)
+        self.assertIn('a.AteOri = 2 AND a.AteFchCPe >= %s', sql)
+        self.assertIn('SELECT TOP (%s)', sql)
+        self.assertIn('UNION ALL SELECT * FROM origen_dos', sql)
         self.assertIn('OFFSET %s ROWS FETCH NEXT %s ROWS ONLY', sql)
-        self.assertEqual(parametros, [date(2026, 12, 1), date(2026, 12, 29),
-                                       '%OC%', '%OC%', '%OC%', '%OC%', 1, 2])
+        self.assertEqual(parametros, [
+            3, date(2026, 12, 1), date(2026, 12, 29), *(['%OC%'] * 3),
+            3, date(2026, 12, 1), date(2026, 12, 29), *(['%OC%'] * 3), 1, 2,
+        ])
         self.assertTrue(datos['hay_mas'])
         self.assertEqual(datos['ventas'][0]['estado'], 'Cumplido')
         self.assertIn('a.AteNumFel', sql)
         self.assertEqual(datos['ventas'][0]['folio_sii'], 501)
         self.assertEqual(datos['ventas'][0]['pedido'], 186)
-        self.assertEqual(datos['ventas'][0]['atencion'], 200)
+        self.assertIsNone(datos['ventas'][0]['atencion'])
         self.assertEqual(datos['ventas'][0]['_caja'], 0)
         self.assertEqual(datos['ventas'][0]['cliente'], 'Cliente')
 
@@ -76,30 +80,63 @@ class VentasTests(SimpleTestCase):
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             (186, Decimal('0'), '', 744, 'DTE FACT C/Exi de Ped', 33, 0,
-             datetime(2026, 12, 20), '', None, None, '', '', 1242, 0),
+              datetime(2026, 12, 20), '', None, None, '', '', 1242, 0, 0, 0, 2),
         ]
         with patch('modulo.informat.services.ventas.connections') as conexiones:
             conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
             venta = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '', 1, 20)['ventas'][0]
         self.assertEqual(venta['pedido'], 186)
-        self.assertEqual(venta['atencion'], 1242)
+        self.assertIsNone(venta['atencion'])
         self.assertIsNone(venta['folio_sii'])
 
     def test_documento_724_origen_cero_usa_fecha_atencion(self) -> None:
         cursor = MagicMock()
         cursor.fetchall.return_value = [
             (None, None, '', 724, 'Documento 724', None, 0,
-             datetime(2026, 12, 28), '', None, None, '', '', 1242, 0),
+             datetime(2026, 12, 28), '', None, None, '', '', 1242, 0, 0, 0, 0),
         ]
         with patch('modulo.informat.services.ventas.connections') as conexiones:
             conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
             venta = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '', 1, 20, 724)['ventas'][0]
         sql, parametros = cursor.execute.call_args.args
-        self.assertIn('a.AteOri IN (0, 2)', sql)
-        self.assertIn('CASE WHEN a.AteOri = 0 THEN a.AteFchAte ELSE a.AteFchCPe END >= %s', sql)
+        self.assertIn('a.AteOri = 0 AND a.AteFchAte >= %s', sql)
+        self.assertIn('a.AteOri = 2 AND a.AteFchCPe >= %s', sql)
         self.assertIn('a.DocCod = %s', sql)
         self.assertIn(724, parametros)
         self.assertEqual(venta['fecha'], '2026-12-28')
+        self.assertEqual(venta['atencion'], 1242)
+        self.assertIsNone(venta['pedido'])
+
+    def test_documento_pendiente_no_muestra_folio_reservado_y_expone_referencia(self) -> None:
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [
+            (0, Decimal('90'), '', 746, 'DTE FACT', 33, 2,
+             datetime(2026, 12, 28), '', None, None, '', '', 1628, 0, 107, 746, 0),
+        ]
+        with patch('modulo.informat.services.ventas.connections') as conexiones:
+            conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
+            venta = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '107', 1, 20, 746)['ventas'][0]
+        sql, parametros = cursor.execute.call_args.args
+        self.assertIn('a.AteNum = %s', sql)
+        self.assertIn('a.AteRefNum = %s', sql)
+        self.assertEqual(parametros.count(107), 6)
+        self.assertIsNone(venta['pedido'])
+        self.assertIsNone(venta['folio_sii'])
+        self.assertEqual(venta['documento_referencia'], 107)
+        self.assertEqual(venta['tipo_referencia'], 746)
+
+    def test_documento_generado_no_confunde_numero_con_pedido(self) -> None:
+        cursor = MagicMock()
+        cursor.fetchall.return_value = [
+            (505, Decimal('505'), '', 720, 'Boleta', 39, 0,
+             datetime(2026, 12, 14), '', None, None, '', '', 12, 0, 0, 0, 0),
+        ]
+        with patch('modulo.informat.services.ventas.connections') as conexiones:
+            conexiones['sqlserver'].cursor.return_value.__enter__.return_value = cursor
+            venta = consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '', 1, 20, 720)['ventas'][0]
+        self.assertIsNone(venta['pedido'])
+        self.assertEqual(venta['numero_documento'], 505)
+        self.assertEqual(venta['atencion'], 12)
 
     def test_filtro_documento_por_codigo_parametrizado(self) -> None:
         cursor = MagicMock()
@@ -109,7 +146,7 @@ class VentasTests(SimpleTestCase):
             consultar_ventas(date(2026, 12, 1), date(2026, 12, 28), '', 1, 20, 33)
             sql, parametros = cursor.execute.call_args.args
             self.assertIn('a.DocCod = %s', sql)
-            self.assertIn(33, parametros)
+            self.assertEqual(parametros.count(33), 2)
 
     def test_documentos_del_selector_y_permisos(self) -> None:
         cursor = MagicMock()
@@ -167,12 +204,24 @@ class VentasTests(SimpleTestCase):
         self.assertIn(str(public_id).encode(), respuesta.content)
         self.assertNotIn(b'_caja', respuesta.content)
 
+    def test_pedido_sin_atencion_generada_no_recibe_enlace_de_detalle(self) -> None:
+        datos = {'ventas': [{'tipo': 746, 'pedido': 98, 'atencion': None, '_caja': 0}],
+                 'pagina': 1, 'tamano': 20, 'hay_mas': False}
+        with patch('modulo.informat.views.ventas.consultar_ventas', return_value=datos), patch(
+            'modulo.informat.views.ventas.referencias_publicas',
+        ) as referencias:
+            respuesta = ventas(self.request())
+        self.assertEqual(respuesta.status_code, 200)
+        referencias.assert_called_once_with([])
+        self.assertIn(b'"atencion": null', respuesta.content)
+        self.assertIn(b'"public_id": null', respuesta.content)
+
     def test_detalle_erp_filtra_por_clave_compuesta_y_no_inventa_fechas(self) -> None:
-        fila = [None] * 66
+        fila = [None] * 69
         fila[:9] = [186, 1242, 744, 'Factura', 'OC', 0, datetime(2026, 12, 24),
                     Decimal('0'), 33]
         fila[36:39] = [0, Decimal('0'), Decimal('0')]
-        fila[61:66] = [3431611, '2', 'MENAJE', '123456789', None]
+        fila[61:69] = [3431611, '2', 'MENAJE', '123456789', None, 107, 746, 0]
         cursor = MagicMock()
         cursor.fetchone.return_value = fila
         cursor.fetchall.side_effect = [
@@ -187,6 +236,8 @@ class VentasTests(SimpleTestCase):
             datos = consultar_detalle_venta(0, 744, 1242)
         self.assertEqual(datos['atencion'], 1242)
         self.assertIsNone(datos['folio_sii'])
+        self.assertEqual(datos['documento_referencia'], 107)
+        self.assertEqual(datos['tipo_referencia'], 746)
         self.assertEqual(datos['detalle'][0]['descripcion'], 'Producto')
         self.assertEqual(datos['totales'][0]['valor'], Decimal('6210'))
         self.assertEqual(datos['cliente']['rut'], '3.431.611-2')

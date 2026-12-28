@@ -50,7 +50,7 @@ def consultar_detalle_venta(caja: int, documento: int, atencion: int) -> dict[st
                    a.AteAprDg1, a.AteAprDg2, a.AteAprDg3,
                    a.AteUsuPre, a.AteUsuVta, a.AteUsuDis,
                    a.AteCvaRut, a.AteCvaDve, a.AteCvaGir, a.AteCvaTel,
-                   a.AteFchVen
+                   a.AteFchVen, a.AteRefNum, a.AteRefDoc, a.AteOri
             FROM dbo.ATECLIEN AS a
             LEFT JOIN dbo.TIPDOC AS t ON t.DocCod = a.DocCod
             LEFT JOIN dbo.ANACTA AS v
@@ -96,17 +96,22 @@ def consultar_detalle_venta(caja: int, documento: int, atencion: int) -> dict[st
      descuento_tres, porcentaje_tres, monto_tres, descuento_cuatro, porcentaje_cuatro, monto_cuatro,
      recargo, recargo_porcentaje, recargo_monto, retenido_ventas, obs_ventas, retenido_credito,
      obs_credito, aprobacion_uno, aprobacion_dos, aprobacion_tres, usuario_pre, usuario_venta,
-     usuario_dis, rut, dv, giro, telefono, fecha_vencimiento) = resto
+     usuario_dis, rut, dv, giro, telefono, fecha_vencimiento, referencia, tipo_referencia, origen) = resto
 
     def descuento(codigo: int | None, porcentaje: Decimal | None, monto: Decimal | None) -> dict[str, Any]:
         return {'codigo': codigo, 'porcentaje': porcentaje, 'monto': monto}
 
     return {
-        'pedido': pedido, 'atencion': atencion_erp, 'tipo': tipo,
+        'pedido': pedido if origen == 2 and pedido and pedido > 0 else None,
+        'numero_documento': pedido if origen == 0 and pedido and pedido > 0 else None,
+        'atencion': atencion_erp if origen == 0 else None, 'tipo': tipo,
+        'documento_referencia': referencia if referencia and referencia > 0 else None,
+        'tipo_referencia': tipo_referencia if referencia and referencia > 0 else None,
         'documento': _texto(nombre_tipo), 'oc': _texto(oc),
         'estado': ESTADOS.get(estado, str(estado) if estado is not None else 'Sin estado'),
         'fecha_ingreso': _fecha(ingreso),
-        'tipo_sii': tipo_sii, 'folio_sii': int(folio) if folio and folio > 0 else None,
+        'tipo_sii': tipo_sii,
+        'folio_sii': int(folio) if pedido and pedido > 0 and folio and folio > 0 and tipo_sii else None,
         'sucursal': sucursal,
         'vendedor': {'codigo': str(vendedor) if vendedor is not None else '', 'secuencia': vendedor_sec,
                      'nombre': _texto(vendedor_nombre)},

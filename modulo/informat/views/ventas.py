@@ -60,11 +60,12 @@ def ventas(request: HttpRequest) -> JsonResponse:
     try:
         resultado = consultar_ventas(filtros['desde'], filtros['hasta'], filtros['busqueda'],
                                     filtros['pagina'] or 1, filtros['tamano'] or 20, filtros['documento'])
-        claves = [(venta['_caja'], venta['tipo'], venta['atencion']) for venta in resultado['ventas']]
+        claves = [(venta['_caja'], venta['tipo'], venta['atencion'])
+                  for venta in resultado['ventas'] if venta['atencion'] is not None]
         referencias = referencias_publicas(claves)
         for venta in resultado['ventas']:
             clave = (venta.pop('_caja'), venta['tipo'], venta['atencion'])
-            venta['public_id'] = str(referencias[clave])
+            venta['public_id'] = str(referencias[clave]) if venta['atencion'] is not None else None
     except DatabaseError:
         logger.warning('No fue posible consultar el estado de ventas en I-NET.')
         return JsonResponse({'error': 'I-NET temporalmente no disponible.'}, status=503)

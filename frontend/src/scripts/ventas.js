@@ -97,6 +97,8 @@ export function crearPanelVentas({ request, toast, guardarArchivo }) {
       columns: [
         { title: 'Tipo', field: 'tipo' },
         { title: 'Pedido', field: 'pedido', sorter: 'number' },
+        { title: 'N.º documento', field: 'numero_documento', sorter: 'number' },
+        { title: 'Doc. referencia', field: 'documento_referencia', sorter: 'number' },
         { title: 'Atención', field: 'atencion', sorter: 'number', formatter: enlaceAtencion },
         { title: 'OC', field: 'oc' },
         { title: 'Documento', field: 'documento', minWidth: 220,

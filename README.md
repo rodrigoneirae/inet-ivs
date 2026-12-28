@@ -137,10 +137,16 @@ es `AteFchAte` (ya que `AteFchCPe` no está informada); para origen 2 se mantien
 `AteFchCPe`. La API es `GET /api/v1/informat/ventas/`; acepta `desde`, `hasta` (ISO 8601),
 `busqueda`, `documento` (código interno), `pagina` y `tamano` (1–100).
 La tabla Tabulator ofrece un selector de tipos de documento en la cabecera
-(`GET /api/v1/informat/ventas/documentos/`). La columna Pedido proviene de
-`ATECLIEN.AteNum`, Atención de `AteNumRea` y Folio SII de `AteNumFel`
-cuando `TIPDOC.DOCCODSII` está informado y el folio es
-positivo. El botón PDF se muestra cuando hay tipo SII y folio positivo,
+(`GET /api/v1/informat/ventas/documentos/`). La columna Pedido muestra
+`ATECLIEN.AteNum` solo en registros de origen 2; en los de origen 0 se muestra
+como N.º documento. Doc. referencia proviene de `AteRefNum`; Atención muestra
+`AteNumRea` solo en los registros de origen 0 (no el identificador interno del pedido).
+La búsqueda numérica es exacta por pedido, atención, documento referenciado u OC;
+la búsqueda de texto es parcial por OC, nombre de cliente o glosa.
+Folio SII proviene de `AteNumFel` cuando `TIPDOC.DOCCODSII` está informado,
+el folio es positivo y `AteNum` es positivo (número de documento asignado);
+un folio reservado con número de documento 0 no se muestra.
+El botón PDF se muestra cuando hay tipo SII y folio visible,
 independientemente de si el archivo está indexado; si aún no existe en el índice,
 la API responderá 404 al descargarlo. La descarga requiere
 `dte_pdf.view_documentopdf`.

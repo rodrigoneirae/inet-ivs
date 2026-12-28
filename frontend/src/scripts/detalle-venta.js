@@ -180,10 +180,14 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
     datosActuales = datos;
     el('venta-pdf-pedido').hidden = !datos.pedido;
     el('venta-pdf-sii').hidden = !permisoPdfDte || !datos.folio_sii || !datos.tipo_sii;
-    el('venta-detalle-titulo').textContent = `Atención ${valor(datos.atencion)} · Pedido ${valor(datos.pedido)}`;
+    el('venta-detalle-titulo').textContent = datos.atencion
+      ? `Atención ${datos.atencion}${datos.numero_documento ? ` · Documento ${datos.numero_documento}` : ''}`
+      : `Pedido ${valor(datos.pedido)}`;
     el('venta-detalle-estado').textContent = `${valor(datos.estado)} · Documento ${valor(datos.tipo)}`;
     campos(el('venta-detalle-resumen'), [
-      ['Pedido', datos.pedido], ['Atención', datos.atencion],
+      ['Pedido', datos.pedido], ['N.º documento', datos.numero_documento],
+      ['Doc. referencia', datos.documento_referencia],
+      ['Tipo referencia', datos.tipo_referencia], ['Atención', datos.atencion],
       ['Documento', `${valor(datos.tipo)} · ${valor(datos.documento)}`],
       ['Fecha ingreso', fecha(datos.fecha_ingreso)], ['Estado', datos.estado],
       ['Clasificación / SII', datos.tipo_sii], ['Folio SII', datos.folio_sii],
@@ -193,6 +197,10 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
       ['Lista de precios', etiqueta(datos.lista)],
       ['Moneda', datos.moneda],
       ['Condición de venta', etiqueta(datos.condicion)],
+      ['Bodega de salida', etiqueta(datos.despacho.bodega)],
+      ['Glosa del documento', datos.otros.glosa],
+      ['Observación uno', datos.otros.observacion_uno],
+      ['Observación dos', datos.otros.observacion_dos],
     ]);
     campos(el('venta-panel-despacho'), [
       ['Dirección', datos.despacho.direccion], ['Comuna', datos.despacho.comuna],
