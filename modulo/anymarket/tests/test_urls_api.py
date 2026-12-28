@@ -16,6 +16,8 @@ class RutasApiTests(SimpleTestCase):
             '/api/v1/pedidos/': pedidos_api.pedidos,
             '/api/v1/pedidos/exportar/': pedidos_api.exportar,
             '/api/v1/pedidos/sincronizar/': pedidos_api.sincronizar,
+            '/api/v1/pedidos/control-tareas/': pedidos_api.consultar_control_tareas,
+            '/api/v1/pedidos/control-tareas/actualizar/': pedidos_api.actualizar_control_tareas,
             f'/api/v1/pedidos/{uuid_pedido}/inet/': pedidos_api.crear_pedido_inet,
             f'/api/v1/pedidos/{uuid_pedido}/inet/errores/': pedidos_api.errores_pedido_inet,
             f'/api/v1/pedidos/{uuid_pedido}/inet/intentos/{uuid_intento}/': pedidos_api.detalle_intento_inet,

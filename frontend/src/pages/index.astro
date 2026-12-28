@@ -495,6 +495,25 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                 </div>
               </form>
 
+              <section id="orders-task-controls" class="card mt-6 p-5" aria-labelledby="orders-task-title" hidden>
+                <h3 id="orders-task-title" class="card-title">Control de tareas AnyMarket</h3>
+                <p class="card-subtitle">Pausar impide nuevos ciclos; una operación ya iniciada puede terminar. Reanudar no recupera intervalos anteriores a la fecha configurada.</p>
+                <form id="orders-task-form" class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <label class="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" name="importacion_pausada" /> Pausar obtención de pedidos
+                  </label>
+                  <label class="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" name="emision_pausada" /> Pausar creación automática en I-NET
+                  </label>
+                  <div>
+                    <label class="field-label" for="orders-importar-desde">Importar pedidos creados desde</label>
+                    <input id="orders-importar-desde" name="importar_desde" type="date" class="field" required />
+                  </div>
+                  <p id="orders-task-note" class="text-sm text-ink-muted sm:col-span-2 lg:col-span-3" role="status"></p>
+                  <button type="submit" class="btn btn-primary sm:col-span-2 lg:col-span-3 lg:justify-self-start">Guardar control de tareas</button>
+                </form>
+              </section>
+
               <div class="card mt-6 overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
                   <div>

@@ -10,7 +10,7 @@ from django.utils import timezone as django_timezone
 
 from modulo.informat.services.comercial import ResultadoComercial
 
-from ..models import ConfiguracionCanalInet, IntentoInet, Pedido, ReglaDocumentoInet
+from ..models import ConfiguracionCanalInet, ControlTareas, IntentoInet, Pedido, ReglaDocumentoInet
 from ..services.emision_automatica import crear_documentos_nuevos, reintentar_documentos_sin_envio
 from ..services.inet import crear_pedido
 from ..services.sincronizacion_pedidos import guardar_pedido
@@ -35,6 +35,16 @@ def datos_pedido(identificador: int, *, fecha: str = '2026-12-14T13:00:00Z',
 @override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True,
                    ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
 class EmisionAutomaticaTests(TestCase):
+    def test_pausa_emision_y_reintentos_no_reserva_pedidos(self) -> None:
+        guardar_pedido(datos_pedido(1), datetime(2026, 10, 27, tzinfo=timezone.utc))
+        ControlTareas.objects.create(emision_pausada=True)
+        with patch('modulo.anymarket.services.emision_automatica.crear_pedido') as emitir:
+            self.assertEqual(crear_documentos_nuevos(), 0)
+            with override_settings(ANYMARKET_AUTO_REINTENTOS_ENABLED=True):
+                self.assertEqual(reintentar_documentos_sin_envio(), 0)
+            emitir.assert_not_called()
+        self.assertFalse(Pedido.objects.get(anymarket_id=1).auto_inet_reservado)
+
     def setUp(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')

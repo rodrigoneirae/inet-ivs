@@ -11,7 +11,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from modulo.anymarket.views import consulta_pedidos, exportar_pedidos, solicitar_sincronizacion
-from modulo.anymarket.models import ConfiguracionCanalInet, IntentoInet, Pedido, Sincronizacion
+from modulo.anymarket.models import ConfiguracionCanalInet, ControlTareas, IntentoInet, Pedido, Sincronizacion
+from modulo.anymarket.forms.control_tareas import ControlTareasForm
 from modulo.anymarket.services.inet import crear_pedido
 from modulo.anymarket.services.tipo_documento import tipo_documento_solicitado, tipo_documento_venta
 from modulo.anymarket.services.auditoria_inet import AuditoriaInetError, descifrar_mensaje
@@ -20,6 +21,44 @@ from modulo.anymarket.services.conciliacion_inet import ConciliacionNoDisponible
 from modulo.anymarket.services.folios_inet import folios_pedidos_inet
 
 logger = logging.getLogger(__name__)
+
+
+@require_GET
+@never_cache
+def consultar_control_tareas(request: HttpRequest) -> JsonResponse:
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
+    if not request.user.is_superuser:
+        return JsonResponse({'error': 'No tienes permiso para administrar las tareas.'}, status=403)
+    control, _ = ControlTareas.objects.get_or_create(clave='anymarket')
+    sincronizacion = Sincronizacion.objects.filter(clave='pedidos').first()
+    return JsonResponse({
+        'importacion_pausada': control.importacion_pausada,
+        'emision_pausada': control.emision_pausada,
+        'importar_desde': control.importar_desde.isoformat(),
+        'importacion_disponible': settings.ANYMARKET_ENABLED,
+        'emision_disponible': settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED,
+        'carga_inicial_terminada': bool(sincronizacion and sincronizacion.actualizado_hasta),
+    })
+
+
+@require_POST
+@never_cache
+def actualizar_control_tareas(request: HttpRequest) -> JsonResponse:
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Inicia sesión.'}, status=401)
+    if not request.user.is_superuser:
+        return JsonResponse({'error': 'No tienes permiso para administrar las tareas.'}, status=403)
+    # Exigir los tres campos evita restablecer accidentalmente una pausa por un POST parcial.
+    if set(request.POST) != {'importacion_pausada', 'emision_pausada', 'importar_desde'}:
+        return JsonResponse({'error': 'Envía la configuración completa.'}, status=400)
+    control, _ = ControlTareas.objects.get_or_create(clave='anymarket')
+    form = ControlTareasForm(request.POST, instance=control)
+    if not form.is_valid():
+        return JsonResponse({'error': 'Configuración inválida.', 'campos': form.errors.get_json_data()}, status=400)
+    form.save()
+    logger.info('Control de tareas AnyMarket actualizado por usuario interno %s.', request.user.pk)
+    return JsonResponse({'mensaje': 'Control de tareas actualizado.'})
 
 
 @require_POST

@@ -243,6 +243,20 @@ ni solicitudes históricas.
   activarla. No toma pedidos ya guardados ni creados antes de la fecha indicada.
   Una vez enviado un pedido, nunca se reintenta automáticamente, incluso ante
   un rechazo o una interrupción; revisar en I-NET antes de reintentar manualmente.
+- En `/pedidos/`, los superusuarios disponen de **Control de tareas AnyMarket**
+  para pausar por separado la obtención (incluida la reconciliación) y la
+  creación automática en I-NET (incluidos los reintentos), y para elegir la fecha
+  local inicial de pedidos (`ANYMARKET_TIME_ZONE`). La fecha predeterminada es
+  27/10/2026; no se aceptan fechas anteriores ni futuras. Un cambio de fecha
+  hacia adelante omite pedidos anteriores, pero no reinicia ni retrocede el
+  cursor ya procesado. Para recuperar historia se necesita una operación
+  explícita de backfill; esta pantalla no la realiza. Una pausa no revoca
+  emisiones ni peticiones HTTP ya iniciadas, y no impide la creación manual de
+  documentos. Las variables de entorno `ANYMARKET_ENABLED` y
+  `ANYMARKET_AUTO_DOCUMENTOS_ENABLED` siguen siendo requisitos para que Beat
+  programe las tareas; el panel no puede habilitar tareas desactivadas en el
+  servidor. Aplicar `python manage.py migrate anymarket` (migración aditiva
+  `0018`) y reiniciar web y workers antes de usar este control.
 - Para documentos que quedaron en `revision` tras una respuesta perdida, ejecutar
   `python manage.py conciliar_documentos_inet` para previsualizar coincidencias
   en SQL Server. Con `--aplicar` confirma únicamente una atención existente

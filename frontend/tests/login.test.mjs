@@ -127,6 +127,10 @@ test('el rango de fechas actualiza y limpia los filtros enviados al servidor', a
   let cleared = false;
   context.window.Litepicker = class {
     constructor(options) {
+      if (options.singleMode) {
+        assert.equal(options.element, element('#orders-importar-desde'));
+        return;
+      }
       assert.equal(options.singleMode, false);
       options.setup({ on(event, callback) { if (event === 'selected') selected = callback; } });
     }
@@ -159,7 +163,11 @@ test('la selección del rango y la búsqueda solicitan pedidos automáticamente'
   context.window.setTimeout = callback => { searchCallback = callback; return 1; };
   context.window.clearTimeout = () => {};
   context.window.Litepicker = class {
-    constructor(options) { options.setup({ on(event, callback) { if (event === 'selected') selected = callback; } }); }
+    constructor(options) {
+      if (!options.singleMode) {
+        options.setup({ on(event, callback) { if (event === 'selected') selected = callback; } });
+      }
+    }
     clearSelection() {}
     setDateRange() {}
   };

@@ -13,7 +13,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
-from ..models import ConfiguracionCanalInet, Pedido, Sincronizacion
+from ..models import ConfiguracionCanalInet, ControlTareas, Pedido, Sincronizacion
 from ..services import AnyMarketError, consultar_pedidos, guardar_pedido, reconciliar, sincronizar
 
 
@@ -22,6 +22,40 @@ def pedido(identificador: int, estado: str, fecha: str = '2026-10-27T12:00:00Z')
 
 
 class ImportacionTests(TestCase):
+    def test_pausa_no_contacta_anymarket_y_reanuda_desde_fecha_configurada(self) -> None:
+        ahora = datetime(2026, 12, 20, tzinfo=dt_timezone.utc)
+        control = ControlTareas.objects.create(
+            importacion_pausada=True, importar_desde=datetime(2026, 12, 15).date(),
+        )
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos') as consulta:
+            sincronizar()
+            reconciliar()
+            consulta.assert_not_called()
+        self.assertEqual(Sincronizacion.objects.count(), 0)
+        control.importacion_pausada = False
+        control.save(update_fields=['importacion_pausada'])
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos', return_value=[],
+        ) as consulta:
+            sincronizar()
+        self.assertEqual(
+            consulta.call_args_list[0].args[0]['createdAfter'],
+            '2026-12-15T00:00:00-03:00',
+        )
+
+    def test_fecha_nueva_adelanta_cursor_sin_reimportar_historia(self) -> None:
+        ahora = datetime(2026, 12, 20, tzinfo=dt_timezone.utc)
+        ControlTareas.objects.create(importar_desde=datetime(2026, 12, 19).date())
+        Sincronizacion.objects.create(clave='pedidos', actualizado_hasta=ahora - timedelta(days=12))
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos', return_value=[],
+        ) as consulta:
+            sincronizar()
+        self.assertGreaterEqual(
+            datetime.fromisoformat(consulta.call_args.args[0]['updatedAfter']),
+            datetime(2026, 12, 19, tzinfo=dt_timezone(timedelta(hours=-3))),
+        )
+
     def test_importa_pagados_y_actualiza_cancelados_sin_importar_pendientes(self) -> None:
         inicio = datetime(2026, 10, 27, tzinfo=dt_timezone.utc)
         guardar_pedido(pedido(1, 'PENDING'), inicio)

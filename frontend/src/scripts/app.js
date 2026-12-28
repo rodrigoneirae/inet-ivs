@@ -229,6 +229,7 @@ function displaySession(data) {
     const hero = $('#hero-orders');
     if (hero) hero.hidden = !data.puede_ver_pedidos;
     $('#sync').hidden = !data.puede_sincronizar;
+    $('#orders-task-controls').hidden = !data.puede_controlar_tareas_anymarket;
     const rutaActual = window.location.pathname || '/';
     if (rutaActual === '/shopify/pedidos/' && data.puede_ver_shopify) {
       $('#home').hidden = true;
@@ -288,6 +289,7 @@ function displaySession(data) {
       $('#page-title').textContent = 'Pedidos AnyMarket';
       setCurrentNav('#nav-orders');
       loadOrders();
+      if (data.puede_controlar_tareas_anymarket) loadOrdersTaskControl();
     } else if (window.location.hash === '#pedidos' && data.puede_ver_pedidos) {
       $('#nav-orders').click();
     } else {
@@ -620,6 +622,23 @@ function renderSyncStatus(data) {
       item.append(error);
     }
     container.append(item);
+  }
+}
+
+async function loadOrdersTaskControl() {
+  try {
+    const data = await (await request('/api/v1/pedidos/control-tareas/')).json();
+    const form = $('#orders-task-form');
+    form.elements.importacion_pausada.checked = data.importacion_pausada;
+    form.elements.emision_pausada.checked = data.emision_pausada;
+    form.elements.importar_desde.value = data.importar_desde;
+    $('#orders-task-note').textContent = [
+      data.importacion_disponible ? '' : 'Importación deshabilitada en el servidor (ANYMARKET_ENABLED).',
+      data.emision_disponible ? '' : 'Emisión automática deshabilitada en el servidor (ANYMARKET_AUTO_DOCUMENTOS_ENABLED).',
+      data.carga_inicial_terminada ? 'La carga inicial ya terminó: cambiar la fecha no reinicia ni retrocede el cursor.' : '',
+    ].filter(Boolean).join(' ');
+  } catch (error) {
+    toast(error.message, 'error');
   }
 }
 
@@ -1591,6 +1610,25 @@ $('#filtro-busqueda').addEventListener('input', () => {
 $('#previous').addEventListener('click', () => loadOrders(page - 1, true));
 $('#next').addEventListener('click', () => loadOrders(page + 1, true));
 $('#sync').addEventListener('click', async () => { try { toast((await post('/api/v1/pedidos/sincronizar/')).mensaje, 'success'); } catch (error) { toast(error.message, 'error'); } });
+$('#orders-task-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const data = {
+      importacion_pausada: form.elements.importacion_pausada.checked ? 'on' : '',
+      emision_pausada: form.elements.emision_pausada.checked ? 'on' : '',
+      importar_desde: form.elements.importar_desde.value,
+    };
+    toast((await post('/api/v1/pedidos/control-tareas/actualizar/', data)).mensaje, 'success');
+    await loadOrdersTaskControl();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
 $('#export').addEventListener('click', async () => {
   try {
     const response = await request(`/api/v1/pedidos/exportar/?${applied}`);
@@ -1606,6 +1644,15 @@ setSidebarCollapsed(readStorage(SIDEBAR_KEY) === 'collapsed');
 applyTheme(currentTheme());
 aplicarRangoInicial($('#filtro-desde'), $('#filtro-hasta'));
 if (window.Litepicker) {
+  const controlFecha = $('#orders-importar-desde');
+  controlFecha.type = 'text';
+  controlFecha.placeholder = 'AAAA-MM-DD';
+  new window.Litepicker({
+    element: controlFecha,
+    singleMode: true,
+    format: 'YYYY-MM-DD',
+    lang: 'es-ES',
+  });
   const desde = $('#filtro-desde');
   const hasta = $('#filtro-hasta');
   let inicializandoRango = true;

@@ -20,7 +20,7 @@ from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
-from ..models import ConfiguracionCanalInet, Pedido
+from ..models import ConfiguracionCanalInet, ControlTareas, Pedido
 from modulo.anymarket.forms.forms import FiltrosPedidosForm
 from modulo.anymarket.tasks.tasks import sincronizar_pedidos
 from ..services.canales import codigo_canal, con_canal, nombre_canal
@@ -147,6 +147,8 @@ def consulta_pedidos(request: HttpRequest) -> tuple[QuerySet, FiltrosPedidosForm
 
 
 def solicitar_sincronizacion() -> tuple[str, str]:
+    if ControlTareas.objects.filter(clave='anymarket', importacion_pausada=True).exists():
+        return 'error', 'La importación de pedidos está pausada.'
     clave = 'anymarket:solicitud-sincronizacion'
     if not cache.add(clave, True, timeout=60):
         return 'warning', 'Ya se solicitó una sincronización recientemente. Inténtalo en un minuto.'

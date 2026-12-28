@@ -113,6 +113,7 @@ def _permisos_sesion(user: object) -> dict[str, bool]:
             'pedidos_inet.view_encpedidoapi', 'pedidos_inet.view_detpedidoapi',
         )),
         'puede_sincronizar': user.has_perm('anymarket.change_pedido'),
+        'puede_controlar_tareas_anymarket': user.is_superuser,
         'puede_configurar_usuarios': user.is_superuser,
         'puede_supervisar_inventario': user.has_perm('inventario.supervisar_inventario'),
         'puede_contar_inventario': user.has_perm('inventario.contar_inventario'),

@@ -15,7 +15,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from ..models import ConfiguracionCanalInet, Pedido, Sincronizacion
+from ..models import ConfiguracionCanalInet, ControlTareas, Pedido, Sincronizacion
 from .tipo_documento import tipo_documento_venta
 from .canales import codigo_canal
 
@@ -172,7 +172,16 @@ def procesar_bloques(filtros: dict[str, str], inicio: datetime) -> None:
 
 
 def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
-    inicio = timezone.make_aware(datetime.combine(INICIO.date(), time.min), ZoneInfo(settings.ANYMARKET_TIME_ZONE))
+    def control_actual() -> ControlTareas:
+        control, _ = ControlTareas.objects.get_or_create(clave='anymarket')
+        return control
+
+    configuracion = control_actual()
+    if configuracion.importacion_pausada:
+        return
+    inicio = timezone.make_aware(
+        datetime.combine(configuracion.importar_desde, time.min), ZoneInfo(settings.ANYMARKET_TIME_ZONE),
+    )
     # PostgreSQL session lock covers all runs without holding an open transaction over HTTP.
     with connection.cursor() as db:
         db.execute('SELECT pg_try_advisory_lock(%s)', [731984601241])
@@ -183,6 +192,8 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
             raise AnyMarketError('Otra sincronización está activa; reintentar reconciliación.')
         return
     try:
+        if control_actual().importacion_pausada:
+            return
         clave = 'reconciliacion' if reconciliacion else 'pedidos'
         control, _ = Sincronizacion.objects.get_or_create(clave=clave)
         ahora = timezone.now()
@@ -192,6 +203,8 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
             if reconciliacion:
                 cursor = max(inicio, ahora - timedelta(days=7))
                 while cursor < ahora:
+                    if control_actual().importacion_pausada:
+                        return
                     fin = min(cursor + timedelta(days=6), ahora)
                     procesar_bloques({'updatedAfter': cursor.isoformat(), 'updatedBefore': fin.isoformat()}, inicio)
                     cursor = fin
@@ -201,8 +214,10 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
                         control.carga_inicial_inicio = ahora
                         control.carga_inicial_hasta = inicio
                         control.save(update_fields=['carga_inicial_inicio', 'carga_inicial_hasta'])
-                    cursor = control.carga_inicial_hasta or inicio
+                    cursor = max(control.carga_inicial_hasta or inicio, inicio)
                     while cursor < control.carga_inicial_inicio:
+                        if control_actual().importacion_pausada:
+                            return
                         fin = min(cursor + timedelta(days=119), control.carga_inicial_inicio)
                         procesar_bloques({'createdAfter': cursor.isoformat(), 'createdBefore': fin.isoformat(),
                                           'status': PAGADO}, inicio)
@@ -211,8 +226,10 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
                         cursor = fin
                     control.actualizado_hasta = control.carga_inicial_inicio - timedelta(minutes=5)
                     control.save(update_fields=['actualizado_hasta'])
-                cursor = control.actualizado_hasta - timedelta(minutes=5)
+                cursor = max(control.actualizado_hasta - timedelta(minutes=5), inicio)
                 while cursor < ahora:
+                    if control_actual().importacion_pausada:
+                        return
                     fin = min(cursor + timedelta(days=6), ahora)
                     procesar_bloques({'updatedAfter': cursor.isoformat(), 'updatedBefore': fin.isoformat()}, inicio)
                     control.actualizado_hasta = fin

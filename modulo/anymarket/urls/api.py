@@ -5,6 +5,8 @@ from ..views import configuracion_canales
 from ..views import pdf
 
 urlpatterns = [
+    path('pedidos/control-tareas/', api.consultar_control_tareas),
+    path('pedidos/control-tareas/actualizar/', api.actualizar_control_tareas),
     path('configuracion/canales-inet/', configuracion_canales.configuraciones),
     path('configuracion/canales-inet/<uuid:uuid_configuracion>/', configuracion_canales.actualizar),
     path('pedidos/', api.pedidos),

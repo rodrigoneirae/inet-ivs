@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from ..models import ConfiguracionCanalInet, IntentoInet, Pedido
+from ..models import ConfiguracionCanalInet, ControlTareas, IntentoInet, Pedido
 from .inet import crear_pedido
 from .tipo_documento import tipo_documento_venta
 from .canales import codigo_canal
@@ -20,10 +20,14 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
     """Reserva pedidos sin intentos previos, antes de cualquier llamada externa."""
     if not settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
         return 0
+    if ControlTareas.objects.filter(clave='anymarket', emision_pausada=True).exists():
+        return 0
     enviados = 0
     sin_intentos = ~Exists(IntentoInet.objects.filter(pedido_id=OuterRef('pk')))
     for _ in range(limite):
         with transaction.atomic():
+            if ControlTareas.objects.filter(clave='anymarket', emision_pausada=True).exists():
+                break
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
                       .filter(auto_inet_elegible=True, auto_inet_reservado=False, inet_estado='pendiente',
                               estado='PAID_WAITING_SHIP',
@@ -61,6 +65,8 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
     """Reintenta validaciones previas y rechazos confirmados con solicitud modificada."""
     if not settings.ANYMARKET_AUTO_REINTENTOS_ENABLED or not settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
         return 0
+    if ControlTareas.objects.filter(clave='anymarket', emision_pausada=True).exists():
+        return 0
     intentos = IntentoInet.objects.filter(pedido_id=OuterRef('pk'))
     total = (intentos.order_by().values('pedido_id').annotate(cantidad=Count('pk'))
              .values('cantidad')[:1])
@@ -85,6 +91,8 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
         if reintentados >= limite:
             break
         with transaction.atomic():
+            if ControlTareas.objects.filter(clave='anymarket', emision_pausada=True).exists():
+                break
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
                       .filter(uuid=uuid_pedido, auto_inet_reintento_reservado=False,
                               inet_estado__in=('pendiente', 'error')).first())
