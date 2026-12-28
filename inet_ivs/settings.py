@@ -328,6 +328,15 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
 }
 CATALOGO_SOURCE_DIR = os.environ.get('CATALOGO_SOURCE_DIR', '/mnt/catalogo_web')
+PEDIDO_PDF_MARCA = os.environ.get('PEDIDO_PDF_MARCA', '')
+PEDIDO_PDF_RAZON_SOCIAL = os.environ.get('PEDIDO_PDF_RAZON_SOCIAL', 'INVERSIERRA S.A.')
+PEDIDO_PDF_RUT = os.environ.get('PEDIDO_PDF_RUT', '85.644.700-6')
+PEDIDO_PDF_DIRECCION = os.environ.get(
+    'PEDIDO_PDF_DIRECCION', 'Av. Pedro Fontova 6350. Huechuraba. Santiago.',
+)
+PEDIDO_PDF_GIRO = os.environ.get(
+    'PEDIDO_PDF_GIRO', 'Distribución, Exportación y Comercialización de Menaje',
+)
 CATALOGO_STORAGE_ROOT = Path(os.environ.get('CATALOGO_STORAGE_ROOT', BASE_DIR / 'media' / 'catalogo'))
 
 if not DEBUG:

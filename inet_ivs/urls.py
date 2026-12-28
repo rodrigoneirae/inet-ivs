@@ -36,6 +36,8 @@ urlpatterns = [
     path('shopify-wens/pedidos/', views.shopify_pedidos_anterior, {'namespace': 'wens'}),
     path('documentos-inet/', views.documentos_inet, name='documentos_inet'),
     path('stock/', views.stock, name='stock'),
+    path('ventas/estado/', views.estado_ventas, name='estado_ventas'),
+    path('ventas/atencion/', views.estado_ventas, name='pagina_atencion_ventas'),
     path('inventarios/', views.pagina_inventarios, name='pagina_inventarios'),
     path('inventarios/resumen/', views.pagina_inventario_resumen, name='pagina_inventario_resumen'),
     path('catalogo/producto/<uuid:public_id>/', views.inicio, name='catalogo_detalle'),

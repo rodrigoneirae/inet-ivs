@@ -127,6 +127,58 @@ Inicia Django, PostgreSQL, IVS SAT y Redis. La API utiliza Redis para limitar in
 
 ## Desarrollo local sin Docker
 
+### Estado de ventas I-NET
+
+`/ventas/estado/` reproduce el listado de estado de pedidos de apps_satventas
+en modo **solo lectura**. Consulta `dbo.ATECLIEN` (`AteOri = 2`) con nombres de
+documento y vendedor, búsqueda por OC, número, cliente o ingreso, fechas y
+paginación en SQL Server (20 registros por defecto). La API es
+`GET /api/v1/informat/ventas/`; acepta `desde`, `hasta` (ISO 8601),
+`busqueda`, `documento` (código interno), `pagina` y `tamano` (1–100).
+La tabla Tabulator ofrece un selector de tipos de documento en la cabecera
+(`GET /api/v1/informat/ventas/documentos/`). La columna Pedido proviene de
+`ATECLIEN.AteNum`, Atención de `AteNumRea` y Folio SII de `AteNumFel`
+cuando `TIPDOC.DOCCODSII` está informado y el folio es
+positivo. El botón PDF se muestra cuando hay tipo SII y folio positivo,
+independientemente de si el archivo está indexado; si aún no existe en el índice,
+la API responderá 404 al descargarlo. La descarga requiere
+`dte_pdf.view_documentopdf`.
+La descarga usa la API DTE existente
+`GET /api/v1/dte-pdf/nc/?tipo_doc=...&folio=...`, sin requerir un pedido
+AnyMarket; la API comprueba nuevamente el permiso y la disponibilidad del PDF.
+No genera PDFs ni descarga archivos no indexados; consulta
+`modulo/dte_pdf/README.md` para configurar el índice. Sin fechas usa los últimos 30 días;
+el rango máximo es de 366 días. Al pulsar el número de Atención se abre en otra
+pantalla `/ventas/atencion/?id=<uuid>` con datos de despacho, líneas, observaciones,
+totales y activaciones de I-NET, exclusivamente de lectura. La API
+`GET /api/v1/informat/ventas/<uuid>/` verifica el permiso
+`informat.consultar_ventas` y vuelve a consultar I-NET; las referencias UUID
+persisten en la base local. Las líneas se limitan a 500 y los totales a 50,
+con aviso si se supera el límite. La pantalla ofrece **Ver PDF del pedido**:
+`GET /api/v1/informat/ventas/<uuid>/pedido/pdf/` genera una copia de consulta
+con ReportLab, basada en datos actuales de I-NET (no es el PDF original del ERP
+ni un DTE fiscal); requiere `informat.consultar_ventas` y rechaza documentos
+truncados. El encabezado de la empresa se configura con `PEDIDO_PDF_MARCA`,
+`PEDIDO_PDF_RAZON_SOCIAL`, `PEDIDO_PDF_RUT`, `PEDIDO_PDF_DIRECCION` y
+`PEDIDO_PDF_GIRO`. Por defecto se usan los datos empresariales del formato de
+INVERSIERRA entregado como referencia; ajústalos para otras instalaciones.
+La maqueta A4 conserva el logo, recuadro rojo, ficha del cliente, grilla de
+productos y cajas de observaciones y totales; las descripciones provienen de
+`PRODVENT.BarDscLar`. El botón
+**Ver PDF SII** solo aparece si hay `AteNumFel` positivo y permiso
+`dte_pdf.view_documentopdf`; usa la API DTE estándar y requiere que el archivo
+esté indexado. Para la atención 1242 / pedido 186 no hay folio SII, por lo que
+solo se ofrece el PDF del pedido. Aplica la migración `informat.0007` antes de
+usar el listado. No incorpora «Nuevo pedido» ni el detalle editable del proyecto
+original: esas operaciones requieren un flujo propio autorizado.
+
+Después de migrar, asigna `informat.consultar_ventas` a un perfil autorizado
+(o ejecuta `configurar_perfiles` para actualizar el grupo Administrador).
+La cuenta SQL Server requiere lectura de `ATECLIEN`, `TIPDOC`, `ANACTA`,
+`ATECLI2`, `ATECLIE2`, `PRODVENT`, `LISTPREC`, `CONDVENT`, `BODEGAS` y `VIADES`.
+Comprueba nombres de tablas y columnas con la instalación I-NET antes de
+habilitarlo en producción.
+
 ### Consulta de stock Informat
 
 La sección `/stock/` muestra el consolidado de stock por producto y bodega, con filtros de producto y múltiples bodegas. La consulta API está disponible en `GET /api/v1/informat/stock/consolidado/` y admite filtros `producto`, `items` (códigos exactos) y `bodega` (repetible); revisa `modulo/informat/docs/stock-consolidado.md`. Se requiere asignar al usuario o grupo el permiso **Puede consultar el stock de Informat** después de ejecutar las migraciones.

@@ -1,0 +1,41 @@
+<section id="venta-detalle" class="w-full min-w-0 px-3 py-5 sm:px-5 md:px-6 md:py-8 xl:px-8" hidden>
+  <div class="flex min-w-0 flex-wrap items-center justify-between gap-4">
+    <div class="min-w-0">
+      <p class="text-xs font-semibold uppercase tracking-wider text-primary">I-NET · Consulta de solo lectura</p>
+      <h2 id="venta-detalle-titulo" class="mt-1 break-words text-2xl font-bold text-ink">Atención</h2>
+      <p id="venta-detalle-estado" class="mt-1 text-sm text-ink-muted" role="status">Consultando atención…</p>
+    </div>
+    <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+      <button id="venta-pdf-pedido" class="btn btn-secondary" type="button" hidden>Ver PDF del pedido</button>
+      <button id="venta-pdf-sii" class="btn btn-secondary" type="button" hidden>Ver PDF SII</button>
+      <a class="btn btn-secondary" href="/ventas/estado/">Volver al estado de ventas</a>
+    </div>
+  </div>
+  <div id="venta-detalle-contenido" class="w-full min-w-0" hidden>
+    <div id="venta-detalle-resumen" class="card mt-6 w-full min-w-0 p-4 sm:p-5" aria-label="Datos generales de la atención"></div>
+    <div class="card mt-6 w-full min-w-0 overflow-hidden">
+      <div class="flex gap-1 overflow-x-auto border-b border-line px-2 sm:px-5" role="tablist" aria-label="Secciones de la atención">
+        <button id="venta-tab-despacho" class="documentos-tab shrink-0 whitespace-nowrap" type="button" role="tab" aria-controls="venta-panel-despacho" aria-selected="true">Despacho</button>
+        <button id="venta-tab-detalle" class="documentos-tab shrink-0 whitespace-nowrap" type="button" role="tab" aria-controls="venta-panel-detalle" aria-selected="false" tabindex="-1">Detalle</button>
+        <button id="venta-tab-otros" class="documentos-tab shrink-0 whitespace-nowrap" type="button" role="tab" aria-controls="venta-panel-otros" aria-selected="false" tabindex="-1">Otros</button>
+        <button id="venta-tab-total" class="documentos-tab shrink-0 whitespace-nowrap" type="button" role="tab" aria-controls="venta-panel-total" aria-selected="false" tabindex="-1">Total</button>
+        <button id="venta-tab-activaciones" class="documentos-tab shrink-0 whitespace-nowrap" type="button" role="tab" aria-controls="venta-panel-activaciones" aria-selected="false" tabindex="-1">Activaciones</button>
+      </div>
+      <div id="venta-panel-despacho" class="min-w-0 p-4 sm:p-5" role="tabpanel" aria-labelledby="venta-tab-despacho" tabindex="0"></div>
+      <div id="venta-panel-detalle" class="min-w-0 p-3 sm:p-5" role="tabpanel" aria-labelledby="venta-tab-detalle" tabindex="0" hidden>
+        <p class="mb-3 text-sm text-ink-muted">Productos y precios registrados en I-NET.</p>
+        <div class="w-full min-w-0 overflow-x-auto">
+          <div id="venta-detalle-lineas" class="w-full min-w-0" aria-label="Líneas de la atención"></div>
+        </div>
+        <div id="venta-detalle-resumen-totales" class="mt-4 min-w-0 rounded-lg border border-line bg-surface-muted p-4" aria-label="Resumen de importes del detalle"></div>
+      </div>
+      <div id="venta-panel-otros" class="min-w-0 p-4 sm:p-5" role="tabpanel" aria-labelledby="venta-tab-otros" tabindex="0" hidden></div>
+      <div id="venta-panel-total" class="min-w-0 p-3 sm:p-5" role="tabpanel" aria-labelledby="venta-tab-total" tabindex="0" hidden>
+        <div class="w-full min-w-0 overflow-x-auto">
+          <div id="venta-detalle-totales" class="w-full min-w-0" aria-label="Totales de la atención"></div>
+        </div>
+      </div>
+      <div id="venta-panel-activaciones" class="min-w-0 p-4 sm:p-5" role="tabpanel" aria-labelledby="venta-tab-activaciones" tabindex="0" hidden></div>
+    </div>
+  </div>
+</section>

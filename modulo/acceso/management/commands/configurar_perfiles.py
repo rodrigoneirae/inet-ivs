@@ -11,6 +11,7 @@ PERMISOS_ADMINISTRADOR = (
     ('pedidos_inet', 'view_detpedidoapi'),
     ('pedidos_inet', 'change_encpedidoapi'),
     ('informat', 'consultar_stock'),
+    ('informat', 'consultar_ventas'),
     ('informat', 'consultar_productos_inet'),
     ('informat', 'administrar_token'),
     ('catalogo', 'ver_catalogo'),

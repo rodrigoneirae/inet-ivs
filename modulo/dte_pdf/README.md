@@ -6,6 +6,10 @@ PDF `NC` de INVERSIERRA. La web usa sesión autenticada y el permiso Django
 de solo lectura exclusivo para este endpoint; no acepta rutas ni nombres de
 empresa del cliente.
 En `/pedidos/`, el botón de factura exige también `anymarket.view_pedido`.
+En `/ventas/estado/`, el botón consulta esta API estándar por tipo SII y folio
+sin depender de un pedido AnyMarket; el listado de ventas requiere
+`informat.consultar_ventas`; muestra el botón cuando I-NET informa tipo SII y
+folio. La descarga exige `dte_pdf.view_documentopdf` y un PDF indexado activo.
 El servidor resuelve nuevamente el folio SII y traduce el tipo interno I-NET
 mediante `TIPDOC.DOCCODSII` (facturas 33/34) antes de abrir el índice, sin
 confiar en la información de la tabla del navegador. El permiso de descarga

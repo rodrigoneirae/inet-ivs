@@ -25,6 +25,7 @@ PERMISOS_PERFIL = (
     ('pedidos_inet.view_detpedidoapi', 'Consultar detalle de documentos por tablas I-NET'),
     ('pedidos_inet.change_encpedidoapi', 'Enviar documentos por tablas a I-NET'),
     ('informat.consultar_stock', 'Consultar stock'),
+    ('informat.consultar_ventas', 'Consultar estado de ventas I-NET'),
     ('informat.consultar_productos_inet', 'Consultar productos I-NET'),
     ('informat.consultar_bodegas_inet', 'Consultar bodegas I-NET'),
     ('informat.administrar_token', 'Administrar token de I-NET'),
@@ -101,6 +102,8 @@ def _serializar_perfil(grupo: Group) -> dict[str, object]:
 def _permisos_sesion(user: object) -> dict[str, bool]:
     return {
         'puede_ver_stock': user.has_perm('informat.consultar_stock'),
+        'puede_ver_ventas': user.has_perm('informat.consultar_ventas'),
+        'puede_ver_pdf_dte': user.has_perm('dte_pdf.view_documentopdf'),
         'puede_ver_catalogo': user.has_perm('informat.consultar_productos_inet'),
         'puede_ver_catalogo_web': user.has_perm('catalogo.ver_catalogo'),
         'puede_descargar_catalogo': user.has_perm('catalogo.ver_catalogo') and user.has_perm('catalogo.descargar_catalogo'),

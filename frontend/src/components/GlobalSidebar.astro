@@ -68,6 +68,10 @@ const { inventarios = false, resumen = false } = Astro.props;
       <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
       <span class="nav-label">Pedidos y atenciones</span>
     </a>
+    <a id="nav-ventas" class="nav-link" href="/ventas/estado/" title="Estado de ventas" hidden>
+      <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-documentos"></use></svg>
+      <span class="nav-label">Estado de ventas</span>
+    </a>
     <details id="nav-inventario-group" class="ecommerce-group" open={inventarios} hidden={!inventarios}>
       <summary class="nav-link" title="Inventarios">
         <svg class="nav-icon size-5 shrink-0" viewBox="0 0 24 24"><use href="#icon-inventario"></use></svg>

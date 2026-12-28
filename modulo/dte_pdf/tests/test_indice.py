@@ -17,6 +17,7 @@ from modulo.dte_pdf.services.indice import indexar_pdf
 from modulo.anymarket.models import Pedido
 
 
+@override_settings(ROOT_URLCONF='modulo.dte_pdf.tests.urls')
 class IndicePdfTests(TestCase):
     def setUp(self) -> None:
         self.temporal = tempfile.TemporaryDirectory()
@@ -131,7 +132,10 @@ class IndicePdfTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
 
 
-@override_settings(CACHES={'api_rate_limit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+@override_settings(
+    ROOT_URLCONF='modulo.dte_pdf.tests.urls',
+    CACHES={'api_rate_limit': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
+)
 class TokenPdfTests(TestCase):
     def setUp(self) -> None:
         temporal = tempfile.TemporaryDirectory()

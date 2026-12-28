@@ -18,6 +18,7 @@ class ConfigurarPerfilesTests(TestCase):
             ('pedidos_inet', 'view_detpedidoapi'),
             ('pedidos_inet', 'change_encpedidoapi'),
             ('informat', 'consultar_stock'),
+            ('informat', 'consultar_ventas'),
             ('informat', 'consultar_productos_inet'),
             ('informat', 'administrar_token'),
             ('catalogo', 'ver_catalogo'),
@@ -35,7 +36,7 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
         call_command('configurar_perfiles')
 
-        self.assertEqual(grupo.permissions.count(), 14)
+        self.assertEqual(grupo.permissions.count(), 15)
 
 
 class PerfilesEcommerceTests(TestCase):

@@ -1,5 +1,7 @@
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
 import { crearPanelDocumentos } from './documentos-inet.js';
+import { crearPanelVentas } from './ventas.js';
+import { crearDetalleVenta } from './detalle-venta.js';
 import { crearConfiguracionCanales } from './configuracion-canales.js';
 import { crearConfiguracionShopify } from './configuracion-shopify.js';
 import { aplicarRangoInicial } from './rango-pedidos.js';
@@ -190,7 +192,7 @@ function initials(name) {
 }
 
 function setCurrentNav(current) {
-  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet', '#nav-shopify']) {
+  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet', '#nav-ventas', '#nav-shopify']) {
     const element = $(selector);
     if (!element) continue;
     if (selector === current) element.setAttribute('aria-current', 'page');
@@ -203,6 +205,8 @@ function setCurrentNav(current) {
 function displaySession(data) {
   csrf = data.csrf;
   $('#documentos-inet').hidden = true;
+  $('#estado-ventas').hidden = true;
+  $('#venta-detalle').hidden = true;
   puedeCrearInet = Boolean(data.puede_sincronizar);
   puedeDescargarCatalogo = Boolean(data.puede_ver_catalogo_web && data.puede_descargar_catalogo);
   puedeDescargarFacturas = Boolean(data.puede_descargar_facturas);
@@ -217,6 +221,7 @@ function displaySession(data) {
     $('#nav-shopify').hidden = !data.puede_ver_shopify;
     $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify);
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
+    $('#nav-ventas').hidden = !data.puede_ver_ventas;
     $('#nav-stock').hidden = !data.puede_ver_stock;
     $('#nav-inventario-group').hidden = !data.puede_supervisar_inventario;
     $('#nav-catalogo').hidden = !data.puede_ver_catalogo_web;
@@ -276,6 +281,23 @@ function displaySession(data) {
       $('#page-title').textContent = 'Stock Informat';
       setCurrentNav('#nav-stock');
       loadConsolidadoStock();
+    } else if (rutaActual === '/ventas/atencion/' && data.puede_ver_ventas) {
+      $('#home').hidden = true;
+      $('#venta-detalle').hidden = false;
+      $('#page-title').textContent = 'Detalle de atención I-NET';
+      setCurrentNav('#nav-ventas');
+      const id = new URLSearchParams(window.location.search).get('id');
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '')) {
+        detalleVenta.abrir(id, data.puede_ver_pdf_dte);
+      } else {
+        $('#venta-detalle-estado').textContent = 'Referencia de atención inválida.';
+      }
+    } else if (rutaActual === '/ventas/estado/' && data.puede_ver_ventas) {
+      $('#home').hidden = true;
+      $('#estado-ventas').hidden = false;
+      $('#page-title').textContent = 'Estado de ventas I-NET';
+      setCurrentNav('#nav-ventas');
+      ventasPanel.abrir();
     } else if (rutaActual === '/documentos-inet/' && data.puede_ver_documentos_inet) {
       $('#home').hidden = true;
       $('#documentos-inet').hidden = false;
@@ -1701,6 +1723,8 @@ if (window.Litepicker) {
   }
 }
 const documentosPanel = crearPanelDocumentos({ request, post, toast, openModal });
+const ventasPanel = crearPanelVentas({ request, toast, guardarArchivo });
+const detalleVenta = crearDetalleVenta({ request, toast, guardarArchivo });
 crearConfiguracionCanales({ request, post, toast });
 const configShopify = crearConfiguracionShopify({ request, post, toast });
 request('/api/v1/sesion/').then(response => response.json()).then(displaySession).catch(error => toast(error.message, 'error'));

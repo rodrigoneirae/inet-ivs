@@ -53,6 +53,32 @@ class RutasAstroTests(SimpleTestCase):
         self.assertIsInstance(response, FileResponse)
         response.close()
 
+    def test_estado_ventas_requiere_permiso_y_entrega_astro(self) -> None:
+        request = self.factory.get('/ventas/estado/')
+        request.user = AnonymousUser()
+        self.assertEqual(views.estado_ventas(request).status_code, 302)
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perms.return_value = False
+        with self.assertRaises(PermissionDenied):
+            views.estado_ventas(request)
+        request.user.has_perms.return_value = True
+        response = views.estado_ventas(request)
+        self.assertIsInstance(response, FileResponse)
+        response.close()
+
+    def test_pagina_atencion_requiere_permiso_y_entrega_astro(self) -> None:
+        request = self.factory.get('/ventas/atencion/')
+        request.user = AnonymousUser()
+        self.assertEqual(views.estado_ventas(request).status_code, 302)
+        request.user = Mock(is_authenticated=True)
+        request.user.has_perms.return_value = False
+        with self.assertRaises(PermissionDenied):
+            views.estado_ventas(request)
+        request.user.has_perms.return_value = True
+        response = views.estado_ventas(request)
+        self.assertIsInstance(response, FileResponse)
+        response.close()
+
     def test_pagina_de_inventarios_requiere_sesion_y_permiso(self) -> None:
         request = self.factory.get('/inventarios/')
         request.user = AnonymousUser()

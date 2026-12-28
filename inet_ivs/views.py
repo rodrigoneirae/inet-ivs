@@ -67,6 +67,14 @@ def stock(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@permission_required('informat.consultar_ventas', raise_exception=True)
+@require_safe
+@never_cache
+def estado_ventas(request: HttpRequest) -> HttpResponse:
+    return inicio(request)
+
+
+@login_required
 @permission_required('inventario.supervisar_inventario', raise_exception=True)
 @require_safe
 @never_cache

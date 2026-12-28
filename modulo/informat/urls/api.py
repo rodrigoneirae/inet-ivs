@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ..views import bodegas, catalogo, precios, stock
+from ..views import bodegas, catalogo, precios, stock, ventas
 
 urlpatterns = [
     path('informat/stock/', stock.stock),
@@ -9,4 +9,8 @@ urlpatterns = [
     path('informat/productos/', catalogo.productos),
     path('informat/bodegas/', bodegas.bodegas, name='informat_bodegas'),
     path('informat/precios/', precios.precio, name='informat_precio'),
+    path('informat/ventas/', ventas.ventas, name='informat_ventas'),
+    path('informat/ventas/documentos/', ventas.documentos_venta, name='informat_documentos_venta'),
+    path('informat/ventas/<uuid:public_id>/', ventas.detalle_venta, name='informat_detalle_venta'),
+    path('informat/ventas/<uuid:public_id>/pedido/pdf/', ventas.pdf_pedido, name='informat_pdf_pedido'),
 ]
