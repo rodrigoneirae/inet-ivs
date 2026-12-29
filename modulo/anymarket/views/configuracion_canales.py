@@ -43,7 +43,8 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
     resultado = {
         'resultados': [{'uuid': str(config.uuid), 'canal': config.canal,
                         'lista_precio': config.lista_precio, 'forma_pago': config.forma_pago,
-                        'forma_pago_cupon': config.forma_pago_cupon, 'formas_pago': config.formas_pago,
+                         'forma_pago_cupon': config.forma_pago_cupon, 'formas_pago': config.formas_pago,
+                         'condicion_venta': config.condicion_venta,
                         'vendedor': config.vendedor, 'documento_boleta': config.documento_boleta,
                         'documento_factura': config.documento_factura,
                         'producto_despacho': config.producto_despacho,
@@ -53,7 +54,8 @@ def configuraciones(request: HttpRequest) -> JsonResponse:
                         'activa': config.activa} for config in pagina],
         'pagina': pagina.number, 'paginas': pagina.paginator.num_pages,
         'total': pagina.paginator.count,
-        'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
+         'generales': {'lista_precio': generales.lista_precio, 'forma_pago': generales.forma_pago,
+                       'condicion_venta': generales.condicion_venta,
                       'vendedor': generales.vendedor, 'bodega': generales.bodega,
                       'sucursal': generales.sucursal,
                       'producto_despacho': generales.producto_despacho},
@@ -70,7 +72,7 @@ def _opciones() -> dict:
         catalogos = consultar_catalogos_comerciales()
     except DatabaseError:
         logger.warning('No se pudieron consultar los maestros comerciales de I-NET.')
-        catalogos = {'listas_precio': [], 'formas_pago': [], 'vendedores': [],
+        catalogos = {'listas_precio': [], 'formas_pago': [], 'condiciones_venta': [], 'vendedores': [],
                      'documentos_boleta': [], 'documentos_factura': [], 'bodegas': []}
         aviso_catalogos = 'No se pudieron cargar los maestros comerciales de I-NET. Vuelve a abrir esta sección para reintentar.'
     canales = list(con_canal(Pedido.objects).exclude(codigo_canal__isnull=True).exclude(codigo_canal='')

@@ -32,7 +32,7 @@ def sucursal_para_bodega(bodega: int, lista: int) -> int:
 
 
 def consultar_catalogos_comerciales() -> dict[str, list[OpcionComercial] | list[BodegaComercial]]:
-    """Maestros de I-NET; RDCodigo corresponde a TIPCANCE, no a CONDVENT."""
+    """Maestros de I-NET; RDCodigo usa TIPCANCE y CondicionVenta usa CONDVENT."""
     with connections['sqlserver'].cursor() as cursor:
         cursor.execute("""
             SELECT LisCod, LisNom FROM dbo.LISTPREC
@@ -48,6 +48,14 @@ def consultar_catalogos_comerciales() -> dict[str, list[OpcionComercial] | list[
             ORDER BY TCcCod
         """)
         pagos: list[OpcionComercial] = [
+            {'codigo': codigo, 'nombre': (nombre or '').strip()}
+            for codigo, nombre in cursor.fetchall()
+        ]
+        cursor.execute("""
+            SELECT CoVCod, CoVNom FROM dbo.CONDVENT
+            WHERE CoVCod BETWEEN 0 AND 9999 ORDER BY CoVCod
+        """)
+        condiciones: list[OpcionComercial] = [
             {'codigo': codigo, 'nombre': (nombre or '').strip()}
             for codigo, nombre in cursor.fetchall()
         ]
@@ -84,5 +92,5 @@ def consultar_catalogos_comerciales() -> dict[str, list[OpcionComercial] | list[
             {'codigo': codigo, 'nombre': (nombre or '').strip(), 'sucursal': sucursal}
             for codigo, nombre, sucursal in cursor.fetchall()
         ]
-    return {'listas_precio': listas, 'formas_pago': pagos, 'vendedores': vendedores,
+    return {'listas_precio': listas, 'formas_pago': pagos, 'condiciones_venta': condiciones, 'vendedores': vendedores,
             'documentos_boleta': boletas, 'documentos_factura': facturas, 'bodegas': bodegas}

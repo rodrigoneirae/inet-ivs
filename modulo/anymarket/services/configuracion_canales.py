@@ -24,6 +24,7 @@ class ParametrosCanalInet:
     forma_pago_cupon: int | None = None
     boleta_si_falta_tipo: bool = False
     formas_pago: dict[str, int] | None = None
+    condicion_venta: str = '0'
 
 
 def producto_despacho_general() -> str:
@@ -56,6 +57,16 @@ def vendedor_general() -> int:
     return vendedor
 
 
+def condicion_venta_general() -> str:
+    try:
+        codigo = int(settings.INET_PEDIDO_CONDICION)
+    except (ValueError, TypeError) as exc:
+        raise ImportePedidoError('Condición de venta general inválida.') from exc
+    if not 0 <= codigo <= 9999:
+        raise ImportePedidoError('Condición de venta general fuera de rango.')
+    return str(codigo)
+
+
 def parametros_generales() -> ParametrosCanalInet:
     try:
         lista = int(settings.INET_PEDIDO_LISTA)
@@ -66,7 +77,8 @@ def parametros_generales() -> ParametrosCanalInet:
         raise ImportePedidoError('Lista de precios o forma de pago general fuera de rango.')
     bodega, sucursal = ubicacion_general()
     return ParametrosCanalInet(lista_precio=lista, forma_pago=pago, vendedor=vendedor_general(),
-                               bodega=bodega, sucursal=sucursal, producto_despacho=producto_despacho_general())
+                                bodega=bodega, sucursal=sucursal, producto_despacho=producto_despacho_general(),
+                                condicion_venta=condicion_venta_general())
 
 
 def resolver_parametros_canal(canal: object) -> ParametrosCanalInet:
@@ -89,6 +101,8 @@ def resolver_parametros_canal(canal: object) -> ParametrosCanalInet:
             configuracion.forma_pago_cupon,
             configuracion.boleta_si_falta_tipo,
             configuracion.formas_pago,
+            str(configuracion.condicion_venta) if configuracion.condicion_venta is not None
+            else condicion_venta_general(),
         )
     return parametros_generales()
 

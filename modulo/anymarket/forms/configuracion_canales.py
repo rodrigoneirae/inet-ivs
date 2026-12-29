@@ -24,6 +24,10 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
                 datos['forma_pago_cupon'] = (
                     instancia.forma_pago_cupon if isinstance(instancia, ConfiguracionCanalInet) else ''
                 )
+            if 'condicion_venta' not in datos:
+                datos['condicion_venta'] = (
+                    instancia.condicion_venta if isinstance(instancia, ConfiguracionCanalInet) else ''
+                )
             if 'formas_pago' not in datos:
                 import json
                 datos['formas_pago'] = json.dumps(
@@ -38,7 +42,7 @@ class ConfiguracionCanalInetForm(forms.ModelForm):
 
     class Meta:
         model = ConfiguracionCanalInet
-        fields = ['canal', 'lista_precio', 'forma_pago', 'formas_pago', 'forma_pago_cupon', 'vendedor',
+        fields = ['canal', 'lista_precio', 'forma_pago', 'formas_pago', 'forma_pago_cupon', 'condicion_venta', 'vendedor',
                   'documento_boleta', 'documento_factura', 'bodega', 'activa',
                   'producto_despacho', 'modo_cliente', 'boleta_si_falta_tipo']
 

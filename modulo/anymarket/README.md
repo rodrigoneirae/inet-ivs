@@ -35,15 +35,16 @@ producto general. Aplicar `python manage.py migrate anymarket` para la
 migración aditiva `0011_configuracioncanalinet_cliente_despacho`.
 
 En **Configuración → Configuración por canal → Administrar** se pueden crear o
-editar valores de **lista de precios**, **forma de pago** y **vendedor** para cada código original
+ editar valores de **lista de precios**, **condición de venta**, **forma de pago** y **vendedor** para cada código original
 `marketPlace` de AnyMarket (por ejemplo `shopify`, no su nombre de presentación).
 Los códigos se normalizan sin distinguir mayúsculas y no se permiten duplicados.
-La lista debe estar entre 1 y 9999 y la forma de pago entre 0 y 9999.
+ La lista debe estar entre 1 y 9999; condición de venta y forma de pago entre 0 y 9999.
 Las listas de precios y formas de pago muestran selectores con código y nombre consultados en SQL Server:
 `dbo.LISTPREC` (`LisCod`, `LisNom`) y `dbo.TIPCANCE` (`TCcCod`, `TCcNom`),
-excluyendo cancelaciones marcadas como inactivas (`TccInacti`). No se usa
-`CONDVENT`, ya que es el maestro de condición de venta y no de `RDCodigo`.
-La cuenta de lectura de `sqlserver` debe tener acceso a ambos maestros.
+ excluyendo cancelaciones marcadas como inactivas (`TccInacti`). La condición
+ de venta se consulta por separado en `dbo.CONDVENT` (`CoVCod`, `CoVNom`);
+ no se usa para `RDCodigo`. La cuenta de lectura de `sqlserver` debe tener
+ acceso a los tres maestros.
 Las listas mostradas no certifican vigencia por fecha ni compatibilidad comercial.
 Si falla la consulta o un código ya no aparece, se informa en pantalla y se conserva
 el valor general/guardado, sin reemplazarlo por otra opción automáticamente.
@@ -161,13 +162,15 @@ No se usa el RUT genérico como si fuera el del comprador. Sin datos descriptivo
 ni RUT del comprador no se agregan observaciones. Las observaciones no alteran `ClienteReferencia`,
 no se recalculan intentos anteriores ni se reenvían pedidos automáticamente.
 
-La configuración activa del canal define la lista de precios y las formas
+ La configuración activa del canal define la lista de precios, la condición de venta y las formas
 de pago. El valor general `INET_PEDIDO_LISTA` sigue disponible como
 referencia en la pantalla, pero **no autoriza envíos de pedidos sin canal y método
 configurados**. No se crean reglas por canal automáticamente ni se deducen
 códigos de I-NET del texto recibido en la OC. La lista se aplica al
 encabezado comercial y los métodos a los detalles `RDCodigo` de la
-recaudación. No cambia `CondicionVenta`, importes, moneda ni la
+ recaudación. La condición va a `Facturacion.CondicionVenta` tanto en pedidos
+ como en boletas/facturas; vacío usa `INET_PEDIDO_CONDICION` (incluido el
+ código `0`). No cambia importes, moneda ni la
 interpretación del tipo de documento solicitado por AnyMarket.
 
 **Tiendas y pagos de las OC:** en Shopify la clave de canal es `accountName`
@@ -276,6 +279,9 @@ ni solicitudes históricas.
   no modifica `Pedido`, no almacena folios ni envía documentos.
 - Ejecutar `python manage.py migrate anymarket` (migración aditiva
   `0007_configuracioncanalinet`: nueva tabla; no modifica pedidos existentes).
+- Aplicar la migración aditiva `0019_configuracioncanalinet_condicion_venta`
+  antes de habilitar el selector; las configuraciones existentes conservan
+  la condición general hasta que se elija una específica.
 - El permiso específico es `anymarket.administrar_canales_inet`. No se concede por
   tener permiso de enviar pedidos. Puede asignarse desde los perfiles de usuario;
   los superusuarios ya lo tienen. El comando `configurar_perfiles` lo incluye en

@@ -47,6 +47,13 @@
       <p id="canales-cupon-ayuda" class="mt-1 text-xs text-ink-muted">Solo cuando el descuento del pedido deja el pago aprobado por debajo del valor bruto de la compra. Debe existir como forma de pago en I-NET; si falta, el envío se bloquea.</p>
     </div>
     <div>
+      <label class="field-label" for="canales-condicion">Condición de venta</label>
+      <select id="canales-condicion" name="condicion_venta" class="field" aria-describedby="canales-condicion-ayuda">
+        <option value="">Usar condición general</option>
+      </select>
+      <p id="canales-condicion-ayuda" class="mt-1 text-xs text-ink-muted">Se envía en Facturación → CondicionVenta. Es independiente de las formas de pago de la recaudación.</p>
+    </div>
+    <div>
       <label class="field-label" for="canales-vendedor">Vendedor</label>
       <select id="canales-vendedor" name="vendedor" class="field" aria-describedby="canales-vendedor-ayuda">
         <option value="">Usar vendedor general</option>

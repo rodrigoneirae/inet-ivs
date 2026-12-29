@@ -24,12 +24,13 @@ async function iniciar(opciones = {}) {
     return elementos.get(id);
   };
   const fila = { uuid: '11111111-1111-4111-8111-111111111111', canal: '<script>canal</script>',
-    lista_precio: 1, forma_pago: 7, forma_pago_cupon: 8, formas_pago: {},
+    lista_precio: 1, forma_pago: 7, forma_pago_cupon: 8, condicion_venta: 22, formas_pago: {},
     boleta_si_falta_tipo: true, activa: true };
-  const datos = { generales: { lista_precio: 1, forma_pago: 0, vendedor: 12345678, bodega: 10, sucursal: 1 }, resultados: [fila],
+  const datos = { generales: { lista_precio: 1, forma_pago: 0, condicion_venta: '0', vendedor: 12345678, bodega: 10, sucursal: 1 }, resultados: [fila],
     listas_precio: [{ codigo: 1, nombre: 'General' }, { codigo: 60, nombre: '<b>Web</b>' }],
     formas_pago: [{ codigo: 0, nombre: 'Efectivo' }, { codigo: 7, nombre: 'Transferencia' },
       { codigo: 8, nombre: 'Cupón de prueba' }, { codigo: 53, nombre: 'Mercado Pago' }],
+    condiciones_venta: [{ codigo: 0, nombre: 'Contado' }, { codigo: 22, nombre: 'Web Ventipay' }],
     vendedores: [{ codigo: 87654321, nombre: 'Vendedor prueba' }],
     documentos_boleta: [{ codigo: 720, nombre: 'Boleta tienda' }],
     documentos_factura: [{ codigo: 775, nombre: 'Factura ecommerce' }],
@@ -73,6 +74,8 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   await app.el('config-canales-abrir').listeners.click();
   assert.match(app.el('canales-generales').textContent, /lista de precios 1/);
   assert.equal(app.el('canales-lista').value, '1');
+  assert.equal(app.el('canales-condicion').value, '');
+  assert.equal(app.el('canales-condicion').children[1].textContent, '0 · Contado');
   assert.equal(app.tablas.length, 1);
   assert.equal(app.tablas[0].configuracion.columns.some(c => c.title === 'Forma de pago'), false);
   assert.equal(app.el('canales-cupon').value, '');
@@ -142,6 +145,7 @@ test('editar usa UUID y desactivar envía valores generales sin llamar a creaci�
   editar.listeners.click();
   assert.equal(app.el('canales-lista').value, '1');
   assert.equal(app.el('canales-cupon').value, '8');
+  assert.equal(app.el('canales-condicion').value, '22');
   assert.equal(app.el('canales-boleta-si-falta-tipo').checked, true);
   assert.equal(app.el('canales-canal').focused, true);
   app.el('canales-activa').checked = false;
@@ -150,6 +154,7 @@ test('editar usa UUID y desactivar envía valores generales sin llamar a creaci�
   assert.equal(app.envios[0].datos.activa, '');
   assert.equal(app.envios[0].datos.lista_precio, '1');
   assert.equal(app.envios[0].datos.forma_pago_cupon, '8');
+  assert.equal(app.envios[0].datos.condicion_venta, '22');
   assert.equal(app.envios[0].datos.boleta_si_falta_tipo, 'true');
   assert.equal(app.avisos[0].tipo, 'success');
 });

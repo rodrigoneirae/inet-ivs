@@ -21,7 +21,8 @@ class ConfiguracionCanalesTests(TestCase):
         catalogos = patch(
             'modulo.anymarket.views.configuracion_canales.consultar_catalogos_comerciales',
             return_value={'listas_precio': [{'codigo': 1, 'nombre': 'General'}],
-                          'formas_pago': [{'codigo': 0, 'nombre': 'Efectivo'}],
+                           'formas_pago': [{'codigo': 0, 'nombre': 'Efectivo'}],
+                           'condiciones_venta': [{'codigo': 0, 'nombre': 'Contado'}],
                           'vendedores': [{'codigo': 12345678, 'nombre': 'Vendedor prueba'}],
                           'documentos_boleta': [{'codigo': 720, 'nombre': 'Boleta'}],
                           'documentos_factura': [{'codigo': 775, 'nombre': 'Factura'}]},
@@ -47,7 +48,8 @@ class ConfiguracionCanalesTests(TestCase):
         listado = self.client.get(self.url)
         self.assertIn('no-store', listado['Cache-Control'])
         self.assertEqual(listado.json()['generales'], {
-            'lista_precio': 1, 'forma_pago': 0, 'vendedor': 12345678, 'bodega': 10, 'sucursal': 1,
+            'lista_precio': 1, 'forma_pago': 0, 'condicion_venta': '0',
+            'vendedor': 12345678, 'bodega': 10, 'sucursal': 1,
             'producto_despacho': '8030001',
         })
         self.assertEqual(listado.json()['resultados'][0]['uuid'], uuid)
@@ -73,6 +75,29 @@ class ConfiguracionCanalesTests(TestCase):
         self.assertEqual(invalido.status_code, 200)
         config.refresh_from_db()
         self.assertEqual(config.forma_pago_cupon, 7)
+
+    def test_condicion_venta_independiente_de_recaudacion_y_compatible_con_clientes_antiguos(self) -> None:
+        respuesta = self.client.post(self.url, {**self.datos, 'condicion_venta': '0'})
+        self.assertEqual(respuesta.status_code, 201)
+        uuid = respuesta.json()['uuid']
+        self.assertEqual(self.client.get(self.url).json()['resultados'][0]['condicion_venta'], 0)
+        self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '0')
+        self.assertEqual(self.client.post(f'{self.url}{uuid}/', {
+            **self.datos, 'condicion_venta': '22',
+        }).status_code, 200)
+        self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '22')
+        self.assertEqual(self.client.post(f'{self.url}{uuid}/', self.datos).status_code, 200)
+        self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '22')
+        self.assertEqual(self.client.post(f'{self.url}{uuid}/', {
+            **self.datos, 'condicion_venta': '',
+        }).status_code, 200)
+        self.assertIsNone(ConfiguracionCanalInet.objects.get(uuid=uuid).condicion_venta)
+        self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '0')
+        with self.settings(INET_PEDIDO_CONDICION='5'):
+            self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '5')
+            self.assertEqual(resolver_parametros_canal('otro').condicion_venta, '5')
+            ConfiguracionCanalInet.objects.filter(uuid=uuid).update(condicion_venta=0)
+            self.assertEqual(resolver_parametros_canal('shopify').condicion_venta, '0')
 
     def test_boleta_si_falta_tipo_se_configura_sin_activar_otros_canales(self) -> None:
         respuesta = self.client.post(self.url, {**self.datos, 'boleta_si_falta_tipo': 'true'})
@@ -107,6 +132,7 @@ class ConfiguracionCanalesTests(TestCase):
         datos = self.client.get(self.url).json()
         self.assertEqual(datos['listas_precio'], [{'codigo': 1, 'nombre': 'General'}])
         self.assertEqual(datos['formas_pago'], [{'codigo': 0, 'nombre': 'Efectivo'}])
+        self.assertEqual(datos['condiciones_venta'], [{'codigo': 0, 'nombre': 'Contado'}])
         self.assertEqual(datos['vendedores'], [{'codigo': 12345678, 'nombre': 'Vendedor prueba'}])
         self.assertEqual(datos['documentos_boleta'][0]['codigo'], 720)
         self.assertEqual(datos['documentos_factura'][0]['codigo'], 775)
@@ -149,7 +175,9 @@ class ConfiguracionCanalesTests(TestCase):
 
     def test_valida_codigos_y_canal_en_servidor(self) -> None:
         for campos in ({'lista_precio': '0'}, {'lista_precio': '10000'}, {'lista_precio': '1.5'},
-                       {'forma_pago': '-1'}, {'forma_pago': '10000'}, {'forma_pago': 'abc'},
+                        {'forma_pago': '-1'}, {'forma_pago': '10000'}, {'forma_pago': 'abc'},
+                        {'condicion_venta': '-1'}, {'condicion_venta': '10000'},
+                        {'condicion_venta': 'abc'}, {'condicion_venta': '1.5'},
                        {'canal': ' '}, {'canal': 'x' * 101}, {'vendedor': '-1'},
                        {'vendedor': '1000000000000'}, {'vendedor': '1.5'}, {'vendedor': 'abc'},
                        {'documento_boleta': '0'}, {'documento_factura': '1000'},
@@ -245,7 +273,8 @@ class ConfiguracionCanalesTests(TestCase):
 
     def test_restricciones_de_codigos_en_base_de_datos(self) -> None:
         for datos in ({'lista_precio': 0, 'forma_pago': 0}, {'lista_precio': 1, 'forma_pago': 10000},
-                      {'lista_precio': 1, 'forma_pago': 0, 'vendedor': 1000000000000},
+                       {'lista_precio': 1, 'forma_pago': 0, 'condicion_venta': 10000},
+                       {'lista_precio': 1, 'forma_pago': 0, 'vendedor': 1000000000000},
                       {'lista_precio': 1, 'forma_pago': 0, 'documento_boleta': 0},
                       {'lista_precio': 1, 'forma_pago': 0, 'documento_factura': 1000},
                       {'lista_precio': 1, 'forma_pago': 0, 'bodega': 5},
@@ -347,6 +376,23 @@ class EnviosPorCanalTests(TestCase):
             with self.subTest(preparar=preparar.__name__):
                 facturacion = preparar(self.pedido)['Encabezado']['Facturacion']
                 self.assertEqual((facturacion['BodegaSalida'], facturacion['Sucursal']), (5, 2))
+
+    def test_condicion_por_canal_en_pedido_y_venta_sin_cambiar_recaudacion(self) -> None:
+        self.config.canal = 'mercado_livre'
+        self.config.formas_pago = {'tarjeta': 7}
+        self.config.condicion_venta = 22
+        self.config.save(update_fields=['canal', 'formas_pago', 'condicion_venta'])
+        self.pedido.datos.update({
+            'marketPlace': 'mercado_livre',
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 1190}],
+        })
+        for preparar in (preparar_documento, preparar_venta):
+            with self.subTest(preparar=preparar.__name__):
+                self.assertEqual(preparar(self.pedido)['Encabezado']['Facturacion']['CondicionVenta'], '22')
+        self.assertEqual(preparar_venta(self.pedido)['Recaudacion']['Detalle'][0]['RDCodigo'], 7)
+        self.config.activa = False
+        self.config.save(update_fields=['activa'])
+        self.assertEqual(resolver_parametros_canal('mercado_livre').condicion_venta, '0')
 
     def test_despacho_y_cliente_aislados_por_canal_en_pedido_y_venta(self) -> None:
         self.pedido.datos.update({

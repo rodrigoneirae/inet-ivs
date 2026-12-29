@@ -13,6 +13,9 @@ class ConfiguracionCanalInet(models.Model):
     )
     forma_pago = models.PositiveSmallIntegerField(validators=[MaxValueValidator(9999)])
     formas_pago = models.JSONField(default=dict, blank=True)
+    condicion_venta = models.PositiveSmallIntegerField(
+        blank=True, null=True, validators=[MaxValueValidator(9999)],
+    )
     forma_pago_cupon = models.PositiveSmallIntegerField(
         blank=True, null=True, validators=[MaxValueValidator(9999)],
     )
@@ -58,6 +61,11 @@ class ConfiguracionCanalInet(models.Model):
                                    name='anymarket_canal_lista_valida'),
             models.CheckConstraint(condition=models.Q(forma_pago__gte=0, forma_pago__lte=9999),
                                    name='anymarket_canal_pago_valido'),
+            models.CheckConstraint(
+                condition=models.Q(condicion_venta__isnull=True)
+                | models.Q(condicion_venta__gte=0, condicion_venta__lte=9999),
+                name='anymarket_canal_condicion_valida',
+            ),
             models.CheckConstraint(
                 condition=models.Q(forma_pago_cupon__isnull=True)
                 | models.Q(forma_pago_cupon__gte=0, forma_pago_cupon__lte=9999),

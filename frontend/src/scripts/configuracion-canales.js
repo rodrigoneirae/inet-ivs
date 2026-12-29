@@ -9,6 +9,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
   let generales = { lista_precio: 1, forma_pago: 0 };
   let listas = [];
   let pagos = [];
+  let condiciones = [];
   let vendedores = [];
   let boletas = [];
   let facturas = [];
@@ -162,6 +163,10 @@ export function crearConfiguracionCanales({ request, post, toast }) {
     opciones('canales-lista', listas, config?.lista_precio ?? generales.lista_precio);
     opciones('canales-cupon', [{ codigo: '', nombre: 'Sin configurar' }, ...pagos],
       config?.forma_pago_cupon ?? '');
+    opciones('canales-condicion', [
+      { codigo: '', nombre: `Usar condición general (${generales.condicion_venta ?? '0'})` },
+      ...condiciones,
+    ], config?.condicion_venta ?? '');
     opciones('canales-vendedor', [
       { codigo: '', nombre: `Usar vendedor general (${generales.vendedor ?? '—'})` },
       ...vendedores,
@@ -202,6 +207,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
         const datos = await (await request(`${ruta}?solo_opciones=1`, opciones)).json();
         listas = datos.listas_precio || [];
         pagos = datos.formas_pago || [];
+        condiciones = datos.condiciones_venta || [];
         vendedores = datos.vendedores || [];
         boletas = datos.documentos_boleta || [];
         facturas = datos.documentos_factura || [];
@@ -210,7 +216,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
         canales = datos.canales || [];
         nombresCanales = datos.nombres_canales || {};
         el('canales-catalogos-aviso').textContent = datos.aviso_catalogos
-          || (!listas.length || !pagos.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
+          || (!listas.length || !pagos.length || !condiciones.length || !vendedores.length || !boletas.length || !facturas.length || !bodegas.length
             ? 'Uno de los maestros está vacío. Se conserva el valor configurado.' : '');
         opcionesCargadas = true;
         el('canales-guardar').disabled = false;
@@ -235,7 +241,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       generales = datos.generales;
       pagina = datos.pagina;
       paginas = datos.paginas;
-      el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
+      el('canales-generales').textContent = `Valores generales de referencia: lista de precios ${generales.lista_precio} · condición de venta ${generales.condicion_venta ?? '0'} · vendedor ${generales.vendedor ?? '—'} · bodega ${generales.bodega ?? '—'} · sucursal ${generales.sucursal ?? '—'} · producto despacho ${generales.producto_despacho ?? '8030001'}. Sin una configuración activa y sus métodos de pago, no se envía a I-NET.`;
       el('canales-paginacion').textContent = `${datos.total} configuraciones · Página ${pagina} de ${paginas}`;
       el('canales-anterior').disabled = pagina <= 1;
       el('canales-siguiente').disabled = pagina >= paginas;
@@ -248,6 +254,8 @@ export function crearConfiguracionCanales({ request, post, toast }) {
           { title: '', formatter: 'responsiveCollapse', width: 36, minWidth: 36, responsive: 0, headerSort: false },
           { title: 'Canal', field: 'canal', minWidth: 120 },
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
+          { title: 'Condición venta', field: 'condicion_venta', minWidth: 115,
+            formatter: cell => texto(cell.getValue() ?? `General (${generales.condicion_venta ?? '0'})`) },
           { title: 'Métodos OC', field: 'formas_pago', minWidth: 220, variableHeight: true,
             formatter: cell => {
               const metodos = Object.entries(cell.getValue() || {});
@@ -374,6 +382,7 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       lista_precio: el('canales-lista').value,
       formas_pago: JSON.stringify(formasPago),
       forma_pago_cupon: el('canales-cupon').value,
+      condicion_venta: el('canales-condicion').value,
       vendedor: el('canales-vendedor').value,
       documento_boleta: el('canales-documento-boleta').value,
       documento_factura: el('canales-documento-factura').value,

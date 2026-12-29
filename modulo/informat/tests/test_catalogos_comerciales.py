@@ -9,7 +9,8 @@ class CatalogosComercialesTests(SimpleTestCase):
     def test_consulta_maestros_correctos_y_limpia_nombres(self) -> None:
         cursor = MagicMock()
         cursor.fetchall.side_effect = [
-            [(1, ' General  '), (60, None)], [(0, 'Efectivo  ')], [(12345678, ' Vendedor prueba  ')],
+            [(1, ' General  '), (60, None)], [(0, 'Efectivo  ')], [(0, ' Contado  ')],
+            [(12345678, ' Vendedor prueba  ')],
             [(720, ' Boleta  ', 39), (775, ' Factura ', 33)],
             [(5, ' Tienda Huechuraba ', 2)],
         ]
@@ -19,6 +20,7 @@ class CatalogosComercialesTests(SimpleTestCase):
         self.assertEqual(datos, {
             'listas_precio': [{'codigo': 1, 'nombre': 'General'}, {'codigo': 60, 'nombre': ''}],
             'formas_pago': [{'codigo': 0, 'nombre': 'Efectivo'}],
+            'condiciones_venta': [{'codigo': 0, 'nombre': 'Contado'}],
             'vendedores': [{'codigo': 12345678, 'nombre': 'Vendedor prueba'}],
             'documentos_boleta': [{'codigo': 720, 'nombre': 'Boleta'}],
             'documentos_factura': [{'codigo': 775, 'nombre': 'Factura'}],
@@ -28,17 +30,18 @@ class CatalogosComercialesTests(SimpleTestCase):
         self.assertIn('dbo.LISTPREC', consultas[0])
         self.assertIn('dbo.TIPCANCE', consultas[1])
         self.assertIn('COALESCE(TccInacti, 0) = 0', consultas[1])
-        self.assertIn('dbo.VENDORES', consultas[2])
-        self.assertIn('a.AnaTip = v.VenTip', consultas[2])
-        self.assertIn("v.VenTip = 1 AND v.VenSec = 0 AND v.VenEst = 'A'", consultas[2])
-        self.assertIn('DocEst = 1 AND DOCCODSII IN (33, 39)', consultas[3])
+        self.assertIn('dbo.CONDVENT', consultas[2])
+        self.assertIn('dbo.VENDORES', consultas[3])
+        self.assertIn('a.AnaTip = v.VenTip', consultas[3])
+        self.assertIn("v.VenTip = 1 AND v.VenSec = 0 AND v.VenEst = 'A'", consultas[3])
+        self.assertIn('DocEst = 1 AND DOCCODSII IN (33, 39)', consultas[4])
 
     def test_maestros_vacios(self) -> None:
         with patch('modulo.informat.services.catalogos_comerciales.connections') as conexiones:
             cursor = conexiones['sqlserver'].cursor.return_value.__enter__.return_value
             cursor.fetchall.return_value = []
             self.assertEqual(consultar_catalogos_comerciales(), {
-                'listas_precio': [], 'formas_pago': [], 'vendedores': [],
+                'listas_precio': [], 'formas_pago': [], 'condiciones_venta': [], 'vendedores': [],
                 'documentos_boleta': [], 'documentos_factura': [],
                 'bodegas': [],
             })
