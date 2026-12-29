@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django import forms
 from django.utils import timezone
@@ -17,6 +17,6 @@ class ControlTareasForm(forms.ModelForm):
         fecha: date = self.cleaned_data['importar_desde']
         if fecha < date(2026, 10, 27):
             raise forms.ValidationError('La fecha no puede ser anterior al 27/10/2026.')
-        if fecha > timezone.localdate(timezone=ZoneInfo(settings.ANYMARKET_TIME_ZONE)):
-            raise forms.ValidationError('La fecha no puede estar en el futuro.')
+        if fecha > timezone.localdate(timezone=ZoneInfo(settings.ANYMARKET_TIME_ZONE)) + timedelta(days=365):
+            raise forms.ValidationError('La fecha no puede superar un año desde hoy.')
         return fecha

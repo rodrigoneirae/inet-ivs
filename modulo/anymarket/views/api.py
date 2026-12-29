@@ -55,7 +55,11 @@ def actualizar_control_tareas(request: HttpRequest) -> JsonResponse:
     control, _ = ControlTareas.objects.get_or_create(clave='anymarket')
     form = ControlTareasForm(request.POST, instance=control)
     if not form.is_valid():
-        return JsonResponse({'error': 'Configuración inválida.', 'campos': form.errors.get_json_data()}, status=400)
+        primer_error = next(iter(form.errors.values()))[0]
+        return JsonResponse({
+            'error': f'Configuración inválida: {primer_error}',
+            'campos': form.errors.get_json_data(),
+        }, status=400)
     form.save()
     logger.info('Control de tareas AnyMarket actualizado por usuario interno %s.', request.user.pk)
     return JsonResponse({'mensaje': 'Control de tareas actualizado.'})

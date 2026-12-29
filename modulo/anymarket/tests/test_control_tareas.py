@@ -61,6 +61,27 @@ class ControlTareasApiTests(TestCase):
             'importacion_pausada': '', 'emision_pausada': '', 'importar_desde': '2026-11-01',
         }).status_code, 403)
 
+    @patch('modulo.anymarket.forms.control_tareas.timezone.localdate', return_value=date(2026, 12, 29))
+    def test_fecha_futura_programada_permite_guardar_pausas(self, _fecha_actual: object) -> None:
+        ControlTareas.objects.create(
+            importacion_pausada=True, emision_pausada=True, importar_desde=date(2027, 1, 1),
+        )
+        self.client.force_login(self.administrador)
+        datos = {
+            'importacion_pausada': 'on', 'emision_pausada': 'on', 'importar_desde': '2027-01-01',
+        }
+        self.assertEqual(self.client.post(self.guardar, datos).status_code, 200)
+        control = ControlTareas.objects.get(clave='anymarket')
+        self.assertEqual(control.importar_desde, date(2027, 1, 1))
+        self.assertTrue(control.importacion_pausada)
+        self.assertTrue(control.emision_pausada)
+
+        respuesta = self.client.post(self.guardar, {**datos, 'importar_desde': '2028-01-01'})
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('un año', respuesta.json()['error'])
+        control.refresh_from_db()
+        self.assertEqual(control.importar_desde, date(2027, 1, 1))
+
     def test_pausa_rechaza_sincronizacion_manual(self) -> None:
         ControlTareas.objects.create(importacion_pausada=True)
         self.client.force_login(self.administrador)
