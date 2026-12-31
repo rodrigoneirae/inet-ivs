@@ -127,9 +127,35 @@ class ClienteDocumentoTests(SimpleTestCase):
         resumen = observaciones['ObservacionUno'] + observaciones['ObservacionDos']
         self.assertTrue(resumen.startswith('RUT: 12345678-5 | Cliente: Cliente de prueba'))
         self.assertIn('Dir.: Calle ficticia 123', resumen)
-        self.assertTrue(resumen.endswith('…'))
+        self.assertNotIn('Email:', resumen)
+        self.assertNotIn('Tel.:', resumen)
         self.assertTrue(all(len(valor) <= 80 for valor in observaciones.values()))
         self.assertEqual(cliente, original)
+
+    def test_contacto_solo_se_agrega_a_observacion_uno_si_cabe(self) -> None:
+        cliente = {
+            'ClienteNombre': 'Ana Pérez',
+            'ClienteEmail': 'ana@example.test',
+            'ClienteTelefono': '912345678',
+        }
+        observaciones = observaciones_cliente({}, cliente)
+        self.assertIn('Email: ana@example.test', observaciones['ObservacionUno'])
+        self.assertIn('Tel.: 912345678', observaciones['ObservacionUno'])
+        self.assertNotIn('ObservacionDos', observaciones)
+        self.assertEqual(
+            observaciones_cliente({}, {'ClienteEmail': 'ana@example.test'}),
+            {'ObservacionUno': 'Email: ana@example.test'},
+        )
+
+    def test_contacto_no_pasa_a_observacion_dos_si_la_uno_esta_llena(self) -> None:
+        observaciones = observaciones_cliente({}, {
+            'ClienteNombre': 'N' * 78,
+            'ClienteEmail': 'ana@example.test',
+            'ClienteTelefono': '912345678',
+        })
+        self.assertIn('ObservacionDos', observaciones)
+        self.assertNotIn('Email:', ''.join(observaciones.values()))
+        self.assertNotIn('Tel.:', ''.join(observaciones.values()))
 
     def test_observaciones_sin_datos_no_copian_cliente_generico(self) -> None:
         self.assertEqual(observaciones_cliente({}, preparar_cliente({})), {})

@@ -284,7 +284,7 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
         ['Resumen', general], ['Líneas', detalleLineas, () => {
           if (tablaDetalle) return;
           tablaDetalle = new Tabulator(lineas, {
-            data: datos.lineas, layout: 'fitColumns', responsiveLayout: 'collapse',
+            data: datos.lineas, layout: 'fitData', responsiveLayout: false,
             pagination: true, paginationSize: 10, placeholder: 'Sin líneas registradas.',
             columnDefaults: { formatter: texto, headerSort: false },
             columns: [
@@ -333,13 +333,12 @@ export function crearPanelDocumentos({ request, post, toast, openModal }) {
       el('documentos-siguiente').disabled = pagina >= paginas;
       if (tabla) tabla.destroy();
       tabla = new Tabulator('#documentos-tabla', {
-        data: datos.resultados, layout: 'fitColumns', responsiveLayout: 'collapse',
+        data: datos.resultados, layout: 'fitData', responsiveLayout: false,
         placeholder: datos.total === 0 && !hayFiltros
           ? 'Sin registros recibidos.'
           : 'No hay documentos que coincidan con los filtros.',
         columnDefaults: { formatter: texto, headerSort: false },
         columns: [
-          { title: '', formatter: 'responsiveCollapse', width: 36, minWidth: 36, responsive: 0, resizable: false },
           { title: 'OC / Referencia', field: 'orden_compra', minWidth: 165, formatter: cell => {
             const doc = cell.getRow().getData();
             const referencia = nodo('div', doc.orden_compra || doc.referencia || '—');

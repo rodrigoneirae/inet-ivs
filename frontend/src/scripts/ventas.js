@@ -93,7 +93,7 @@ export function crearPanelVentas({ request, toast, guardarArchivo }) {
     if (tabla) return;
     tabla = new Tabulator('#ventas-tabla', {
       layout: 'fitDataStretch',
-      responsiveLayout: 'collapse',
+      responsiveLayout: false,
       placeholder: 'No se encontraron pedidos para estos filtros.',
       columns: [
         { title: 'Tipo', field: 'tipo' },

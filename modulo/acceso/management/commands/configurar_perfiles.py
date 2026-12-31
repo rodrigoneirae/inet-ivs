@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 PERMISOS_ADMINISTRADOR = (
     ('anymarket', 'view_pedido'),
+    ('anymarket', 'ver_resumen_logistico'),
     ('dte_pdf', 'view_documentopdf'),
     ('anymarket', 'change_pedido'),
     ('anymarket', 'administrar_canales_inet'),
@@ -23,6 +24,7 @@ PERMISOS_ADMINISTRADOR = (
 PERFILES_ECOMERCE: dict[str, tuple[tuple[str, str], ...]] = {
     'Ecommerce Supervisor': (
         ('anymarket', 'view_pedido'),
+        ('anymarket', 'ver_resumen_logistico'),
         ('anymarket', 'change_pedido'),
         ('anymarket', 'administrar_canales_inet'),
         ('shopify', 'consultar_shopify'),
@@ -30,11 +32,13 @@ PERFILES_ECOMERCE: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     'Ecommerce Operador': (
         ('anymarket', 'view_pedido'),
+        ('anymarket', 'ver_resumen_logistico'),
         ('anymarket', 'change_pedido'),
         ('shopify', 'consultar_shopify'),
         ('shopify', 'operar_shopify'),
     ),
     'Ecommerce Logístico': (
+        ('anymarket', 'ver_resumen_logistico'),
         ('shopify', 'consultar_shopify'),
         ('shopify', 'operar_shopify'),
     ),

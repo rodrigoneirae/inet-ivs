@@ -80,8 +80,45 @@ class DireccionObservacionInetTests(TestCase):
         self.pedido.datos['shippingAddress'] = {'address': original}
         encabezado = preparar_documento(self.pedido)['Encabezado']
         self.assertNotIn('Despacho', encabezado)
-        self.assertEqual(encabezado['Referencias']['ObservacionDos'], original[:77].rstrip() + '...')
+        self.assertEqual(encabezado['Referencias']['ObservacionDos'], original[:80])
+        self.assertTrue(encabezado['Referencias']['ObservacionUno'].startswith(
+            'Dir. (cont.): ' + original[80:90],
+        ))
+        self.assertTrue(encabezado['Referencias']['ObservacionUno'].endswith('...'))
         self.assertEqual(self.pedido.datos['shippingAddress']['address'], original)
+
+    def test_direccion_larga_desplaza_email_y_telefono_en_ambos_tipos(self) -> None:
+        direccion = 'Calle principal 123, departamento 45, edificio norte, sector industrial, ' + 'B' * 23
+        self.pedido.datos.update({
+            'shippingAddress': {'address': direccion},
+            'buyer': {
+                'name': 'Ana Pérez', 'document': '12345678-5',
+                'email': 'prueba@example.test', 'phone': '987654321',
+            },
+        })
+        for preparar in (preparar_documento, preparar_venta):
+            with self.subTest(preparar=preparar.__name__):
+                referencias = preparar(self.pedido)['Encabezado']['Referencias']
+                self.assertEqual(referencias['ObservacionDos'], direccion[:80])
+                self.assertEqual(
+                    referencias['ObservacionUno'],
+                    'RUT: 12345678-5 | Cliente: Ana Pérez | Dir. (cont.): ' + direccion[80:],
+                )
+                self.assertTrue(all(len(referencias[campo]) <= 80 for campo in (
+                    'ObservacionUno', 'ObservacionDos',
+                )))
+                self.assertNotIn('Email:', referencias['ObservacionUno'])
+                self.assertNotIn('Tel.:', referencias['ObservacionUno'])
+
+    def test_nombre_largo_no_se_reemplaza_por_continuacion(self) -> None:
+        self.pedido.datos.update({
+            'buyer': {'name': 'N' * 100, 'document': '12345678-5'},
+            'shippingAddress': {'address': 'D' * 120},
+        })
+        referencias = preparar_documento(self.pedido)['Encabezado']['Referencias']
+        self.assertTrue(referencias['ObservacionUno'].startswith('RUT: 12345678-5 | Cliente: '))
+        self.assertNotIn('Dir. (cont.):', referencias['ObservacionUno'])
+        self.assertEqual(referencias['ObservacionDos'], 'D' * 77 + '...')
 
     def test_direccion_exacta_de_80_caracteres(self) -> None:
         original = 'Calle 123 ' + 'X' * 70

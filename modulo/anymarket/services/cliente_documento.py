@@ -86,8 +86,8 @@ def preparar_cliente(datos: dict[str, Any], *, tipo: str = 'pedido',
 
 
 def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any], *,
-                          reservar_observacion_dos: bool = False) -> dict[str, str]:
-    """Resumen en Referencias (páginas 6–7); reserva ObservacionDos si hay dirección larga."""
+                           reservar_observacion_dos: bool = False) -> dict[str, str]:
+    """Resumen en Referencias; con despacho reserva ObservacionUno para RUT y nombre."""
     metadata = datos.get('metadata') if isinstance(datos.get('metadata'), dict) else {}
     buyer = datos.get('buyer') if isinstance(datos.get('buyer'), dict) else {}
     direccion = datos.get('billingAddress') if isinstance(datos.get('billingAddress'), dict) else {}
@@ -103,23 +103,36 @@ def observaciones_cliente(datos: dict[str, Any], cliente: dict[str, Any], *,
     campos = (
         ('ClienteNombre', 'Cliente'), ('ClienteDireccion', 'Dir.'),
         ('ClienteComuna', 'Comuna'), ('ClienteCiudad', 'Ciudad'),
-        ('ClienteEmail', 'Email'), ('ClienteTelefono', 'Tel.'), ('ClienteGiro', 'Giro'),
+        ('ClienteGiro', 'Giro'),
     )
     for campo, etiqueta in campos:
         valor = cliente.get(campo)
-        if campo == 'ClienteTelefono' and valor == TELEFONO_NO_INFORMADO:
-            continue
         if isinstance(valor, str) and valor.strip():
             partes.append(f'{etiqueta}: {" ".join(valor.split())}')
     resumen = ' | '.join(partes)
-    if not resumen:
-        return {}
     if reservar_observacion_dos:
-        return {'ObservacionUno': resumen if len(resumen) <= 80 else resumen[:79] + '…'}
+        identidad = ' | '.join(parte for parte in partes if parte.startswith(('RUT: ', 'Cliente: ')))
+        if not identidad:
+            return {}
+        return {'ObservacionUno': identidad if len(identidad) <= 80 else identidad[:79] + '…'}
     # Solo se recorta el resumen: no modificar datos estructurados ni auditoría histórica.
     if len(resumen) > 160:
         resumen = resumen[:159] + '…'
-    observaciones = {'ObservacionUno': resumen[:80]}
+    observacion_uno = resumen[:80]
+    # Los datos de contacto nunca se reparten hacia ObservacionDos.
+    if len(resumen) <= 80:
+        for campo, etiqueta in (('ClienteEmail', 'Email'), ('ClienteTelefono', 'Tel.')):
+            valor = cliente.get(campo)
+            if campo == 'ClienteTelefono' and valor == TELEFONO_NO_INFORMADO:
+                continue
+            if isinstance(valor, str) and valor.strip():
+                parte = f'{etiqueta}: {" ".join(valor.split())}'
+                candidato = f'{observacion_uno} | {parte}' if observacion_uno else parte
+                if len(candidato) <= 80:
+                    observacion_uno = candidato
+    if not observacion_uno:
+        return {}
+    observaciones = {'ObservacionUno': observacion_uno}
     if len(resumen) > 80:
         observaciones['ObservacionDos'] = resumen[80:]
     return observaciones

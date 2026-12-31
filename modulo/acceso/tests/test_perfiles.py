@@ -11,6 +11,7 @@ class ConfigurarPerfilesTests(TestCase):
         permisos = set(grupo.permissions.values_list('content_type__app_label', 'codename'))
         self.assertEqual(permisos, {
             ('anymarket', 'view_pedido'),
+            ('anymarket', 'ver_resumen_logistico'),
             ('dte_pdf', 'view_documentopdf'),
             ('anymarket', 'change_pedido'),
             ('anymarket', 'administrar_canales_inet'),
@@ -36,7 +37,7 @@ class ConfigurarPerfilesTests(TestCase):
         call_command('configurar_perfiles')
         call_command('configurar_perfiles')
 
-        self.assertEqual(grupo.permissions.count(), 15)
+        self.assertEqual(grupo.permissions.count(), 16)
 
 
 class PerfilesEcommerceTests(TestCase):
@@ -46,6 +47,7 @@ class PerfilesEcommerceTests(TestCase):
         esperados = {
             'Ecommerce Supervisor': {
                 ('anymarket', 'view_pedido'),
+                ('anymarket', 'ver_resumen_logistico'),
                 ('anymarket', 'change_pedido'),
                 ('anymarket', 'administrar_canales_inet'),
                 ('shopify', 'consultar_shopify'),
@@ -53,11 +55,13 @@ class PerfilesEcommerceTests(TestCase):
             },
             'Ecommerce Operador': {
                 ('anymarket', 'view_pedido'),
+                ('anymarket', 'ver_resumen_logistico'),
                 ('anymarket', 'change_pedido'),
                 ('shopify', 'consultar_shopify'),
                 ('shopify', 'operar_shopify'),
             },
             'Ecommerce Logístico': {
+                ('anymarket', 'ver_resumen_logistico'),
                 ('shopify', 'consultar_shopify'),
                 ('shopify', 'operar_shopify'),
             },

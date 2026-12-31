@@ -1,0 +1,36 @@
+<section id="resumen-logistico" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
+  <p class="text-xs font-semibold uppercase tracking-wider text-primary">Ecommerce · I-NET</p>
+  <h2 class="mt-1 text-2xl font-bold tracking-tight text-ink">Resumen logístico</h2>
+  <p class="mt-1 text-sm text-ink-muted">Atenciones de ecommerce con folio SII confirmado. La fecha corresponde a la atención I-NET.</p>
+  <form id="logistico-filtros" class="card mt-6 flex flex-wrap items-end gap-3 p-4 md:p-5">
+    <div id="logistico-rango-wrapper" hidden>
+      <label class="field-label" for="logistico-rango">Rango de fechas</label>
+      <input id="logistico-rango" class="field" type="text" readonly />
+    </div>
+    <div id="logistico-fechas" class="flex flex-wrap gap-3">
+      <div><label class="field-label" for="logistico-desde">Desde</label><input id="logistico-desde" class="field" type="date" required /></div>
+      <div><label class="field-label" for="logistico-hasta">Hasta</label><input id="logistico-hasta" class="field" type="date" required /></div>
+    </div>
+    <div class="min-w-0 flex-1 sm:max-w-xs">
+      <label class="field-label" for="logistico-busqueda">Buscar en esta página</label>
+      <input id="logistico-busqueda" class="field" type="search" maxlength="100" placeholder="Canal, cliente, OC o folio" />
+    </div>
+    <button class="btn btn-primary" type="submit">Consultar</button>
+    <button id="logistico-exportar" class="btn btn-success" type="button">Descargar Excel (página)</button>
+  </form>
+  <div class="card mt-6 overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+      <h3 class="card-title">Atenciones emitidas</h3>
+      <p id="logistico-estado" class="text-sm text-ink-muted" role="status" aria-live="polite"></p>
+    </div>
+    <div class="min-w-0 overflow-x-auto p-3" role="region" aria-label="Tabla desplazable de atenciones ecommerce" tabindex="0">
+      <div id="logistico-tabla" aria-label="Atenciones ecommerce con folio SII"></div>
+    </div>
+    <nav class="flex items-center justify-start gap-2 overflow-x-auto border-t border-line px-5 py-4 sm:justify-end" aria-label="Páginas del resumen logístico">
+      <button id="logistico-anterior" class="btn btn-secondary btn-sm" type="button">Anterior</button>
+      <div id="logistico-numeros" class="flex items-center gap-1" role="group" aria-label="Ir a página"></div>
+      <button id="logistico-siguiente" class="btn btn-secondary btn-sm" type="button">Siguiente</button>
+      <span id="logistico-pagina" class="sr-only" aria-live="polite"></span>
+    </nav>
+  </div>
+</section>

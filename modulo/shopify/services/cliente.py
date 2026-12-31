@@ -35,6 +35,12 @@ DETALLE = f'''query($id: ID!, $conDespacho: Boolean!) {{
 PRODUCTOS_SIGUIENTES = f'''query($id: ID!, $after: String!) {{
     order(id: $id) {{ lineItems(first: 50, after: $after) {{ {PRODUCTOS} }} }}
 }}'''
+METACAMPOS = '''query($id: ID!, $after: String) {
+    order(id: $id) { metafields(first: 50, after: $after) {
+        nodes { namespace key value type definition { name } }
+        pageInfo { hasNextPage endCursor }
+    } }
+}'''
 DIRECCION = '''query($id: ID!) { order(id: $id) {
     id name cancelledAt updatedAt shippingAddress {
         address1 address2 city firstName lastName company phone provinceCode countryCodeV2 zip
@@ -207,6 +213,36 @@ class ShopifyClient:
             items = siguiente['lineItems']
             productos.extend(items['nodes'])
         return pedido, productos, aviso
+
+    def metacampos(self, id_pedido: str) -> tuple[list[dict[str, str]], bool]:
+        """Consulta como máximo 100 metacampos; no incluye el registro interno de entregas."""
+        campos: list[dict[str, str]] = []
+        cursor: str | None = None
+        for _ in range(2):
+            pedido = self.graphql(METACAMPOS, id=id_pedido, after=cursor)['order']
+            if not pedido:
+                return campos, False
+            conexion = pedido['metafields']
+            for campo in conexion['nodes']:
+                if (campo['namespace'] == self.tienda.namespace_entrega
+                        and campo['key'] == 'registro_entrega'):
+                    continue
+                valor = campo.get('value')
+                if not isinstance(valor, str) or not valor.strip():
+                    continue
+                definicion = campo.get('definition') or {}
+                campos.append({
+                    'nombre': definicion.get('name') or f"{campo['namespace']}.{campo['key']}",
+                    'valor': valor[:2000],
+                    'tipo': campo.get('type') or '',
+                })
+            pagina = conexion['pageInfo']
+            if not pagina['hasNextPage']:
+                return campos, False
+            cursor = pagina['endCursor']
+            if not cursor:
+                raise ShopifyError('Shopify no devolvió un cursor de metacampos.')
+        return campos, True
 
     def direccion(self, id_pedido: str) -> dict | None:
         return self.graphql(DIRECCION, id=id_pedido)['order']

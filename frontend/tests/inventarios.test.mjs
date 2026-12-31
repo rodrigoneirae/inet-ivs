@@ -418,21 +418,14 @@ test('el operador reúne su estado y la vinculación sin columnas extra', async 
   assert.doesNotMatch(sinVincular, /data-accion="qr"/);
 });
 
-test('la tabla de capturadores usa iconos accesibles y cabe sin colapsar a 1333 px', async () => {
+test('la tabla de capturadores conserva todas las columnas y acciones accesibles', async () => {
   const { tablas } = await setup({ finalizado: true });
   const tabla = tablas.find((item) => item.selector === '#device-table');
-  assert.equal(tabla.options.layout, 'fitColumns');
-  assert.equal(tabla.options.responsiveLayout, 'collapse');
-  assert.equal(tabla.options.responsiveLayoutCollapseStartOpen, false);
-  const colapso = tabla.options.columns.find((item) => item.formatter === 'responsiveCollapse');
-  assert.ok(colapso);
-  assert.equal(colapso.responsive, 0);
-  assert.equal(columna(tabla, 'Operador').responsive, 0);
-  assert.equal(columna(tabla, 'Acciones').responsive, 1);
-  const base = tabla.options.columns
-    .filter((item) => item.field)
-    .reduce((total, item) => total + (item.width ?? item.minWidth ?? 0), 0);
-  assert.ok(base <= 720, `ancho base ${base}px debe dejar margen a 1333×768`);
+  assert.equal(tabla.options.layout, 'fitData');
+  assert.equal(tabla.options.responsiveLayout, false);
+  assert.equal(tabla.options.columns.some((item) => item.formatter === 'responsiveCollapse'), false);
+  assert.deepEqual(Array.from(tabla.options.columns, (item) => item.title),
+    ['Operador', 'Zona', 'Tipo', 'Estado del conteo', 'Acciones']);
   const acciones = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
   for (const [accion, icono] of [['reabrir', 'icon-reabrir'], ['editar', 'icon-editar'],
     ['revocar', 'icon-revocar'], ['eliminar', 'icon-eliminar']]) {
@@ -464,7 +457,7 @@ test('el QR queda junto al operador para seguir visible en pantallas pequeñas',
   const tabla = tablas.find((item) => item.selector === '#device-table');
   const operador = columna(tabla, 'Operador');
   const qr = operador.formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
-  assert.equal(operador.responsive, 0);
+  assert.equal(tabla.options.responsiveLayout, false);
   assert.match(qr, /Equipo/);
   const acciones = columna(tabla, 'Acciones').formatter({ getRow: () => ({ getData: () => tabla.data[0] }) });
   assert.match(qr, /data-accion="qr"/);

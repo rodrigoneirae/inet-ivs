@@ -136,7 +136,7 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
   function crearLineas() {
     lineas = new Tabulator('#venta-detalle-lineas', {
       data: datosActuales.detalle,
-      layout: 'fitColumns', responsiveLayout: 'collapse',
+      layout: 'fitData', responsiveLayout: false,
       placeholder: 'Esta atención no tiene líneas registradas.',
       columns: [
         { title: 'N.º', field: 'linea' }, { title: 'Producto', field: 'producto' },
@@ -163,7 +163,7 @@ export function crearDetalleVenta({ request, toast, guardarArchivo }) {
   function crearTotales() {
     totales = new Tabulator('#venta-detalle-totales', {
       data: datosActuales.totales,
-      layout: 'fitColumns', responsiveLayout: 'collapse', placeholder: 'No hay totales registrados.',
+      layout: 'fitData', responsiveLayout: false, placeholder: 'No hay totales registrados.',
       columns: [
         { title: 'N.º', field: 'linea' }, { title: 'Concepto', field: 'descripcion', minWidth: 200 },
         { title: 'Código', field: 'codigo' },

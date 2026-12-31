@@ -27,6 +27,14 @@ def pedidos(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@permission_required('anymarket.ver_resumen_logistico', raise_exception=True)
+@require_safe
+@never_cache
+def pagina_resumen_logistico(request: HttpRequest) -> HttpResponse:
+    return inicio(request)
+
+
+@login_required
 @permission_required('shopify.consultar_shopify', raise_exception=True)
 @require_safe
 @never_cache

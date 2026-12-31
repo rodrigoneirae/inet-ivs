@@ -247,11 +247,10 @@ export function crearConfiguracionCanales({ request, post, toast }) {
       el('canales-siguiente').disabled = pagina >= paginas;
       if (tabla) tabla.destroy();
       tabla = new Tabulator(el('canales-tabla'), {
-        data: datos.resultados, layout: 'fitColumns', responsiveLayout: 'collapse',
+        data: datos.resultados, layout: 'fitData', responsiveLayout: false,
         placeholder: 'Sin configuraciones por canal. Se usan los valores generales.',
         columnDefaults: { headerSort: false, formatter: cell => texto(cell.getValue()) },
         columns: [
-          { title: '', formatter: 'responsiveCollapse', width: 36, minWidth: 36, responsive: 0, headerSort: false },
           { title: 'Canal', field: 'canal', minWidth: 120 },
           { title: 'Lista de precios', field: 'lista_precio', minWidth: 105 },
           { title: 'Condición venta', field: 'condicion_venta', minWidth: 115,

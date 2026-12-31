@@ -68,7 +68,7 @@ async function iniciar(opciones = {}) {
   return { el, tablas, envios, peticiones, avisos, fila };
 }
 
-test('carga por demanda, muestra generales y usa tabla responsiva con texto literal', async () => {
+test('carga por demanda, muestra generales y usa tabla desplazable con texto literal', async () => {
   const app = await iniciar();
   assert.equal(app.peticiones.length, 0);
   await app.el('config-canales-abrir').listeners.click();
@@ -80,7 +80,8 @@ test('carga por demanda, muestra generales y usa tabla responsiva con texto lite
   assert.equal(app.tablas[0].configuracion.columns.some(c => c.title === 'Forma de pago'), false);
   assert.equal(app.el('canales-cupon').value, '');
   assert.equal(app.el('canales-canal').children[1].textContent, 'YAKU · c52434-09');
-  assert.equal(app.tablas[0].configuracion.responsiveLayout, 'collapse');
+  assert.equal(app.tablas[0].configuracion.responsiveLayout, false);
+  assert.equal(app.tablas[0].configuracion.layout, 'fitData');
   assert.equal(app.tablas[0].configuracion.columnDefaults.formatter({ getValue: () => app.fila.canal }).textContent,
     '<script>canal</script>');
   await app.el('canales-siguiente').listeners.click();

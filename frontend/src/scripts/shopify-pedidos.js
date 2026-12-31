@@ -168,7 +168,7 @@ export function crearPanelShopify() {
       }));
       if (!tabla) {
         tabla = new Tabulator('#shopify-tabla', {
-          layout: 'fitColumns', responsiveLayout: 'collapse', data: filas, pagination: false,
+          layout: 'fitData', responsiveLayout: false, data: filas, pagination: false,
           columns: [
             { title: 'Pedido', field: 'name', minWidth: 110, formatter: (celda) => {
               const enlace = nodo('button', 'font-semibold text-primary underline', texto(celda.getValue()));
@@ -289,10 +289,29 @@ export function crearPanelShopify() {
       for (const etiqueta of orden.tags) etiquetas.append(nodo('span', 'chip chip-neutral break-all', etiqueta));
     } else etiquetas.append(nodo('p', 'text-sm text-ink-muted', 'Sin etiquetas'));
     lateral.append(tarjeta('Etiquetas', etiquetas));
+    if (detalle.metacampos?.length || detalle.aviso_metacampos) {
+      const contenido = nodo('div', 'space-y-3');
+      if (detalle.aviso_metacampos) {
+        const aviso = nodo('p', 'rounded-lg bg-warning-soft p-3 text-sm text-warning-ink', detalle.aviso_metacampos);
+        aviso.setAttribute('role', 'status');
+        contenido.append(aviso);
+      }
+      if (detalle.metacampos?.length) {
+        const lista = nodo('dl', 'space-y-3 text-sm');
+        for (const campo of detalle.metacampos) {
+          const fila = nodo('div', 'min-w-0 border-b border-line pb-2 last:border-0');
+          fila.append(nodo('dt', 'break-words font-medium text-ink', campo.nombre),
+            nodo('dd', 'mt-1 whitespace-pre-wrap break-words text-ink-muted', campo.valor));
+          lista.append(fila);
+        }
+        contenido.append(lista);
+      }
+      lateral.append(tarjeta('Metacampos', contenido));
+    }
     panel.append(columna, lateral);
     if (nodoTablaProductos) {
       tablaProductos = new Tabulator(nodoTablaProductos, {
-        layout: 'fitColumns', responsiveLayout: 'collapse', data: detalle.productos,
+        layout: 'fitData', responsiveLayout: false, data: detalle.productos,
         pagination: detalle.productos.length > 10, paginationSize: 10,
         columns: [
           { title: 'Producto', field: 'title', minWidth: 220, widthGrow: 3, formatter: (celda) => {

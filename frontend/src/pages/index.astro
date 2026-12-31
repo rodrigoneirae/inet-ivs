@@ -9,7 +9,9 @@ import ConfiguracionCanalesDetalle from '../components/ConfiguracionCanalesDetal
 import ConfiguracionShopify from '../components/ConfiguracionShopify.astro';
 import ConfiguracionShopifyDetalle from '../components/ConfiguracionShopifyDetalle.astro';
 import GlobalSidebar from '../components/GlobalSidebar.astro';
+import GlobalTopbar from '../components/GlobalTopbar.astro';
 import ShopifyPedidos from '../components/ShopifyPedidos.astro';
+import ResumenLogistico from '../components/ResumenLogistico.astro';
 
 const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 ---
@@ -19,7 +21,7 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#2563eb" />
+    <meta name="theme-color" content="#003a70" />
     <meta name="description" content="Panel operativo de INET IVS" />
     <meta name="api-base" content={apiBase} />
     <title>INET IVS</title>
@@ -164,27 +166,11 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
         <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
 
         <div class="flex min-w-0 flex-1 flex-col">
-          <header class="topbar flex h-16 shrink-0 items-center gap-3 px-4 md:px-6">
-            <button id="menu-toggle" class="icon-btn md:hidden" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar u ocultar el menú">
-              <svg class="size-5" viewBox="0 0 24 24"><use href="#icon-menu"></use></svg>
-            </button>
-            <div class="min-w-0 flex-1">
-              <h1 id="page-title" class="truncate text-sm font-semibold tracking-tight text-ink md:text-base">Inicio</h1>
-              <p class="hidden truncate text-xs text-ink-subtle md:block">INET IVS · Panel operativo</p>
-            </div>
-            <button id="nav-configuracion" class="btn btn-secondary btn-sm shrink-0" type="button" hidden>
-              <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-candado"></use></svg>
-              <span>Configuración</span>
-            </button>
-            <button id="theme-toggle" class="icon-btn" type="button" aria-label="Cambiar entre tema claro y oscuro">
-              <svg class="size-5 dark:hidden" viewBox="0 0 24 24"><use href="#icon-sol"></use></svg>
-              <svg class="hidden size-5 dark:block" viewBox="0 0 24 24"><use href="#icon-luna"></use></svg>
-            </button>
-            <button id="logout" class="btn btn-secondary btn-sm" type="button">Cerrar sesión</button>
-          </header>
+          <GlobalTopbar titulo="Inicio" subtitulo="INET IVS · Panel operativo" />
 
           <main id="contenido" class="flex-1">
             <ShopifyPedidos />
+            <ResumenLogistico />
             <section id="configuracion" class="w-full min-w-0 px-4 py-6 md:px-8 md:py-10" hidden>
               <div id="configuracion-inicio">
                 <p class="text-sm text-ink-muted">Ajustes de integraciones y administración de la plataforma.</p>
@@ -547,6 +533,10 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
               </div>
             </section>
           </main>
+          <footer class="app-footer">
+            <span>© 2026 INET IVS</span>
+            <span>Panel operativo</span>
+          </footer>
         </div>
       </div>
     </div>

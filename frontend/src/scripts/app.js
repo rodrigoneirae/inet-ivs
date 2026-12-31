@@ -8,6 +8,7 @@ import { aplicarRangoInicial } from './rango-pedidos.js';
 import { esPedidoCancelado } from './estado-pedidos.js';
 import { tipoErrorInet } from './tipo-error-inet.js';
 import { crearPanelShopify } from './shopify-pedidos.js';
+import { crearResumenLogistico } from './resumen-logistico.js';
 
 const $ = (selector) => document.querySelector(selector);
 const form = $('#filters');
@@ -37,6 +38,7 @@ let perfilesRequest = 0;
 let perfilesDisponibles = [];
 let permisosDisponibles = [];
 const shopifyPanel = crearPanelShopify();
+const resumenLogistico = crearResumenLogistico({ request, toast, guardarArchivo, apiUrl });
 
 function readStorage(key) {
   try {
@@ -75,7 +77,7 @@ function prefersDark() {
 function applyTheme(theme) {
   document.documentElement.classList.toggle('dark', theme === 'dark');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#2563eb');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#19202f' : '#003a70');
 }
 
 function currentTheme() {
@@ -192,14 +194,14 @@ function initials(name) {
 }
 
 function setCurrentNav(current) {
-  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet', '#nav-ventas', '#nav-shopify']) {
+  for (const selector of ['#nav-home', '#nav-orders', '#nav-stock', '#nav-catalogo', '#nav-configuracion', '#nav-documentos-inet', '#nav-ventas', '#nav-shopify', '#nav-resumen-logistico']) {
     const element = $(selector);
     if (!element) continue;
     if (selector === current) element.setAttribute('aria-current', 'page');
     else element.removeAttribute('aria-current');
   }
   const grupoEcommerce = $('#nav-ecommerce');
-  if (grupoEcommerce) grupoEcommerce.open = current === '#nav-orders' || current === '#nav-shopify';
+  if (grupoEcommerce) grupoEcommerce.open = ['#nav-orders', '#nav-shopify', '#nav-resumen-logistico'].includes(current);
 }
 
 function displaySession(data) {
@@ -219,7 +221,8 @@ function displaySession(data) {
   $('#greeting').textContent = `Hola, ${data.usuario}`;
     $('#nav-orders').hidden = !data.puede_ver_pedidos;
     $('#nav-shopify').hidden = !data.puede_ver_shopify;
-    $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify);
+    $('#nav-resumen-logistico').hidden = !data.puede_ver_resumen_logistico;
+    $('#nav-ecommerce').hidden = !(data.puede_ver_pedidos || data.puede_ver_shopify || data.puede_ver_resumen_logistico);
     $('#nav-documentos-inet').hidden = !data.puede_ver_documentos_inet;
     $('#nav-ventas').hidden = !data.puede_ver_ventas;
     $('#nav-stock').hidden = !data.puede_ver_stock;
@@ -236,7 +239,13 @@ function displaySession(data) {
     if (hero) hero.hidden = !data.puede_ver_pedidos;
     $('#sync').hidden = !data.puede_sincronizar;
     const rutaActual = window.location.pathname || '/';
-    if (rutaActual === '/shopify/pedidos/' && data.puede_ver_shopify) {
+    if (rutaActual === '/ecommerce/resumen-logistico/' && data.puede_ver_resumen_logistico) {
+      $('#home').hidden = true;
+      $('#resumen-logistico').hidden = false;
+      $('#page-title').textContent = 'Resumen logístico';
+      setCurrentNav('#nav-resumen-logistico');
+      resumenLogistico.abrir();
+    } else if (rutaActual === '/shopify/pedidos/' && data.puede_ver_shopify) {
       $('#home').hidden = true;
       $('#shopify-pedidos').hidden = false;
       $('#page-title').textContent = 'Pedidos Shopify';
@@ -407,7 +416,7 @@ function renderTable(data) {
           ? (row.documento_por_canal ? 'Boleta (por canal)' : 'Boleta')
            : row.documento_solicitado === 'no_aplica' ? 'Fulfillment' : 'Por confirmar',
     })),
-    layout: 'fitColumns', responsiveLayout: 'collapse', placeholder: 'No hay pedidos que coincidan con los filtros.',
+    layout: 'fitData', responsiveLayout: false, placeholder: 'No hay pedidos que coincidan con los filtros.',
     rowFormatter: row => {
       row.getElement().classList.toggle('pedido-cancelado', esPedidoCancelado(row.getData().estado_anymarket));
     },
@@ -528,7 +537,6 @@ function renderTable(data) {
       },
     }, {
       title: 'Log', field: 'uuid', minWidth: 105, headerSort: false, headerClick: () => {},
-      responsive: 0,
       formatter: cell => {
         const row = cell.getRow().getData();
         if (!puedeCrearInet || row.fulfillment) return document.createElement('span');
@@ -1529,8 +1537,8 @@ async function loadConsolidadoStock() {
     }
     consolidadoTable = new Tabulator('#consolidado-table', {
       data: productos,
-      layout: 'fitColumns',
-      responsiveLayout: 'collapse',
+      layout: 'fitData',
+      responsiveLayout: false,
       pagination: true,
       paginationSize: 20,
       placeholder: 'No hay productos para mostrar.',

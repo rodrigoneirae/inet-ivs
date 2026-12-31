@@ -15,14 +15,14 @@ const { id, title, description = '', size = 'default' } = Astro.props;
   aria-describedby={`${id}-description`}
   data-size={size}
   class:list={[
-    'm-auto overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-pop backdrop:bg-slate-950/60',
+    'm-auto overflow-hidden rounded-md border border-line bg-surface p-0 text-ink shadow-pop backdrop:bg-slate-950/60',
     size === 'wide' ? 'max-h-[94dvh] w-[min(calc(100%_-_1rem),72rem)] sm:w-[min(calc(100%_-_3rem),72rem)]'
       : 'max-h-[min(90dvh,48rem)] w-[min(calc(100%_-_2rem),40rem)]',
   ]}
 >
   <div class:list={['flex flex-col', size === 'wide' ? 'h-[min(calc(94dvh_-_2px),56rem)]' : 'max-h-[min(90dvh,48rem)]']}>
     <header class="flex shrink-0 items-start gap-4 border-b border-line px-5 py-5 sm:px-6">
-      <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-ink" aria-hidden="true">
+      <span class="flex size-11 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary-ink" aria-hidden="true">
         <svg class="size-5" viewBox="0 0 24 24"><use href="#icon-info"></use></svg>
       </span>
       <div class="min-w-0 flex-1">

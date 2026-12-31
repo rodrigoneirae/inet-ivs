@@ -396,8 +396,8 @@ async function descargarInforme() {
 
 function initTablas() {
   coincidentesTable = new Tabulator('#coincidentes-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     placeholder: 'No hay conteos validados en esta zona.',
@@ -412,8 +412,8 @@ function initTablas() {
   });
 
   validationTable = new Tabulator('#validation-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     placeholder: 'No hay no coincidentes en esta zona.',
@@ -438,8 +438,8 @@ function initTablas() {
   });
 
   faltantesTable = new Tabulator('#faltantes-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     placeholder: 'No hay faltantes en esta zona.',

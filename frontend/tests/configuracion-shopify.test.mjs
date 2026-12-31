@@ -75,7 +75,8 @@ test('Configuración Shopify lista tiendas sin interpretar HTML y edita sin most
   await app.panel.abrir();
   assert.equal(app.el('configuracion-inicio').hidden, true);
   assert.equal(app.el('configuracion-shopify-detalle').hidden, false);
-  assert.equal(app.tablas[0].opciones.responsiveLayout, 'collapse');
+  assert.equal(app.tablas[0].opciones.responsiveLayout, false);
+  assert.equal(app.tablas[0].opciones.layout, 'fitData');
   assert.equal(app.tablas[0].opciones.paginationSize, 10);
   const texto = app.tablas[0].opciones.columnDefaults.formatter({ getValue: () => app.tienda.nombre });
   assert.equal(texto.textContent, '<script>Tienda</script>');

@@ -73,7 +73,7 @@ export function crearConfiguracionShopify({ request, post, toast }) {
       grupos = datos.grupos || [];
       if (tabla) tabla.destroy();
       tabla = new Tabulator(el('config-shopify-tabla'), {
-        data: tiendas, layout: 'fitColumns', responsiveLayout: 'collapse',
+        data: tiendas, layout: 'fitData', responsiveLayout: false,
         pagination: true, paginationSize: 10,
         placeholder: 'Todavía no hay tiendas Shopify registradas.',
         columnDefaults: { formatter: celda => texto(celda.getValue()) },

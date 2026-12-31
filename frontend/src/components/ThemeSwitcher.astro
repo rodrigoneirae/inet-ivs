@@ -1,0 +1,106 @@
+---
+---
+<div id="theme-switcher-backdrop" class="theme-switcher-backdrop" hidden></div>
+<aside id="theme-switcher" class="theme-switcher" data-open="false" role="dialog" aria-modal="true" aria-labelledby="switcher-title" hidden>
+  <div class="theme-switcher-head">
+    <h2 id="switcher-title" class="switcher-title">Personalización</h2>
+    <button id="switcher-close" class="icon-btn size-8" type="button" aria-label="Cerrar personalización">
+      <svg class="size-4" viewBox="0 0 24 24"><use href="#icon-topbar-close"></use></svg>
+    </button>
+  </div>
+
+  <div class="theme-switcher-body">
+    <section class="switcher-section" aria-labelledby="switcher-theme-label">
+      <h3 id="switcher-theme-label" class="switcher-label">Tema</h3>
+      <div class="switcher-options" role="group" aria-labelledby="switcher-theme-label">
+        <button class="switcher-option" type="button" data-switcher="theme" data-value="light" aria-pressed="true">
+          <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-topbar-sun"></use></svg>
+          Claro
+        </button>
+        <button class="switcher-option" type="button" data-switcher="theme" data-value="dark" aria-pressed="false">
+          <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-topbar-moon"></use></svg>
+          Oscuro
+        </button>
+      </div>
+    </section>
+
+    <section class="switcher-section" aria-labelledby="switcher-menu-label">
+      <h3 id="switcher-menu-label" class="switcher-label">Estilo del menú</h3>
+      <div class="switcher-options" role="group" aria-labelledby="switcher-menu-label">
+        <button class="switcher-option" type="button" data-switcher="menu" data-value="light" aria-pressed="true">
+          <span class="switcher-preview" data-preview="menu-light" aria-hidden="true"></span>
+          Claro
+        </button>
+        <button class="switcher-option" type="button" data-switcher="menu" data-value="dark" aria-pressed="false">
+          <span class="switcher-preview" data-preview="menu-dark" aria-hidden="true"></span>
+          Oscuro
+        </button>
+        <button class="switcher-option" type="button" data-switcher="menu" data-value="color" aria-pressed="false">
+          <span class="switcher-preview" data-preview="menu-color" aria-hidden="true"></span>
+          Color
+        </button>
+        <button class="switcher-option" type="button" data-switcher="menu" data-value="gradient" aria-pressed="false">
+          <span class="switcher-preview" data-preview="menu-gradient" aria-hidden="true"></span>
+          Degradado
+        </button>
+        <button class="switcher-option" type="button" data-switcher="menu" data-value="transparent" aria-pressed="false">
+          <span class="switcher-preview" data-preview="menu-transparent" aria-hidden="true"></span>
+          Transparente
+        </button>
+      </div>
+    </section>
+
+    <section class="switcher-section" aria-labelledby="switcher-header-label">
+      <h3 id="switcher-header-label" class="switcher-label">Estilo de la barra superior</h3>
+      <div class="switcher-options" role="group" aria-labelledby="switcher-header-label">
+        <button class="switcher-option" type="button" data-switcher="header" data-value="light" aria-pressed="true">
+          <span class="switcher-preview" data-preview="header-light" aria-hidden="true"></span>
+          Claro
+        </button>
+        <button class="switcher-option" type="button" data-switcher="header" data-value="dark" aria-pressed="false">
+          <span class="switcher-preview" data-preview="header-dark" aria-hidden="true"></span>
+          Oscuro
+        </button>
+        <button class="switcher-option" type="button" data-switcher="header" data-value="color" aria-pressed="false">
+          <span class="switcher-preview" data-preview="header-color" aria-hidden="true"></span>
+          Color
+        </button>
+        <button class="switcher-option" type="button" data-switcher="header" data-value="gradient" aria-pressed="false">
+          <span class="switcher-preview" data-preview="header-gradient" aria-hidden="true"></span>
+          Degradado
+        </button>
+        <button class="switcher-option" type="button" data-switcher="header" data-value="transparent" aria-pressed="false">
+          <span class="switcher-preview" data-preview="header-transparent" aria-hidden="true"></span>
+          Transparente
+        </button>
+      </div>
+    </section>
+
+    <section class="switcher-section" aria-labelledby="switcher-primary-label">
+      <h3 id="switcher-primary-label" class="switcher-label">Color principal</h3>
+      <div class="switcher-primary-grid" role="group" aria-labelledby="switcher-primary-label">
+        <button class="switcher-color" type="button" data-switcher="primary" data-value="blue" data-swatch="blue" aria-label="Azul marino" title="Azul marino" aria-pressed="true"></button>
+        <button class="switcher-color" type="button" data-switcher="primary" data-value="teal" data-swatch="teal" aria-label="Verde azulado" title="Verde azulado" aria-pressed="false"></button>
+        <button class="switcher-color" type="button" data-switcher="primary" data-value="green" data-swatch="green" aria-label="Verde bosque" title="Verde bosque" aria-pressed="false"></button>
+        <button class="switcher-color" type="button" data-switcher="primary" data-value="rose" data-swatch="rose" aria-label="Burdeos" title="Burdeos" aria-pressed="false"></button>
+        <button class="switcher-color" type="button" data-switcher="primary" data-value="violet" data-swatch="violet" aria-label="Violeta" title="Violeta" aria-pressed="false"></button>
+      </div>
+    </section>
+
+    <section class="switcher-section" aria-labelledby="switcher-nav-label">
+      <h3 id="switcher-nav-label" class="switcher-label">Navegación lateral</h3>
+      <div class="switcher-options" role="group" aria-labelledby="switcher-nav-label">
+        <button class="switcher-option" type="button" data-switcher="nav" data-value="expanded" aria-pressed="true">
+          Expandido
+        </button>
+        <button class="switcher-option" type="button" data-switcher="nav" data-value="collapsed" aria-pressed="false">
+          Contraído
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <div class="theme-switcher-foot">
+    <button id="switcher-reset" class="btn btn-secondary" type="button">Restablecer valores</button>
+  </div>
+</aside>

@@ -1,5 +1,30 @@
 # Configuración comercial de canales I-NET
 
+## Resumen logístico ecommerce
+
+`/ecommerce/resumen-logistico/` consulta atenciones emitidas directamente en
+`dbo.ATECLIEN` de I-NET, identificadas por `AteRefKey LIKE 'ANYMARKET-%'`,
+con `AteNum`, `AteNumFel` y tipo SII válidos. Filtra por fecha de atención
+(`AteFchAte`), máximo 93 días; pagina de 20 en 20 y permite exportar la página
+actual a XLSX. El listado informa el total para mostrar botones de páginas
+numeradas. El canal se obtiene del pedido local identificado por la referencia
+`ANYMARKET-<id>`; si falta el pedido, los prefijos inequívocos `Y_` y `W_` de la OC
+permiten identificar Yaku y Wens. Antes del prefijo, se consulta `ATECLIEN.AteCoVCod`
+y se compara con las condiciones de venta explícitas de canales activos: solo se
+asigna un canal si el código es único y diferente de la condición general. No se
+supone que `P_` sea PortoMenaje porque es también el prefijo por defecto de otras
+tiendas Shopify. El listado muestra número de atención
+y folio SII; la dirección conserva íntegra `AteObsDos`. La columna Despacho
+muestra «Retiro en tienda» si I-NET indica ese estado o la observación contiene
+«Pedro Fontova 6350»; en otro caso muestra «Normal». No presenta ciudad ni
+comuna por separado. La URL UUID del PDF revalida la atención y sirve
+el DTE indexado en línea con el permiso del resumen.
+
+La fecha de ruta y la nota de crédito del sistema Lanix/SAT anterior **no**
+están disponibles en esta consulta I-NET; tampoco se presentan como datos
+supuestos. Tras migrar, ejecutar `python manage.py configurar_perfiles` para
+asignar `anymarket.ver_resumen_logistico` a los perfiles ecommerce.
+
 La creación manual desde el listado permite pedidos cuyo estado AnyMarket ya no
 sea `PAID_WAITING_SHIP` (por ejemplo, por desfase de sincronización o problemas
 de conexión), siempre que no estén cancelados y que sus pagos, importes y
@@ -155,9 +180,16 @@ No se registra información personal en logs; los mensajes enviados se conservan
 
 Los próximos envíos también incluyen un resumen en
 `Encabezado.Referencias.ObservacionUno` y `ObservacionDos` (manual, páginas 6–7).
-Prioridad: RUT del comprador disponible, nombre, dirección, comuna, ciudad, correo,
-teléfono y giro. Cada campo admite 80 caracteres: el resumen se distribuye en ambos
-y, si supera 160, termina con `…`. Los campos completos de `Cliente` no se modifican.
+Sin dirección de entrega, la prioridad es RUT del comprador disponible, nombre,
+dirección de facturación, comuna, ciudad y giro. Cada campo admite 80 caracteres:
+el resumen se distribuye en ambos y, si supera 160, termina con `…`.
+Correo y teléfono solo se agregan a `ObservacionUno` si caben completos;
+nunca se envían en `ObservacionDos`. Los campos completos de `Cliente` no se modifican.
+Si hay dirección de entrega, `ObservacionUno` reserva prioridad para RUT y nombre,
+y `ObservacionDos` contiene hasta 80 caracteres de dirección. Cuando la dirección
+supera ese límite, su continuación usa solo el espacio libre de `ObservacionUno`,
+antes que correo o teléfono. Si no queda espacio, la dirección se abrevia con `...`
+en `ObservacionDos`. La dirección original permanece en los datos del pedido.
 No se usa el RUT genérico como si fuera el del comprador. Sin datos descriptivos
 ni RUT del comprador no se agregan observaciones. Las observaciones no alteran `ClienteReferencia`,
 no se recalculan intentos anteriores ni se reenvían pedidos automáticamente.

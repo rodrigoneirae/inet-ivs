@@ -18,3 +18,6 @@ class Pedido(models.Model):
     auto_inet_reservado = models.BooleanField(default=False)
     auto_inet_reintento_reservado = models.BooleanField(default=False)
     auto_inet_revisable = models.BooleanField(default=False)
+
+    class Meta:
+        permissions = [('ver_resumen_logistico', 'Consultar resumen logístico ecommerce')]

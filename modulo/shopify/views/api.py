@@ -207,9 +207,18 @@ def detalle(request: HttpRequest, tienda_uuid: UUID, pedido_uuid: UUID) -> JsonR
                                 fila['accion'] = 'solo_registro'
                 except ShopifyError as exc:
                     aviso_entregas = str(exc)
+            metacampos = []
+            aviso_metacampos = ''
+            try:
+                metacampos, incompletos = client.metacampos(referencia.gid)
+                if incompletos:
+                    aviso_metacampos = 'Hay más metacampos en Shopify; se muestran los primeros 100.'
+            except ShopifyError:
+                aviso_metacampos = 'No se pudieron consultar los metacampos en Shopify.'
             pedido.pop('id', None)
             pedido.pop('lineItems', None)
             return JsonResponse({'pedido': pedido, 'productos': productos, 'entregas': entregas,
+                                 'metacampos': metacampos, 'aviso_metacampos': aviso_metacampos,
                                  'aviso': aviso, 'aviso_entregas': aviso_entregas,
                                  'puede_operar': bool(_tienda(request, tienda_uuid, operar=True)
                                                       and request.user.has_perm('shopify.operar_shopify'))})

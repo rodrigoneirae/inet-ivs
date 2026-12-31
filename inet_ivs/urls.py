@@ -31,6 +31,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', views.inicio, name='inicio'),
     path('pedidos/', views.pedidos, name='pedidos'),
+    path('ecommerce/resumen-logistico/', views.pagina_resumen_logistico, name='resumen_logistico'),
     path('shopify/pedidos/', views.shopify_pedidos, name='shopify_pedidos'),
     path('shopify-yaku/pedidos/', views.shopify_pedidos_anterior, {'namespace': 'yaku'}),
     path('shopify-wens/pedidos/', views.shopify_pedidos_anterior, {'namespace': 'wens'}),

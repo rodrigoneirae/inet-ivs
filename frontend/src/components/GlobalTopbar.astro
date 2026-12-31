@@ -1,0 +1,166 @@
+---
+import ThemeSwitcher from './ThemeSwitcher.astro';
+
+interface Props {
+  titulo?: string;
+  subtitulo?: string;
+  enlaceConfiguracion?: boolean;
+}
+
+const {
+  titulo = 'Inicio',
+  subtitulo = 'INET IVS · Panel operativo',
+  enlaceConfiguracion = false,
+} = Astro.props;
+---
+<svg class="hidden" aria-hidden="true" focusable="false">
+  <symbol id="icon-topbar-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M4 6h16M4 12h16M4 18h16" />
+  </symbol>
+  <symbol id="icon-topbar-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.2-3.2" />
+  </symbol>
+  <symbol id="icon-topbar-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" />
+  </symbol>
+  <symbol id="icon-topbar-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+    <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+  </symbol>
+  <symbol id="icon-topbar-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
+  </symbol>
+  <symbol id="icon-topbar-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4 6 6 0 0 0-9-6Z" />
+    <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+    <circle cx="10" cy="6.8" r="1" fill="currentColor" stroke="none" />
+    <circle cx="14.5" cy="6.8" r="1" fill="currentColor" stroke="none" />
+  </symbol>
+  <symbol id="icon-topbar-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+  </symbol>
+  <symbol id="icon-topbar-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />
+  </symbol>
+  <symbol id="icon-topbar-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m6 9 6 6 6-6" />
+  </symbol>
+  <symbol id="icon-topbar-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+  </symbol>
+  <symbol id="icon-topbar-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M18 6 6 18M6 6l12 12" />
+  </symbol>
+</svg>
+
+<header class="topbar">
+  <div class="app-header">
+    <div class="header-content-left">
+      <button id="menu-toggle" class="header-link md:hidden" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar u ocultar el menú">
+        <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-menu"></use></svg>
+      </button>
+      <span class="hidden truncate text-sm font-semibold sm:inline md:hidden">INET IVS</span>
+    </div>
+
+    <div class="header-content-right">
+      <form class="header-search" role="search">
+        <label class="sr-only" for="global-search">Buscar en el menú</label>
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-topbar-search"></use></svg>
+        <input
+          id="global-search"
+          class="header-search-input"
+          type="search"
+          placeholder="Buscar en el menú…"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-label="Buscar en el menú"
+          aria-controls="global-search-results"
+          aria-expanded="false"
+        />
+        <div id="global-search-results" class="header-dropdown search-results" role="listbox" aria-label="Resultados de búsqueda" hidden></div>
+      </form>
+
+      {enlaceConfiguracion ? (
+        <a id="nav-configuracion" class="header-link" href="/configuracion/" title="Configuración" aria-label="Configuración" hidden>
+          <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-settings"></use></svg>
+        </a>
+      ) : (
+        <button id="nav-configuracion" class="header-link" type="button" title="Configuración" aria-label="Configuración" hidden>
+          <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-settings"></use></svg>
+        </button>
+      )}
+
+      <div class="header-element">
+        <button id="notifications-toggle" class="header-link" type="button" aria-controls="notifications-panel" aria-expanded="false" aria-label="Notificaciones">
+          <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-bell"></use></svg>
+          <span id="notifications-badge" class="notifications-badge" hidden>0</span>
+        </button>
+        <div id="notifications-panel" class="header-dropdown notifications-panel" hidden>
+          <div class="menu-header-content">
+            <p class="font-semibold text-ink">Notificaciones</p>
+          </div>
+          <div class="dropdown-divider"></div>
+          <p class="px-4 py-6 text-center text-sm text-ink-muted">No hay notificaciones.</p>
+        </div>
+      </div>
+
+      <button id="fullscreen-toggle" class="header-link" type="button" aria-label="Entrar en pantalla completa" aria-pressed="false">
+        <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-fullscreen"></use></svg>
+      </button>
+
+      <button id="theme-toggle" class="header-link" type="button" aria-label="Cambiar entre tema claro y oscuro">
+        <svg class="header-icon dark:hidden" viewBox="0 0 24 24"><use href="#icon-topbar-sun"></use></svg>
+        <svg class="header-icon hidden dark:block" viewBox="0 0 24 24"><use href="#icon-topbar-moon"></use></svg>
+      </button>
+
+      <button id="switcher-toggle" class="header-link" type="button" aria-controls="theme-switcher" aria-expanded="false" aria-label="Abrir personalización de tema">
+        <svg class="header-icon" viewBox="0 0 24 24"><use href="#icon-topbar-palette"></use></svg>
+      </button>
+
+      <div class="header-element">
+        <button id="profile-toggle" class="header-link profile-toggle" type="button" aria-controls="profile-panel" aria-expanded="false" aria-label="Menú de perfil">
+          <span id="profile-initials" class="profile-avatar" aria-hidden="true">–</span>
+          <span class="hidden min-w-0 text-left lg:block">
+            <span id="profile-username" class="profile-name block max-w-[8rem] truncate text-[0.8125rem] font-medium"></span>
+            <span class="profile-role block truncate text-[0.6875rem]">Sesión activa</span>
+          </span>
+          <svg class="header-icon hidden size-4 lg:block" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-topbar-chevron"></use></svg>
+        </button>
+        <div id="profile-panel" class="header-dropdown profile-dropdown" hidden>
+          <div class="menu-header-content">
+            <div class="flex items-center gap-3">
+              <span id="profile-initials-lg" class="profile-avatar profile-avatar-lg" aria-hidden="true">–</span>
+              <div class="min-w-0">
+                <p id="profile-username-full" class="truncate text-sm font-semibold text-ink"></p>
+                <p class="truncate text-xs text-ink-subtle">Sesión activa</p>
+              </div>
+            </div>
+          </div>
+          <div class="dropdown-divider"></div>
+          <button id="logout" class="dropdown-item" type="button">
+            <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-topbar-logout"></use></svg>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-header">
+    <div class="min-w-0 flex-1">
+      <h1 id="page-title" class="page-title">{titulo}</h1>
+      <p class="page-subtitle hidden md:block">{subtitulo}</p>
+    </div>
+  </div>
+</header>
+
+<ThemeSwitcher />
+
+<script>
+  import { iniciarShell } from '../scripts/shell.js';
+  iniciarShell();
+</script>

@@ -72,6 +72,48 @@ class ShopifyTests(SimpleTestCase):
         with self.assertRaisesMessage(ShopifyError, 'rechazó el token de Admin API'):
             ShopifyClient(self.tienda, sesion).listado(after=None, before=None, busqueda='')
 
+    def test_metacampos_pagina_y_excluye_registro_interno(self) -> None:
+        cliente = ShopifyClient(self.tienda, Mock())
+        with patch.object(cliente, 'graphql', side_effect=[
+            {'order': {'metafields': {
+                'nodes': [
+                    {'namespace': 'custom', 'key': 'line2', 'value': 'Bodega',
+                     'type': 'single_line_text_field', 'definition': {'name': 'Line2Orden'}},
+                    {'namespace': 'shopify_yaku', 'key': 'registro_entrega',
+                     'value': '{"privado":true}', 'type': 'json', 'definition': None},
+                ],
+                'pageInfo': {'hasNextPage': True, 'endCursor': 'cursor'},
+            }}},
+            {'order': {'metafields': {
+                'nodes': [
+                    {'namespace': 'custom', 'key': 'vacio', 'value': ' ', 'type': 'single_line_text_field'},
+                    {'namespace': 'custom', 'key': 'otro', 'value': '<script>texto</script>',
+                     'type': 'single_line_text_field', 'definition': None},
+                ],
+                'pageInfo': {'hasNextPage': False, 'endCursor': None},
+            }}},
+        ]) as consultar:
+            campos, incompletos = cliente.metacampos('gid://shopify/Order/7')
+        self.assertEqual(campos, [
+            {'nombre': 'Line2Orden', 'valor': 'Bodega', 'tipo': 'single_line_text_field'},
+            {'nombre': 'custom.otro', 'valor': '<script>texto</script>', 'tipo': 'single_line_text_field'},
+        ])
+        self.assertFalse(incompletos)
+        self.assertEqual(consultar.call_args.kwargs['after'], 'cursor')
+
+    def test_metacampos_limita_paginas_y_conserva_aviso_de_mas_datos(self) -> None:
+        cliente = ShopifyClient(self.tienda, Mock())
+        pagina = {'order': {'metafields': {
+            'nodes': [{'namespace': 'custom', 'key': 'line2', 'value': 'Bodega',
+                       'type': 'single_line_text_field'}],
+            'pageInfo': {'hasNextPage': True, 'endCursor': 'siguiente'},
+        }}}
+        with patch.object(cliente, 'graphql', return_value=pagina) as consultar:
+            campos, incompletos = cliente.metacampos('gid://shopify/Order/7')
+        self.assertEqual(len(campos), 2)
+        self.assertTrue(incompletos)
+        self.assertEqual(consultar.call_count, 2)
+
     def test_anonimo_y_permiso_denegado_antes_de_consultar_tienda(self) -> None:
         request = self.factory.get('/api/v1/shopify/tiendas/')
         request.user = AnonymousUser()
@@ -303,6 +345,32 @@ class AccesoTiendasTests(TestCase):
         referencia = ReferenciaPedido.objects.create(tienda=self.tiendas[1], gid='gid://shopify/Order/7')
         ruta = f'/api/v1/shopify/tiendas/{self.tiendas[0].uuid}/pedidos/{referencia.uuid}/'
         self.assertEqual(self.client.get(ruta).status_code, 404)
+
+    def test_detalle_publica_metacampos_solo_para_tienda_autorizada(self) -> None:
+        from modulo.shopify.models import ReferenciaPedido
+
+        referencia = ReferenciaPedido.objects.create(tienda=self.tiendas[0], gid='gid://shopify/Order/7')
+        ruta = f'/api/v1/shopify/tiendas/{self.tiendas[0].uuid}/pedidos/{referencia.uuid}/'
+        with patch.object(api, '_cliente') as cliente:
+            instancia = cliente.return_value.__enter__.return_value
+            instancia.detalle.return_value = (
+                {'id': referencia.gid, 'name': '#7', 'lineItems': [], 'cancelledAt': '2026-12-01'}, [], '',
+            )
+            instancia.metacampos.return_value = (
+                [{'nombre': 'Line2Orden', 'valor': 'Bodega', 'tipo': 'single_line_text_field'}], False,
+            )
+            respuesta = self.client.get(ruta)
+            instancia.metacampos.side_effect = ShopifyError('No autorizado')
+            respuesta_sin_metacampos = self.client.get(ruta)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['metacampos'][0]['nombre'], 'Line2Orden')
+        self.assertNotIn('lineItems', respuesta.json()['pedido'])
+        self.assertEqual(instancia.metacampos.call_count, 2)
+        self.assertEqual(respuesta_sin_metacampos.status_code, 200, respuesta_sin_metacampos.json())
+        self.assertEqual(respuesta_sin_metacampos.json()['metacampos'], [])
+        self.assertIn('No se pudieron consultar', respuesta_sin_metacampos.json()['aviso_metacampos'])
+        ruta_ajena = f'/api/v1/shopify/tiendas/{self.tiendas[1].uuid}/pedidos/{referencia.uuid}/'
+        self.assertEqual(self.client.get(ruta_ajena).status_code, 404)
 
     def test_cambio_sin_csrf_no_se_procesa(self) -> None:
         cliente = Client(enforce_csrf_checks=True)

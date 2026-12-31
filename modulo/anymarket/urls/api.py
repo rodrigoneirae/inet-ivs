@@ -3,8 +3,12 @@ from django.urls import path
 from ..views import api
 from ..views import configuracion_canales
 from ..views import pdf
+from ..views import resumen_logistico
 
 urlpatterns = [
+    path('ecommerce/resumen-logistico/', resumen_logistico.resumen_logistico),
+    path('ecommerce/resumen-logistico/exportar/', resumen_logistico.exportar_resumen),
+    path('ecommerce/resumen-logistico/<uuid:public_id>/pdf/', resumen_logistico.pdf_resumen),
     path('pedidos/control-tareas/', api.consultar_control_tareas),
     path('pedidos/control-tareas/actualizar/', api.actualizar_control_tareas),
     path('configuracion/canales-inet/', configuracion_canales.configuraciones),

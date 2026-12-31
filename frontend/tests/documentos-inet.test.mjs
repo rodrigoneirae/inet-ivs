@@ -87,17 +87,18 @@ function buscar(nodo, texto) {
   return descendientes(nodo).find(n => n.textContent === texto);
 }
 
-test('documentos muestra tabla responsiva, paginación y texto no interpretable como HTML', async () => {
+test('documentos muestra tabla desplazable, paginación y texto no interpretable como HTML', async () => {
   const app = await iniciar();
   await app.panel.abrir();
-  assert.equal(app.tablas[0].configuracion.responsiveLayout, 'collapse');
+  assert.equal(app.tablas[0].configuracion.responsiveLayout, false);
+  assert.equal(app.tablas[0].configuracion.layout, 'fitData');
   assert.equal(app.el('documentos-paginacion').textContent, '21 documentos · Página 1 de 2');
   assert.equal(app.el('documentos-anterior').disabled, true);
   assert.equal(app.el('documentos-siguiente').disabled, false);
   const celda = app.tablas[0].configuracion.columnDefaults.formatter({ getValue: () => registro.cliente });
   assert.equal(celda.textContent, registro.cliente);
   const columnas = Array.from(app.tablas[0].configuracion.columns, c => c.title);
-  assert.deepEqual(columnas.slice(1, columnas.indexOf('Atención')),
+  assert.deepEqual(columnas.slice(0, columnas.indexOf('Atención')),
     ['OC / Referencia', 'Cliente', 'Fecha', 'Ítems', 'Venta', 'Operación', 'Documento solicitado']);
   assert.deepEqual(columnas.slice(columnas.indexOf('Atención'), columnas.indexOf('I-NET')),
     ['Atención', 'Tipo', 'Número I-NET']);

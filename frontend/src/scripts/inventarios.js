@@ -521,25 +521,6 @@ function observarAnchoCapturadores() {
   window.addEventListener?.('resize', programar);
 }
 
-function mejorarColapsoCapturadores() {
-  for (const toggle of document.querySelectorAll('#device-table .tabulator-responsive-collapse-toggle')) {
-    if (toggle.dataset.colapsado === 'listo') continue;
-    toggle.dataset.colapsado = 'listo';
-    toggle.setAttribute('role', 'button');
-    toggle.setAttribute('tabindex', '0');
-    toggle.setAttribute('aria-label', 'Mostrar u ocultar detalles del capturador');
-    const sincronizar = () => toggle.setAttribute('aria-expanded', String(toggle.classList.contains('open')));
-    sincronizar();
-    toggle.addEventListener('click', sincronizar);
-    toggle.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      toggle.click();
-      sincronizar();
-    });
-  }
-}
-
 function ejecutarAccionCapturador(boton) {
   const accion = boton.getAttribute('data-accion');
   if (accion === 'qr') {
@@ -857,8 +838,8 @@ async function init() {
     || session.puede_administrar_token || session.puede_configurar_canales_inet);
 
   analysisTable = new Tabulator('#analysis-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     columns: [
@@ -879,8 +860,8 @@ async function init() {
   });
 
   corteTable = new Tabulator('#corte-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     placeholder: 'No hay productos en el corte.',
@@ -914,9 +895,8 @@ async function init() {
   });
 
   deviceTable = new Tabulator('#device-table', {
-    layout: 'fitColumns',
-    responsiveLayout: 'collapse',
-    responsiveLayoutCollapseStartOpen: false,
+    layout: 'fitData',
+    responsiveLayout: false,
     pagination: true,
     paginationSize: 25,
     placeholder: () => (devices.length > 0
@@ -924,22 +904,10 @@ async function init() {
       : 'No hay capturadores registrados. Usa «Registrar capturador» para dar de alta un equipo.'),
     columns: [
       {
-        title: '',
-        formatter: 'responsiveCollapse',
-        cssClass: 'device-collapse-handle',
-        headerSort: false,
-        resizable: false,
-        hozAlign: 'center',
-        width: 34,
-        minWidth: 34,
-        responsive: 0,
-      },
-      {
         title: 'Operador',
         field: 'nombre',
         headerSort: true,
         minWidth: 160,
-        responsive: 0,
         formatter: (cell) => operadorHtml(cell.getRow().getData()),
       },
       {
@@ -947,7 +915,6 @@ async function init() {
         field: 'zonas',
         width: 100,
         headerSort: false,
-        responsive: 3,
         formatter: (cell) => zonasHtml(cell.getValue()),
       },
       {
@@ -955,7 +922,6 @@ async function init() {
         field: 'tipos',
         width: 136,
         headerSort: false,
-        responsive: 4,
         formatter: (cell) => tiposHtml(cell.getValue()),
       },
       {
@@ -963,7 +929,6 @@ async function init() {
         field: 'estadosConteo',
         width: 144,
         headerSort: false,
-        responsive: 2,
         formatter: (cell) => estadosConteoHtml(cell.getValue()),
       },
       {
@@ -973,13 +938,11 @@ async function init() {
         headerSort: false,
         hozAlign: 'right',
         headerHozAlign: 'right',
-        responsive: 1,
         formatter: (cell) => accionesHtml(cell.getRow().getData()),
       },
     ],
   });
   deviceTable.on('dataFiltered', actualizarContadorCapturadores);
-  deviceTable.on('renderComplete', mejorarColapsoCapturadores);
   observarAnchoCapturadores();
 
   await Promise.all([cargarBodegas(), cargarInventarios(true), cargarCapturadores()]);

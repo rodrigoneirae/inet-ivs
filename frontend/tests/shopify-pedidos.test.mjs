@@ -98,6 +98,10 @@ test('detalle muestra estados, productos, entrega, pago y cliente sin interpreta
       if (url.endsWith('/tiendas/')) return respuesta({ tiendas: [{ uuid: 'tienda-uuid', nombre: 'Yaku' }] });
       if (url.includes('/pedido-uuid/')) return respuesta({
         pedido, aviso: '', aviso_entregas: '', puede_operar: true,
+        metacampos: [
+          { nombre: 'Line2Orden', valor: '<script>metacampo</script>' },
+          { nombre: 'custom.medio_pago', valor: 'Tarjeta' },
+        ],
         entregas: [{ tipo: 'Retiro', estado: 'Listo para retirar', ubicacion: 'Tienda',
           accion: 'retiro_completado', destino: 'firma', completa: false }],
         productos: [{ title: '<script>producto</script>', sku: 'SKU-1', quantity: 2,
@@ -123,11 +127,13 @@ test('detalle muestra estados, productos, entrega, pago y cliente sin interpreta
   recorrer(consultar('#shopify-detalle-cabecera'));
   recorrer(arbol);
   for (const esperado of ['#123', 'Pagado', 'No preparado', 'Retiro y entrega',
-    'Registrar retiro', 'Comprador', 'Dirección de envío', 'Revisión de despacho', '<script>nota</script>']) {
+    'Registrar retiro', 'Comprador', 'Dirección de envío', 'Revisión de despacho', '<script>nota</script>',
+    'Metacampos', 'Line2Orden', '<script>metacampo</script>', 'custom.medio_pago']) {
     assert.ok(textos.some(valor => valor.includes(esperado)), `Falta ${esperado}`);
   }
   const productoTabla = tablas[1].configuracion;
-  assert.equal(productoTabla.responsiveLayout, 'collapse');
+  assert.equal(productoTabla.responsiveLayout, false);
+  assert.equal(productoTabla.layout, 'fitData');
   assert.deepEqual(Array.from(productoTabla.columns, columna => columna.title),
     ['Producto', 'Precio unitario', 'Cantidad', 'Total']);
   const producto = productoTabla.columns[0].formatter({

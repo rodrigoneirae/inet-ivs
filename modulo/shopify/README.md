@@ -15,6 +15,9 @@ numéricos de Shopify en las URLs. La API no almacena datos personales de pedido
 
 Los botones de entrega verifican el estado actual en Shopify antes de operar. Registrar
 retiro no envía correo; marcar listo para retirar sí puede avisar al cliente.
+El detalle consulta y muestra los metacampos no vacíos del pedido (hasta 100, con
+aviso si hay más), sin convertirlos en dirección de envío ni guardar sus valores.
+El registro interno de entregas se muestra en su sección propia, no como metacampo.
 Las entregas se anotan en el metacampo JSON `<namespace>.registro_entrega` con
 control de versión (`compareDigest`); si cambia el estado pero falla el registro,
 usa «Agregar datos de entrega» sin repetir la acción. Los tokens de acción

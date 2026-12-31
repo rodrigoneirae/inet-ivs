@@ -6,6 +6,7 @@ const panel = readFileSync(new URL('../src/pages/index.astro', import.meta.url),
 const inventarios = readFileSync(new URL('../src/pages/inventarios.astro', import.meta.url), 'utf8');
 const resumen = readFileSync(new URL('../src/pages/inventarios/resumen.astro', import.meta.url), 'utf8');
 const menu = readFileSync(new URL('../src/components/GlobalSidebar.astro', import.meta.url), 'utf8');
+const topbar = readFileSync(new URL('../src/components/GlobalTopbar.astro', import.meta.url), 'utf8');
 const inventariosJs = readFileSync(new URL('../src/scripts/inventarios.js', import.meta.url), 'utf8');
 const appJs = readFileSync(new URL('../src/scripts/app.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8');
@@ -38,8 +39,8 @@ test('inventarios y el panel comparten navegación y controles compactos', () =>
   assert.match(inventariosJs, /\$\('#nav-documentos-inet'\)\.hidden = !session\.puede_ver_documentos_inet/);
   assert.equal(inventariosJs.includes('#nav-users'), false);
   assert.match(inventariosJs, /\$\('#nav-catalogo'\)\.hidden = !session\.puede_ver_catalogo_web/);
-  assert.match(inventarios, /id="nav-configuracion"[^>]*hidden/);
-  assert.match(inventarios, /id="logout"/);
+  assert.match(topbar, /id="nav-configuracion"[^>]*hidden/);
+  assert.match(topbar, /id="logout"/);
   assert.match(inventariosJs, /localStorage\.getItem\('inet-ivs:menu'\)/);
   assert.match(inventariosJs, /localStorage\.setItem\('inet-ivs:menu'/);
   assert.match(styles, /\.sidebar\[data-collapsed='true'\] > div:first-child\s*\{[^}]*flex-direction: column/);
