@@ -310,12 +310,19 @@ class ConfiguracionCanalesTests(TestCase):
                    INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0', INET_PEDIDO_VENDEDOR='12345678')
 class EnviosPorCanalTests(TestCase):
     def setUp(self) -> None:
-        self.config = ConfiguracionCanalInet.objects.create(canal='shopify', lista_precio=60, forma_pago=7)
+        self.config = ConfiguracionCanalInet.objects.create(
+            canal='shopify', lista_precio=60, forma_pago=7, formas_pago={'tarjeta': 7},
+        )
+        ConfiguracionCanalInet.objects.create(
+            canal='otro', lista_precio=1, forma_pago=0, formas_pago={'tarjeta': 0},
+        )
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=758, descripcion='Prueba')
         self.pedido = Pedido.objects.create(anymarket_id=12, creado_en=timezone.now(), estado='PAID_WAITING_SHIP', datos={
-            'marketPlace': 'SHOPIFY', 'marketPlaceNumber': '12', 'metadata': {'invoiceRequired': 'boleta'},
+            'marketPlace': 'SHOPIFY', 'accountName': 'shopify', 'marketPlaceNumber': '12',
+            'metadata': {'invoiceRequired': 'boleta'},
             'items': [{'sku': {'partnerId': 'SKU-FICTICIO'}, 'amount': 1, 'total': 1190}],
             'freight': 0, 'total': 1190,
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 1190}],
         })
 
     def test_mercado_libre_iva_medio_peso_concilia_con_concepto_170(self) -> None:
@@ -397,6 +404,7 @@ class EnviosPorCanalTests(TestCase):
     def test_despacho_y_cliente_aislados_por_canal_en_pedido_y_venta(self) -> None:
         self.pedido.datos.update({
             'freight': 119, 'total': 1309,
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 1309}],
             'buyer': {'document': '12.345.678-5', 'name': 'Comprador prueba'},
             'billingAddress': {'address': 'Calle prueba', 'neighborhood': 'Comuna',
                                'city': 'Ciudad'},
@@ -505,7 +513,8 @@ class EnviosPorCanalTests(TestCase):
         intento = self.pedido.intentos_inet.get()
         original = intento.solicitud_cifrada
         self.config.lista_precio, self.config.forma_pago, self.config.vendedor = 80, 8, 87654321
-        self.config.save(update_fields=['lista_precio', 'forma_pago', 'vendedor'])
+        self.config.formas_pago = {'tarjeta': 8}
+        self.config.save(update_fields=['lista_precio', 'forma_pago', 'vendedor', 'formas_pago'])
         intento.refresh_from_db()
         self.assertEqual(intento.solicitud_cifrada, original)
         documento = descifrar_mensaje(original)['DocumentoComercial']

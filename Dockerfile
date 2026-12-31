@@ -4,6 +4,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/astro.config.mjs frontend/tsconfig.json ./
 COPY frontend/src ./src
+COPY frontend/public ./public
 RUN npm run build
 
 FROM python:3.14-slim

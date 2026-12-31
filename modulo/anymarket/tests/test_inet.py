@@ -21,9 +21,17 @@ class CrearPedidoInetTests(TestCase):
         patcher = patch('modulo.informat.services.comercial.existe_cliente', return_value=True)
         self.cliente_existe = patcher.start()
         self.addCleanup(patcher.stop)
+        self.config = ConfiguracionCanalInet.objects.create(
+            canal='shopify', lista_precio=1, forma_pago=0, formas_pago={'tarjeta': 0},
+        )
+        self.datos_base = {
+            'marketPlace': 'SHOPIFY', 'accountName': 'shopify', 'marketPlaceNumber': '123',
+            'items': [{'sku': {'partnerId': '001'}, 'amount': 1, 'total': 1190}],
+            'freight': 119, 'total': 1309,
+            'payments': [{'method': 'tarjeta', 'status': 'approved', 'value': 1309}],
+        }
         self.pedido = Pedido.objects.create(anymarket_id=123, creado_en=datetime(2026, 10, 27, tzinfo=timezone.utc),
-            estado='PAID_WAITING_SHIP', datos={'items': [{'sku': {'partnerId': '001'}, 'amount': 1, 'total': 1190}],
-                                               'freight': 119, 'total': 1309})
+            estado='PAID_WAITING_SHIP', datos=self.datos_base.copy())
 
     @patch('modulo.informat.services.comercial.insertar_documento')
     def test_creacion_registra_numero_y_no_repite(self, enviar: object) -> None:
@@ -86,6 +94,7 @@ class CrearPedidoInetTests(TestCase):
         self.assertEqual(referencias['NroOrdenCompra'], 'P_31872')
 
     def test_portomenaje_rechaza_oc_invalida(self) -> None:
+        self.pedido.datos.pop('marketPlaceNumber')
         self.pedido.datos.update({'marketPlace': 'SHOPIFY'})
         with self.assertRaisesMessage(ImportePedidoError, 'no tiene número de OC'):
             preparar_documento(self.pedido)
@@ -94,9 +103,8 @@ class CrearPedidoInetTests(TestCase):
             preparar_documento(self.pedido)
 
     def test_configuracion_de_canal_resuelve_boleta_si_falta_tipo(self) -> None:
-        ConfiguracionCanalInet.objects.create(
-            canal='shopify', lista_precio=1, forma_pago=7, boleta_si_falta_tipo=True,
-        )
+        self.config.boleta_si_falta_tipo = True
+        self.config.save(update_fields=['boleta_si_falta_tipo'])
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
         self.pedido.datos.update({'marketPlace': 'SHOPIFY', 'marketPlaceNumber': '123',
                                   'metadata': {'needInvoiceXML': 'false'}})
@@ -137,9 +145,10 @@ class CrearPedidoInetTests(TestCase):
         self.assertEqual(enviar.call_count, 1)
 
     def test_linea_con_descuento_concilia_en_pesos(self) -> None:
-        self.pedido.datos = {'items': [{'sku': {'partnerId': '32001210'}, 'amount': 1,
+        self.pedido.datos = {**self.datos_base, 'items': [{'sku': {'partnerId': '32001210'}, 'amount': 1,
                                       'unit': 59990, 'discount': 5000, 'total': 54990}],
-                             'freight': 0, 'total': 54990}
+                             'freight': 0, 'total': 54990,
+                             'payments': [{'method': 'tarjeta', 'value': 54990}]}
         documento = preparar_documento(self.pedido)
         linea = documento['Detalle']['LineasDetalle'][0]
         self.assertEqual(linea['PrecioLista'], 46210)
@@ -147,8 +156,9 @@ class CrearPedidoInetTests(TestCase):
         self.assertEqual({c['ConceptoCodigo']: c['ConceptoValor'] for c in documento['Totales']['ConceptosTotales']}[170], 8780)
 
     def test_linea_con_multiples_unidades_concilia_al_redondear(self) -> None:
-        self.pedido.datos = {'items': [{'sku': {'partnerId': '001'}, 'amount': 3, 'total': 1190}],
-                             'freight': 0, 'total': 1190}
+        self.pedido.datos = {**self.datos_base, 'items': [{'sku': {'partnerId': '001'}, 'amount': 3, 'total': 1190}],
+                             'freight': 0, 'total': 1190,
+                             'payments': [{'method': 'tarjeta', 'value': 1190}]}
         linea = preparar_documento(self.pedido)['Detalle']['LineasDetalle'][0]
         self.assertEqual(linea['PrecioLista'], 333.3333)
         self.assertEqual(linea['TotalLinea'], 1000)
@@ -301,10 +311,11 @@ class CrearPedidoInetTests(TestCase):
 
     def test_precision_neto_e_iva_de_la_respuesta_inet(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
-        self.pedido.datos = {'metadata': {'invoiceRequired': 'boleta'}, 'marketPlace': 'SHOPIFY',
+        self.pedido.datos = {**self.datos_base, 'metadata': {'invoiceRequired': 'boleta'},
                              'marketPlaceNumber': '123',
                              'items': [{'sku': {'partnerId': '32001202'}, 'amount': 1, 'total': 54990}],
-                             'freight': 3990, 'total': 58980}
+                             'freight': 3990, 'total': 58980,
+                             'payments': [{'method': 'tarjeta', 'value': 58980}]}
         documento = preparar_venta(self.pedido)
         producto, envio = documento['Detalle']['LineasDetalle']
         self.assertEqual((producto['PrecioNeto'], producto['Iva']), (46210.084, 8779.92))
@@ -352,14 +363,18 @@ class CrearPedidoInetTests(TestCase):
                                  [(7, f'{pagado:.2f}'), (8, f'{descuento:.2f}')])
 
     def test_cupon_sin_configuracion_no_contacta_inet(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='falabella', lista_precio=1, forma_pago=0, formas_pago={'tarjeta': 0},
+        )
         ReglaDocumentoInet.objects.create(tipo='boleta', canal='FALABELLA',
                                           codigo=756, descripcion='Boleta')
         self.pedido.datos = {
             'marketPlace': 'FALABELLA', 'metadata': {'invoiceRequired': 'boleta'},
+            'marketPlaceNumber': '123',
             'items': [{'sku': {'partnerId': 'SKU'}, 'amount': 1, 'gross': 31990,
                        'discount': 3000, 'total': 28990}],
             'discount': 0, 'freight': 0, 'total': 28990,
-            'payments': [{'status': 'Pago', 'value': 28990}],
+            'payments': [{'method': 'tarjeta', 'status': 'Pago', 'value': 28990}],
         }
         self.pedido.save(update_fields=['datos'])
         with patch('modulo.anymarket.services.inet.crear_documento') as enviar:
@@ -373,7 +388,7 @@ class CrearPedidoInetTests(TestCase):
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=775, descripcion='Factura')
         importes = [19990, 3990, 3990, 1990, 4490, 2990, 4490, 11980, 18990]
         self.pedido.datos = {
-            'marketPlace': 'SHOPIFY',
+            **self.datos_base,
             'marketPlaceNumber': '123',
             'metadata': {'invoiceRequired': 'factura', 'buyerDNI': '76.123.456-7',
                          'razon': 'Empresa ficticia', 'giro': 'Comercio'},
@@ -383,6 +398,7 @@ class CrearPedidoInetTests(TestCase):
                        'amount': 2 if numero == 8 else 1, 'total': importe}
                       for numero, importe in enumerate(importes, 1)],
             'freight': 0, 'total': 72900,
+            'payments': [{'method': 'tarjeta', 'value': 72900}],
         }
         documento = preparar_venta(self.pedido)
         lineas = documento['Detalle']['LineasDetalle']
@@ -465,6 +481,9 @@ class CrearPedidoInetTests(TestCase):
         self.assertNotIn('Token', guardada['RespuestaProceso'])
 
     def test_factura_usa_cliente_y_codigo_configurado(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='falabella', lista_precio=1, forma_pago=0, formas_pago={'tarjeta': 0},
+        )
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=777, descripcion='Factura')
         self.pedido.datos.update({'marketPlace': 'FALABELLA',
             'metadata': {'invoiceRequired': 'factura', 'buyerDNI': '76.123.456-7',
@@ -478,6 +497,9 @@ class CrearPedidoInetTests(TestCase):
         self.assertEqual(documento['Recaudacion']['Encabezado']['REClienteCodigo'], '76123456')
 
     def _preparar_factura_para_envio(self) -> None:
+        ConfiguracionCanalInet.objects.create(
+            canal='falabella', lista_precio=1, forma_pago=0, formas_pago={'tarjeta': 0},
+        )
         ReglaDocumentoInet.objects.create(tipo='factura', codigo=777, descripcion='Factura')
         self.pedido.datos.update({
             'marketPlace': 'FALABELLA',
@@ -543,7 +565,7 @@ class CrearPedidoInetTests(TestCase):
                 self.assertEqual(referencias['ObservacionDos'], 'Calle ficticia 123')
                 self.assertEqual(referencias['ClienteReferencia'], f'ANYMARKET-{self.pedido.anymarket_id}')
 
-    @override_settings(INET_RECAUDACION_EQUIPO='1', INET_RECAUDACION_CAJERO='0', INET_RECAUDACION_FORMA_PAGO='invalido')
+    @override_settings(INET_RECAUDACION_EQUIPO='invalido', INET_RECAUDACION_CAJERO='0')
     def test_rechaza_configuracion_invalida_de_recaudacion(self) -> None:
         ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
         self.pedido.datos['metadata'] = {'invoiceRequired': 'boleta'}

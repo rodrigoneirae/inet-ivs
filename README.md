@@ -451,6 +451,8 @@ La base se conserva en el volumen local del proyecto Compose. La base SQLite loc
 
 Las migraciones y la recopilación de estáticos se ejecutan al iniciar `web`. Conserva el volumen y las credenciales de PostgreSQL entre despliegues; cambiar las variables de inicialización no cambia la contraseña de una base ya creada. El contenedor confía en las cabeceras del proxy: no publiques su puerto directamente en producción, y usa un proxy confiable que las sobrescriba.
 
+Esta instalación no envía correo: con `DJANGO_DEBUG=False` se descartan los mensajes salientes en vez de imprimirlos en los logs; por esa decisión se silencia únicamente el chequeo `mail.E001`. No habilites flujos que dependan de correo (por ejemplo, recuperación por email) sin configurar antes un servicio de envío real y restaurar ese chequeo. El proxy público debe forzar HTTPS y establecer HSTS solo después de verificar que el dominio completo funciona exclusivamente por HTTPS; Django no aplica esas políticas detrás del proxy.
+
 ### Proxy HTTPS interno de Informat (opcional)
 
 Usa las URLs HTTPS de Informat directamente si están disponibles. Para un servicio HTTP legado, el perfil `informat-proxy` añade un Nginx **sin puerto publicado** al mismo Compose. No le asignes un dominio público en Dockploy. Usa HTTP entre el proxy e Informat solo por una red privada controlada o un túnel cifrado: **no** reenvíes credenciales SSI por HTTP a través de Internet. Si SSI está fuera de la red privada, pide su URL HTTPS a Informat.

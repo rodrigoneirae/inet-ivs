@@ -142,11 +142,6 @@ function cantidadRegistrada(fila) {
   return lado === 'a' ? fila.a : lado === 'b' ? fila.b : fila.unico;
 }
 
-function nombreLado(lado) {
-  if (lado === 'unico') return 'conteo único';
-  return `parte ${lado.toUpperCase()}`;
-}
-
 function botonesValidacionHtml(fila) {
   if (fila.estado === 'diferencia') {
     return `<div class="flex flex-wrap justify-end gap-1">

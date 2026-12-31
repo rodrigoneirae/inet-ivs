@@ -354,6 +354,12 @@ if not DEBUG:
 
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        # No hay envío de correo en producción: nunca registrar mensajes por consola.
+        'BACKEND': ('django.core.mail.backends.console.EmailBackend' if DEBUG
+                    else 'django.core.mail.backends.dummy.EmailBackend'),
     },
 }
+# Decisión operativa explícita: producción no ofrece funcionalidades por email.
+# No silenciar los demás controles de despliegue, especialmente los de HTTPS.
+if not DEBUG:
+    SILENCED_SYSTEM_CHECKS = ['mail.E001']

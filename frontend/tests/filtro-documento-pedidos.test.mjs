@@ -25,7 +25,8 @@ test('filtro de documento solicitado se conserva y viaja al listado', async () =
     loadOrders: () => cargas.push(true),
   };
   vm.runInNewContext(codigo, contexto);
-  const select = contexto.filtroDocumentoSolicitado()();
+  const filtroDocumentoSolicitado = vm.runInNewContext('filtroDocumentoSolicitado', contexto);
+  const select = filtroDocumentoSolicitado()();
   assert.deepEqual(select.opciones.map(opcion => opcion.value),
     ['', 'factura', 'boleta', 'por_confirmar', 'no_aplica']);
   assert.equal(select['aria-label'], 'Filtrar por documento solicitado');
@@ -33,5 +34,5 @@ test('filtro de documento solicitado se conserva y viaja al listado', async () =
   select.eventos.change();
   assert.equal(cargas.length, 1);
   assert.equal(contexto.params().get('documento_solicitado'), 'factura');
-  assert.equal(contexto.filtroDocumentoSolicitado()().value, 'factura');
+  assert.equal(filtroDocumentoSolicitado()().value, 'factura');
 });

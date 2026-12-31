@@ -61,11 +61,13 @@ class ApiTests(SimpleTestCase):
         from modulo.anymarket.views import solicitar_sincronizacion
         cache.clear()
         self.addCleanup(cache.clear)
-        self.assertEqual(solicitar_sincronizacion()[0], 'success')
-        request = self.factory.post('/api/v1/pedidos/sincronizar/')
-        request.user = Mock(is_authenticated=True)
-        request.user.has_perm.return_value = True
-        self.assertEqual(pedidos_api.sincronizar(request).status_code, 429)
+        with patch('modulo.anymarket.views.pedidos.ControlTareas.objects.filter') as controles:
+            controles.return_value.exists.return_value = False
+            self.assertEqual(solicitar_sincronizacion()[0], 'success')
+            request = self.factory.post('/api/v1/pedidos/sincronizar/')
+            request.user = Mock(is_authenticated=True)
+            request.user.has_perm.return_value = True
+            self.assertEqual(pedidos_api.sincronizar(request).status_code, 429)
         enqueue.assert_called_once_with(retry=False)
 
     @patch('modulo.anymarket.views.api.exportar_pedidos')
@@ -84,10 +86,12 @@ class ApiTests(SimpleTestCase):
         request.user.has_perm.return_value = True
         self.assertEqual(pedidos_api.pedidos(request).status_code, 400)
 
+    @patch('modulo.anymarket.views.api.con_canal')
     @patch('modulo.anymarket.views.api.Sincronizacion.objects')
     @patch('modulo.anymarket.views.api.Pedido.objects')
     @patch('modulo.anymarket.views.api.consulta_pedidos')
-    def test_filters_and_options(self, consulta: Mock, manager: Mock, sincronizaciones: Mock) -> None:
+    def test_filters_and_options(self, consulta: Mock, manager: Mock, sincronizaciones: Mock,
+                                 consultar_canales: Mock) -> None:
         request = self.factory.get('/api/v1/pedidos/', {
             'desde': '2026-10-01', 'hasta': '2026-10-20', 'canal': 'shopify',
             'estado': 'paid', 'orden': 'cliente', 'direccion': 'asc', 'page': '1',
@@ -98,9 +102,14 @@ class ApiTests(SimpleTestCase):
         filtros.is_valid.return_value = True
         consulta.return_value = ([], filtros, 'cliente', 'asc')
         sincronizaciones.filter.return_value = []
+        canales = (consultar_canales.return_value.exclude.return_value.exclude.return_value
+                   .values_list.return_value.distinct.return_value.order_by.return_value)
+        canales.__getitem__.return_value = ['shopify']
         choices = manager.exclude.return_value.values_list.return_value.distinct.return_value.order_by.return_value
-        choices.__getitem__.side_effect = [['shopify'], ['paid']]
-        response = pedidos_api.pedidos(request)
+        choices.__getitem__.return_value = ['paid']
+        with patch('modulo.anymarket.views.api.ConfiguracionCanalInet.objects.filter') as configuraciones:
+            configuraciones.return_value.values_list.return_value = []
+            response = pedidos_api.pedidos(request)
         self.assertEqual(response.status_code, 200)
         consulta.assert_called_once_with(request)
         self.assertEqual(request.GET['desde'], '2026-10-01')

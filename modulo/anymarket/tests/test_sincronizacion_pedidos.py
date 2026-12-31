@@ -362,7 +362,8 @@ class PedidosVistaTests(TestCase):
         fila = self.client.get(self.url).json()['resultados'][0]
         self.assertEqual(fila['estado_anymarket'], 'CANCELED')
 
-    def test_filtro_inet_y_detalle_error_respetan_permiso(self) -> None:
+    @patch('modulo.anymarket.views.api.folios_pedidos_inet', return_value={})
+    def test_filtro_inet_y_detalle_error_respetan_permiso(self, _folios: MagicMock) -> None:
         self.usuario.user_permissions.add(
             Permission.objects.get(codename='view_pedido', content_type__app_label='anymarket'),
         )
