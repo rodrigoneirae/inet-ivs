@@ -231,6 +231,7 @@ function displaySession(data) {
     const puedeConfigurar = Boolean(data.puede_configurar_usuarios || data.puede_administrar_token || data.puede_configurar_canales_inet);
     $('#nav-configuracion').hidden = !puedeConfigurar;
     $('#config-informat').hidden = !data.puede_administrar_token;
+    $('#config-dispositivos-precios').hidden = !data.puede_configurar_usuarios;
     $('#config-acceso').hidden = !data.puede_configurar_usuarios;
     $('#config-shopify').hidden = !data.puede_configurar_usuarios;
     $('#config-canales-inet').hidden = !data.puede_configurar_canales_inet;
@@ -732,6 +733,18 @@ $('#config-informat-volver').addEventListener('click', () => {
   $('#configuracion-informat-detalle').hidden = true;
   $('#configuracion-inicio').hidden = false;
 });
+$('#config-dispositivos-precios-abrir').addEventListener('click', () => {
+  $('#configuracion-inicio').hidden = true;
+  $('#configuracion-dispositivos-precios-detalle').hidden = false;
+  $('#dispositivo-precios-nombre').focus();
+});
+$('#config-dispositivos-precios-volver').addEventListener('click', () => {
+  $('#dispositivo-precios-token').value = '';
+  $('#dispositivo-precios-resultado').hidden = true;
+  $('#configuracion-dispositivos-precios-detalle').hidden = true;
+  $('#configuracion-inicio').hidden = false;
+  $('#config-dispositivos-precios-abrir').focus();
+});
 
 function renderPermissionChoices(seleccionados = []) {
   const opciones = $('#perfil-permisos');
@@ -1033,6 +1046,26 @@ $('#token-informat-form').addEventListener('submit', async event => {
     const result = await post('/api/v1/informat/token/', new FormData(form));
     form.reset();
     toast(result.mensaje, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#dispositivo-precios-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  $('#dispositivo-precios-token').value = '';
+  $('#dispositivo-precios-resultado').hidden = true;
+  try {
+    const result = await post('/api/v1/informat/dispositivos-precios/', new FormData(form));
+    form.reset();
+    $('#dispositivo-precios-token').value = result.token;
+    $('#dispositivo-precios-resultado').hidden = false;
+    $('#dispositivo-precios-token').focus();
+    toast('Lector creado. Copia el token antes de salir.', 'success');
   } catch (error) {
     toast(error.message, 'error');
   } finally {

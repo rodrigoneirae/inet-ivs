@@ -197,6 +197,16 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                       <button id="config-informat-abrir" class="btn btn-secondary btn-sm shrink-0" type="button">Administrar</button>
                     </div>
                   </article>
+                  <article id="config-dispositivos-precios" class="card p-4" hidden>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Consulta de precios</p>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <h2 class="font-semibold text-ink">Lectores I-NET</h2>
+                        <p class="mt-1 text-sm text-ink-muted">Crear un token por lector y lista de precios.</p>
+                      </div>
+                      <button id="config-dispositivos-precios-abrir" class="btn btn-secondary btn-sm shrink-0" type="button">Administrar</button>
+                    </div>
+                  </article>
                   <article id="config-acceso" class="card p-4" hidden>
                     <p class="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Administración</p>
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -220,6 +230,21 @@ const apiBase = (import.meta.env.PUBLIC_API_BASE ?? '').replace(/\/$/, '');
                   <div><label class="field-label" for="token-minutos">Vigencia restante (minutos)</label><input id="token-minutos" name="minutos_vigencia" type="number" class="field" min="1" max="1440" required /></div>
                   <button class="btn btn-primary self-end" type="submit">Actualizar token</button>
                 </form>
+              </section>
+              <section id="configuracion-dispositivos-precios-detalle" class="card min-w-0 p-4 sm:p-5" hidden>
+                <button id="config-dispositivos-precios-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>
+                <h2 class="mt-5 text-xl font-semibold text-ink">Nuevo lector de precios I-NET</h2>
+                <p class="mt-1 text-sm text-ink-muted">El token se mostrará una sola vez. Cópialo y configúralo en el lector antes de salir de esta pantalla.</p>
+                <form id="dispositivo-precios-form" class="mt-5 grid min-w-0 gap-4 sm:grid-cols-2" autocomplete="off">
+                  <div><label class="field-label" for="dispositivo-precios-nombre">Nombre del lector</label><input id="dispositivo-precios-nombre" name="nombre" type="text" class="field" maxlength="100" required /></div>
+                  <div><label class="field-label" for="dispositivo-precios-lista">Lista I-NET</label><input id="dispositivo-precios-lista" name="lista" type="number" class="field" min="0" max="32767" required /></div>
+                  <button class="btn btn-primary sm:col-span-2 sm:justify-self-start" type="submit">Crear token</button>
+                </form>
+                <div id="dispositivo-precios-resultado" class="mt-5 rounded-lg border border-line p-4" hidden>
+                  <label class="field-label" for="dispositivo-precios-token">Token del lector (solo se muestra ahora)</label>
+                  <input id="dispositivo-precios-token" type="text" class="field" readonly autocomplete="off" spellcheck="false" />
+                  <p class="mt-2 text-sm text-ink-muted">No compartas el token. Para revocar el acceso de este lector, desactívalo en el administrador Django.</p>
+                </div>
               </section>
               <section id="orders-task-controls" class="card min-w-0 p-4 sm:p-5" aria-labelledby="orders-task-title" hidden>
                 <button id="config-anymarket-tareas-volver" class="btn btn-secondary btn-sm" type="button">← Configuración</button>

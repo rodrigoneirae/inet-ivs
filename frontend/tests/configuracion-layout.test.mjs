@@ -19,7 +19,7 @@ test('configuración ocupa el ancho disponible y distribuye sus tarjetas por tam
 test('tarjetas y editor mantienen sus controles dentro de la pantalla pequeña', () => {
   assert.match(canales, /flex flex-wrap items-center/);
   const resumen = pagina.split('<section id="configuracion"')[1].split('<ConfiguracionCanalesDetalle />')[0];
-  assert.equal((resumen.match(/flex flex-wrap items-center justify-between gap-3/g) || []).length, 3);
+  assert.equal((resumen.match(/flex flex-wrap items-center justify-between gap-3/g) || []).length, 4);
   assert.match(detalle, /id="canales-editor" class="[^"]*\[grid-template-columns:minmax\(0,1fr\)\][^"]*sm:grid-cols-2[^"]*lg:grid-cols-3/);
   assert.match(detalle, /id="canales-tabla"/);
 });
