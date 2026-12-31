@@ -200,6 +200,12 @@ ANYMARKET_ENVIRONMENT = os.environ.get('ANYMARKET_ENVIRONMENT', 'production')
 ANYMARKET_PLATFORM = os.environ.get('ANYMARKET_PLATFORM', 'INET')
 ANYMARKET_ENABLED = os.environ.get('ANYMARKET_ENABLED', 'false').lower() == 'true'
 ANYMARKET_TIME_ZONE = os.environ.get('ANYMARKET_TIME_ZONE', 'America/Santiago')
+try:
+    ANYMARKET_IMPORTAR_DESPUES_ID = int(os.environ.get('ANYMARKET_IMPORTAR_DESPUES_ID', '0'))
+except ValueError as exc:
+    raise ImproperlyConfigured('ANYMARKET_IMPORTAR_DESPUES_ID debe ser un entero no negativo.') from exc
+if ANYMARKET_IMPORTAR_DESPUES_ID < 0:
+    raise ImproperlyConfigured('ANYMARKET_IMPORTAR_DESPUES_ID debe ser un entero no negativo.')
 ANYMARKET_AUTO_DOCUMENTOS_ENABLED = os.environ.get('ANYMARKET_AUTO_DOCUMENTOS_ENABLED', 'false').lower() == 'true'
 ANYMARKET_AUTO_REINTENTOS_ENABLED = os.environ.get('ANYMARKET_AUTO_REINTENTOS_ENABLED', 'false').lower() == 'true'
 ANYMARKET_AUTO_DOCUMENTOS_DESDE = None

@@ -66,6 +66,56 @@ class ImportacionTests(TestCase):
         self.assertEqual(Pedido.objects.count(), 1)
         self.assertEqual(Pedido.objects.get().estado, 'CANCELED')
 
+    @override_settings(ANYMARKET_IMPORTAR_DESPUES_ID=417421)
+    def test_corte_lanix_excluye_id_inclusivo_sin_perder_pedidos_posteriores(self) -> None:
+        inicio = datetime(2026, 12, 31, tzinfo=dt_timezone.utc)
+        for identificador in (417420, 417421, 417422, 417423):
+            guardar_pedido(pedido(
+                identificador, 'PAID_WAITING_SHIP', '2026-12-31T10:35:06Z',
+            ), inicio)
+        self.assertEqual(
+            set(Pedido.objects.values_list('anymarket_id', flat=True)),
+            {417422, 417423},
+        )
+        guardar_pedido(pedido(417421, 'CANCELED', '2026-12-31T10:35:06Z'), inicio)
+        guardar_pedido(pedido(417422, 'CANCELED', '2026-12-31T10:35:06Z'), inicio)
+        self.assertEqual(Pedido.objects.get(anymarket_id=417422).estado, 'CANCELED')
+        self.assertFalse(Pedido.objects.filter(anymarket_id=417421).exists())
+
+    @override_settings(ANYMARKET_IMPORTAR_DESPUES_ID=417421)
+    def test_carga_inicial_posterior_al_corte_importa_todos_los_estados(self) -> None:
+        ahora = datetime(2027, 1, 1, tzinfo=dt_timezone.utc)
+        ControlTareas.objects.create(importar_desde=datetime(2026, 12, 31).date())
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos',
+            return_value=[
+                pedido(417421, 'PAID_WAITING_SHIP', '2026-12-31T10:35:06Z'),
+                pedido(417422, 'PENDING', '2026-12-31T10:35:07Z'),
+                pedido(417423, 'CANCELED', '2026-12-31T10:35:08Z'),
+            ],
+        ) as consulta:
+            sincronizar()
+        self.assertNotIn('status', consulta.call_args_list[0].args[0])
+        self.assertEqual(
+            dict(Pedido.objects.values_list('anymarket_id', 'estado')),
+            {417422: 'PENDING', 417423: 'CANCELED'},
+        )
+        self.assertFalse(Pedido.objects.filter(auto_inet_elegible=True).exists())
+
+    @override_settings(ANYMARKET_IMPORTAR_DESPUES_ID=417421)
+    def test_corte_se_respeta_tambien_en_reconciliacion(self) -> None:
+        ahora = datetime(2027, 1, 1, tzinfo=dt_timezone.utc)
+        ControlTareas.objects.create(importar_desde=datetime(2026, 12, 31).date())
+        with patch('modulo.anymarket.services.sincronizacion_pedidos.timezone.now', return_value=ahora), patch(
+            'modulo.anymarket.services.sincronizacion_pedidos.consultar_pedidos',
+            return_value=[pedido(417421, 'PAID_WAITING_SHIP', '2026-12-31T10:35:06Z'),
+                          pedido(417422, 'PAID_WAITING_SHIP', '2026-12-31T10:35:07Z')],
+        ):
+            reconciliar()
+        self.assertEqual(
+            list(Pedido.objects.values_list('anymarket_id', flat=True)), [417422],
+        )
+
     def test_error_no_avanza_checkpoint_ni_guarda_pedidos_parciales(self) -> None:
         ahora = datetime(2026, 10, 28, tzinfo=dt_timezone.utc)
 

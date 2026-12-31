@@ -30,8 +30,9 @@ def crear_documentos_nuevos(limite: int = 5) -> int:
                 break
             pedido = (Pedido.objects.select_for_update(skip_locked=True)
                       .filter(auto_inet_elegible=True, auto_inet_reservado=False, inet_estado='pendiente',
-                              estado='PAID_WAITING_SHIP',
-                              creado_en__gte=settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE)
+                               estado='PAID_WAITING_SHIP',
+                               creado_en__gte=settings.ANYMARKET_AUTO_DOCUMENTOS_DESDE,
+                               anymarket_id__gt=settings.ANYMARKET_IMPORTAR_DESPUES_ID)
                       .filter(sin_intentos)
                       .order_by('creado_en', 'pk').first())
             if pedido is None:
@@ -72,6 +73,7 @@ def reintentar_documentos_sin_envio(limite: int = 10) -> int:
              .values('cantidad')[:1])
     candidatos = (Pedido.objects.filter(
         auto_inet_reintento_reservado=False, inet_estado__in=('pendiente', 'error'),
+        anymarket_id__gt=settings.ANYMARKET_IMPORTAR_DESPUES_ID,
     ).annotate(
         ultimo_intento=Subquery(intentos.order_by('-fecha', '-pk').values('fecha')[:1]),
         cantidad_intentos=Subquery(total),

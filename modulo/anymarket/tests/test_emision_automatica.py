@@ -35,6 +35,19 @@ def datos_pedido(identificador: int, *, fecha: str = '2026-12-14T13:00:00Z',
 @override_settings(ANYMARKET_AUTO_DOCUMENTOS_ENABLED=True,
                    ANYMARKET_AUTO_DOCUMENTOS_DESDE=INICIO)
 class EmisionAutomaticaTests(TestCase):
+    @override_settings(ANYMARKET_IMPORTAR_DESPUES_ID=417421)
+    def test_corte_lanix_no_emite_pedidos_anteriores_ya_guardados(self) -> None:
+        for identificador in (417421, 417422):
+            Pedido.objects.create(
+                anymarket_id=identificador, creado_en=INICIO,
+                estado='PAID_WAITING_SHIP', datos=datos_pedido(identificador),
+                auto_inet_elegible=True, auto_inet_revisable=True,
+            )
+        with patch('modulo.anymarket.services.emision_automatica.crear_pedido') as emitir:
+            self.assertEqual(crear_documentos_nuevos(), 1)
+        self.assertEqual(emitir.call_args.args[0], Pedido.objects.get(anymarket_id=417422).uuid)
+        self.assertFalse(Pedido.objects.get(anymarket_id=417421).auto_inet_reservado)
+
     def test_pausa_emision_y_reintentos_no_reserva_pedidos(self) -> None:
         guardar_pedido(datos_pedido(1), datetime(2026, 10, 27, tzinfo=timezone.utc))
         ControlTareas.objects.create(emision_pausada=True)

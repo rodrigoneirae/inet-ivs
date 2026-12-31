@@ -1,5 +1,6 @@
 """Creación manual de pedidos AnyMarket en el servicio comercial I-NET."""
 
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from uuid import UUID
@@ -22,6 +23,16 @@ from .canales import codigo_canal
 from .cliente_documento import preparar_cliente
 from .despacho_documento import observaciones_despacho
 from .referencias import referencias_pedido
+
+
+def _fecha_documento_inet(pedido: Pedido, fecha_habitual: date) -> str:
+    """Cierre Lanix: los pedidos del 31/12/2026 se documentan en 2027."""
+    fecha_pedido = timezone.localtime(
+        pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE),
+    ).date()
+    if fecha_pedido == date(2026, 12, 31):
+        return date(2027, 1, 1).isoformat()
+    return fecha_habitual.isoformat()
 
 
 def _neto_e_iva_linea(bruto: Decimal, cantidad: Decimal, precio: Decimal) -> tuple[Decimal, Decimal, Decimal]:
@@ -107,7 +118,8 @@ def preparar_venta(pedido: Pedido) -> dict[str, Any]:
         raise ImportePedidoError('La configuración de recaudación debe contener códigos numéricos.') from exc
     if not (0 <= equipo <= 99999 and 0 <= cajero <= 999999999999):
         raise ImportePedidoError('La configuración de recaudación contiene códigos fuera de rango.')
-    fecha = timezone.localtime(timezone.now(), ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
+    hoy = timezone.localtime(timezone.now(), ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date()
+    fecha = _fecha_documento_inet(pedido, hoy)
     cliente = preparar_cliente(datos, tipo=tipo, modo=parametros.modo_cliente)
     lineas: list[dict[str, Any]] = []
     neto_total_lineas = Decimal('0')
@@ -183,7 +195,9 @@ def preparar_documento(pedido: Pedido) -> dict[str, Any]:
     pagos_pedido(pedido.datos, parametros)
     cliente = preparar_cliente(pedido.datos, modo=parametros.modo_cliente)
     importes = calcular_importes(pedido.datos, producto_despacho=parametros.producto_despacho)
-    fecha = timezone.localtime(pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE)).date().isoformat()
+    fecha = _fecha_documento_inet(pedido, timezone.localtime(
+        pedido.creado_en, ZoneInfo(settings.ANYMARKET_TIME_ZONE),
+    ).date())
     lineas = []
     neto_lineas = Decimal('0')
     for numero, item in enumerate(importes['lineas'], 1):

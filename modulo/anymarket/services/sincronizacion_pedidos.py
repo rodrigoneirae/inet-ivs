@@ -112,11 +112,15 @@ def guardar_pedido(datos: dict[str, Any], inicio: datetime) -> None:
             or not isinstance(estado, str) or not estado or len(estado) > 64
             or fecha is None or timezone.is_naive(fecha)):
         raise AnyMarketError('Pedido con identificador, estado o fecha inválidos.')
+    # Corte exclusivo acordado con Lanix: también se aplica a la reconciliación
+    # y a las actualizaciones tardías de pedidos anteriores.
+    if identificador <= settings.ANYMARKET_IMPORTAR_DESPUES_ID:
+        return
     if fecha < inicio:
         return
     with transaction.atomic():
         pedido = Pedido.objects.select_for_update().filter(anymarket_id=identificador).first()
-        if pedido is None and estado != PAGADO:
+        if pedido is None and estado != PAGADO and not settings.ANYMARKET_IMPORTAR_DESPUES_ID:
             return
         boleta_por_canal = False
         if settings.ANYMARKET_AUTO_DOCUMENTOS_ENABLED:
@@ -219,8 +223,10 @@ def ejecutar_sincronizacion(reconciliacion: bool = False) -> None:
                         if control_actual().importacion_pausada:
                             return
                         fin = min(cursor + timedelta(days=119), control.carga_inicial_inicio)
-                        procesar_bloques({'createdAfter': cursor.isoformat(), 'createdBefore': fin.isoformat(),
-                                          'status': PAGADO}, inicio)
+                        filtros = {'createdAfter': cursor.isoformat(), 'createdBefore': fin.isoformat()}
+                        if not settings.ANYMARKET_IMPORTAR_DESPUES_ID:
+                            filtros['status'] = PAGADO
+                        procesar_bloques(filtros, inicio)
                         control.carga_inicial_hasta = fin
                         control.save(update_fields=['carga_inicial_hasta'])
                         cursor = fin

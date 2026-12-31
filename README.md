@@ -314,6 +314,41 @@ Configura `ANYMARKET_TOKEN` en el entorno privado, `ANYMARKET_ENVIRONMENT` como 
 
 La integración usa consultas paginadas y no marca el feed como leído. La primera ejecución recorre el historial en intervalos de hasta 119 días; las siguientes consultan cambios en intervalos de hasta 6 días, con un solapamiento de cinco minutos. Los pedidos se guardan en lotes de 100 mediante transacciones cortas; el punto de control avanza únicamente al completar cada intervalo, de modo que tras un fallo puede repetirse sin duplicar pedidos. Un bloqueo de sesión PostgreSQL evita que se solapen la sincronización y la reconciliación; requiere conexión directa o un pool con afinidad de sesión (no PgBouncer en modo transacción).
 
+**Corte Lanix del 31/12/2026:** configura `ANYMARKET_IMPORTAR_DESPUES_ID=417421`
+en todos los procesos (`web`, `worker` y `beat`) para admitir únicamente IDs de
+AnyMarket mayores que 417421, en todos los canales y estados. Con el corte
+activo, la carga inicial ya no limita el feed a pedidos pagados; la emisión a
+I-NET sigue exigiendo sus condiciones habituales y la emisión automática
+excluye también pedidos anteriores al corte que ya estuvieran guardados.
+El filtro se aplica tanto
+a nuevas importaciones como a reconciliaciones y actualizaciones; no borra
+pedidos que ya estén en la base. En **Configuración → Control de tareas**, fija
+`importar_desde=31/12/2026` para limitar la consulta por fecha, pero **la fecha
+sola no define el corte**, porque varios pedidos pueden compartir ese día.
+Comprueba primero que 417421 corresponde al ID de AnyMarket y que el cursor
+de `Sincronizacion(clave='pedidos')` no haya pasado el intervalo: cambiar el
+filtro o la fecha **no retrocede el cursor**. Si ya pasó, se requiere una
+recuperación explícita. Con importación y emisión pausadas, respaldo y el
+corte configurado, ejecuta `python manage.py recuperar_pedidos_lanix` para
+previsualizar el intervalo y el total local; después de comprobar que no hay
+documentos duplicados en I-NET, ejecuta
+`python manage.py recuperar_pedidos_lanix --aplicar`. Este último consulta
+AnyMarket desde el inicio local del 31/12/2026, guarda pedidos de todos los
+estados con ID posterior al corte y **no modifica** el cursor incremental ni
+envía documentos a I-NET. Si falla a mitad, repite el comando: la importación
+es idempotente por ID. Revisa los totales y estados antes de reanudar tareas;
+al reanudar la emisión automática podría generar documentos de pedidos
+elegibles. No reinicies a ciegas el checkpoint.
+Verifica la cobertura de estados y páginas en AnyMarket antes de emitir.
+
+Para los pedidos cuya fecha original **local en `ANYMARKET_TIME_ZONE`** es
+31/12/2026, los documentos nuevos enviados a I-NET llevan 01/01/2027 en
+`FechaEmision` y `FechaAtencion` (ventas), o `FechaAtencion` y `FechaEntrega`
+(pedido comercial). No se altera `Pedido.creado_en` ni el JSON de AnyMarket,
+ni se modifican documentos ya enviados. Las demás fechas mantienen su
+comportamiento anterior: las ventas usan el día del envío y los pedidos
+comerciales el día de creación local.
+
 Con `ANYMARKET_ENABLED=true`, Beat también programa una reconciliación diaria a las 03:00 en `DJANGO_TIME_ZONE` (UTC por defecto), que vuelve a consultar actualizaciones de los últimos 7 días y actualiza los pedidos ya importados. Los pedidos no importados solo se incorporan si están actualmente en `PAID_WAITING_SHIP`. Si la reconciliación coincide con otro proceso, Celery la reintenta; supervisa los fallos y los límites de la API. La pantalla muestra la última ejecución correcta y el último error de ambos procesos. Una demora de indexación o interrupción superior a siete días requiere una recuperación adicional. Mantén una sola cuenta y ambiente por base de datos: cambiar token o ambiente requiere una estrategia de migración de datos y punto de control.
 
 La sincronización **no crea documentos en I-NET**. Para emitir automáticamente

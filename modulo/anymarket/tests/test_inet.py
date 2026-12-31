@@ -33,6 +33,32 @@ class CrearPedidoInetTests(TestCase):
         self.pedido = Pedido.objects.create(anymarket_id=123, creado_en=datetime(2026, 10, 27, tzinfo=timezone.utc),
             estado='PAID_WAITING_SHIP', datos=self.datos_base.copy())
 
+    @override_settings(ANYMARKET_TIME_ZONE='America/Santiago')
+    def test_cierre_2026_fecha_inet_para_venta_y_pedido_sin_modificar_origen(self) -> None:
+        ReglaDocumentoInet.objects.create(tipo='boleta', codigo=756, descripcion='Boleta')
+        self.pedido.datos['metadata'] = {'invoiceRequired': 'boleta'}
+        for fecha_utc, esperada_pedido, esperada_venta in (
+            (datetime(2026, 12, 31, 2, 59, tzinfo=timezone.utc), '2026-12-30', '2027-01-02'),
+            (datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc), '2027-01-01', '2027-01-01'),
+            (datetime(2027, 1, 1, 2, 59, tzinfo=timezone.utc), '2027-01-01', '2027-01-01'),
+            (datetime(2027, 1, 1, 3, 0, tzinfo=timezone.utc), '2027-01-01', '2027-01-02'),
+        ):
+            with self.subTest(fecha=fecha_utc):
+                self.pedido.creado_en = fecha_utc
+                with patch('modulo.anymarket.services.inet.timezone.now',
+                           return_value=datetime(2027, 1, 2, 12, tzinfo=timezone.utc)):
+                    venta = preparar_venta(self.pedido)
+                documento = preparar_documento(self.pedido)
+                facturacion = venta['Encabezado']['Facturacion']
+                self.assertEqual(facturacion['FechaEmision'], esperada_venta)
+                self.assertEqual(facturacion['FechaAtencion'], esperada_venta)
+                self.assertEqual(documento['Encabezado']['Facturacion']['FechaAtencion'], esperada_pedido)
+                self.assertTrue(all(
+                    linea['FechaEntrega'] == esperada_pedido
+                    for linea in documento['Detalle']['LineasDetalle']
+                ))
+                self.assertEqual(self.pedido.creado_en, fecha_utc)
+
     @patch('modulo.informat.services.comercial.insertar_documento')
     def test_creacion_registra_numero_y_no_repite(self, enviar: object) -> None:
         enviar.return_value = {'RespuestaProceso': {'Tipo': 0, 'Datos': [
